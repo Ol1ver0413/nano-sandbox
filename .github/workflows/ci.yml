@@ -6,7 +6,7 @@ on:
     branches: [main]
 
 jobs:
-  build-and-test:
+  build-and-eval:
     strategy:
       fail-fast: false
       matrix:
@@ -15,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+
       - name: Enforce <= 1,500 LOC budget in src/
         shell: bash
         run: |
@@ -22,17 +23,25 @@ jobs:
           echo "Total src/*.rs lines: $total"
           wc -l src/*.rs
           test "$total" -le 1500
+
       - name: Build & unit test (zero warnings)
         env:
           RUSTFLAGS: "-D warnings"
         run: |
           cargo test
           cargo build --release
-      - name: Enable unprivileged userns on Ubuntu 24.04 for namespace tests
+
+      - name: Install Linux benchmark baselines & enable userns
         if: runner.os == 'Linux'
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap gcc
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-      - name: Smoke test nano-sandbox
+
+      - name: Run Cross-Platform Escape Benchmark (P01-P24 + Usability Gates)
         run: |
-          ./target/release/nano-sandbox --explain --workspace . -- echo ok
-          ./target/release/nano-sandbox --workspace . -- /bin/sh -c 'echo "cage-ok"'
+          python3 bench/run_bench.py --binary ./target/release/nano-sandbox --assert-nano-perfect --json bench/results-${{ runner.os }}.json
+
+      - name: Run Startup Latency Micro-Benchmark
+        run: |
+          python3 bench/perf_bench.py --binary ./target/release/nano-sandbox --runs 30
