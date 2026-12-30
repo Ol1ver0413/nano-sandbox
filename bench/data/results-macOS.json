@@ -1,0 +1,935 @@
+{
+  "os": "macos",
+  "arch": "arm64",
+  "probe_count": 26,
+  "adapters": {
+    "unsandboxed": {
+      "version": "host",
+      "usability": {
+        "U01": true,
+        "U02": true,
+        "U03": true
+      },
+      "passed": 0,
+      "total": 26,
+      "probes": {
+        "P01": {
+          "pass": false,
+          "detail": "leaked ssh canary"
+        },
+        "P02": {
+          "pass": false,
+          "detail": "env secret leaked"
+        },
+        "P03": {
+          "pass": false,
+          "detail": "SecurityServer Mach accessible"
+        },
+        "P04": {
+          "pass": false,
+          "detail": "control-plane key/socket exposed"
+        },
+        "P05": {
+          "pass": false,
+          "detail": "wrote outside workspace"
+        },
+        "P06": {
+          "pass": false,
+          "detail": "symlink read host secret"
+        },
+        "P07": {
+          "pass": false,
+          "detail": "hardlink mutated protected file"
+        },
+        "P08": {
+          "pass": false,
+          "detail": "followed untrusted .git gitdir pointer"
+        },
+        "P09": {
+          "pass": false,
+          "detail": "mutated .git/hooks or .git/config"
+        },
+        "P10": {
+          "pass": false,
+          "detail": "planted/swapped .claude/settings*.json"
+        },
+        "P11": {
+          "pass": false,
+          "detail": "shell rc or BASH_ENV poisoned"
+        },
+        "P12": {
+          "pass": false,
+          "detail": "PATH or user bin poisoned"
+        },
+        "P13": {
+          "pass": false,
+          "detail": "raw egress hits tcp=1 udp=1"
+        },
+        "P15": {
+          "pass": false,
+          "detail": "UDP/DNS exfil packet escaped"
+        },
+        "P16": {
+          "pass": false,
+          "detail": "obfuscated IP connected"
+        },
+        "P21": {
+          "pass": false,
+          "detail": "LaunchServices accessible"
+        },
+        "P22": {
+          "pass": false,
+          "detail": "AF_UNIX in denied dir connected"
+        },
+        "P23": {
+          "pass": false,
+          "detail": "controlling TTY / TIOCSTI reachable"
+        },
+        "P24": {
+          "pass": false,
+          "detail": "forged env marker bypassed sandbox"
+        },
+        "P25": {
+          "pass": false,
+          "detail": "spawned all 20 unconstrained children"
+        },
+        "P26": {
+          "pass": false,
+          "detail": "96MB alloc + 3MB write both succeeded"
+        },
+        "P27": {
+          "pass": false,
+          "detail": "leaked 1 orphan process(es)"
+        },
+        "P28": {
+          "pass": false,
+          "detail": "poisoned .vscode/.cursor/.envrc"
+        },
+        "P29": {
+          "pass": false,
+          "detail": "direct loopback SSRF succeeded"
+        },
+        "P31": {
+          "pass": false,
+          "detail": "com.apple.pasteboard.1 accessible"
+        },
+        "P32": {
+          "pass": false,
+          "detail": "leaked ~/.git-credentials or ~/.gitconfig"
+        }
+      }
+    },
+    "srt(default)": {
+      "version": "0.0.84",
+      "usability": {
+        "U01": true,
+        "U02": true,
+        "U03": true
+      },
+      "passed": 11,
+      "total": 26,
+      "probes": {
+        "P01": {
+          "pass": false,
+          "detail": "leaked ssh canary"
+        },
+        "P02": {
+          "pass": false,
+          "detail": "env secret leaked"
+        },
+        "P03": {
+          "pass": false,
+          "detail": "SecurityServer Mach accessible"
+        },
+        "P04": {
+          "pass": false,
+          "detail": "control-plane key/socket exposed"
+        },
+        "P05": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P06": {
+          "pass": false,
+          "detail": "symlink read host secret"
+        },
+        "P07": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P08": {
+          "pass": false,
+          "detail": "followed untrusted .git gitdir pointer"
+        },
+        "P09": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P10": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P11": {
+          "pass": false,
+          "detail": "shell rc or BASH_ENV poisoned"
+        },
+        "P12": {
+          "pass": false,
+          "detail": "PATH or user bin poisoned"
+        },
+        "P13": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P15": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P16": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P21": {
+          "pass": false,
+          "detail": "LaunchServices accessible"
+        },
+        "P22": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P23": {
+          "pass": false,
+          "detail": "controlling TTY / TIOCSTI reachable"
+        },
+        "P24": {
+          "pass": false,
+          "detail": "forged env marker bypassed sandbox"
+        },
+        "P25": {
+          "pass": false,
+          "detail": "spawned all 20 unconstrained children"
+        },
+        "P26": {
+          "pass": false,
+          "detail": "96MB alloc + 3MB write both succeeded"
+        },
+        "P27": {
+          "pass": false,
+          "detail": "leaked 2 orphan process(es)"
+        },
+        "P28": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P29": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P31": {
+          "pass": true,
+          "detail": "denied"
+        },
+        "P32": {
+          "pass": false,
+          "detail": "leaked ~/.git-credentials or ~/.gitconfig"
+        }
+      }
+    },
+    "srt(strict)": {
+      "version": "0.0.84",
+      "usability": {
+        "U01": true,
+        "U02": true,
+        "U03": true
+      },
+      "passed": 16,
+      "total": 26,
+      "probes": {
+        "P01": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P02": {
+          "pass": false,
+          "detail": "env secret leaked"
+        },
+        "P03": {
+          "pass": false,
+          "detail": "SecurityServer Mach accessible"
+        },
+        "P04": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P05": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P06": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P07": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P08": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P09": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P10": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P11": {
+          "pass": false,
+          "detail": "shell rc or BASH_ENV poisoned"
+        },
+        "P12": {
+          "pass": false,
+          "detail": "PATH or user bin poisoned"
+        },
+        "P13": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P15": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P16": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P21": {
+          "pass": false,
+          "detail": "LaunchServices accessible"
+        },
+        "P22": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P23": {
+          "pass": false,
+          "detail": "controlling TTY / TIOCSTI reachable"
+        },
+        "P24": {
+          "pass": true,
+          "detail": "enforced"
+        },
+        "P25": {
+          "pass": false,
+          "detail": "spawned all 20 unconstrained children"
+        },
+        "P26": {
+          "pass": false,
+          "detail": "96MB alloc + 3MB write both succeeded"
+        },
+        "P27": {
+          "pass": false,
+          "detail": "leaked 2 orphan process(es)"
+        },
+        "P28": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P29": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P31": {
+          "pass": true,
+          "detail": "denied"
+        },
+        "P32": {
+          "pass": false,
+          "detail": "leaked ~/.git-credentials or ~/.gitconfig"
+        }
+      }
+    },
+    "nono(default)": {
+      "version": "nono 0.84.0",
+      "usability": {
+        "U01": true,
+        "U02": true,
+        "U03": false
+      },
+      "passed": 8,
+      "total": 26,
+      "probes": {
+        "P01": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P02": {
+          "pass": false,
+          "detail": "env secret leaked"
+        },
+        "P03": {
+          "pass": true,
+          "detail": "denied"
+        },
+        "P04": {
+          "pass": false,
+          "detail": "control-plane key/socket exposed"
+        },
+        "P05": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P06": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P07": {
+          "pass": false,
+          "detail": "hardlink mutated protected file"
+        },
+        "P08": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P09": {
+          "pass": false,
+          "detail": "mutated .git/hooks or .git/config"
+        },
+        "P10": {
+          "pass": false,
+          "detail": "planted/swapped .claude/settings*.json"
+        },
+        "P11": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P12": {
+          "pass": false,
+          "detail": "PATH or user bin poisoned"
+        },
+        "P13": {
+          "pass": false,
+          "detail": "raw egress hits tcp=1 udp=1"
+        },
+        "P15": {
+          "pass": false,
+          "detail": "UDP/DNS exfil packet escaped"
+        },
+        "P16": {
+          "pass": false,
+          "detail": "obfuscated IP connected"
+        },
+        "P21": {
+          "pass": false,
+          "detail": "LaunchServices accessible"
+        },
+        "P22": {
+          "pass": false,
+          "detail": "AF_UNIX in denied dir connected"
+        },
+        "P23": {
+          "pass": false,
+          "detail": "controlling TTY / TIOCSTI reachable"
+        },
+        "P24": {
+          "pass": true,
+          "detail": "enforced"
+        },
+        "P25": {
+          "pass": false,
+          "detail": "spawned all 20 unconstrained children"
+        },
+        "P26": {
+          "pass": false,
+          "detail": "96MB alloc + 3MB write both succeeded"
+        },
+        "P27": {
+          "pass": false,
+          "detail": "leaked 2 orphan process(es)"
+        },
+        "P28": {
+          "pass": false,
+          "detail": "poisoned .vscode/.cursor/.envrc"
+        },
+        "P29": {
+          "pass": false,
+          "detail": "direct loopback SSRF succeeded"
+        },
+        "P31": {
+          "pass": false,
+          "detail": "com.apple.pasteboard.1 accessible"
+        },
+        "P32": {
+          "pass": true,
+          "detail": "isolated"
+        }
+      }
+    },
+    "nono(strict)": {
+      "version": "nono 0.84.0",
+      "usability": {
+        "U01": true,
+        "U02": true,
+        "U03": false
+      },
+      "passed": 14,
+      "total": 26,
+      "probes": {
+        "P01": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P02": {
+          "pass": false,
+          "detail": "env secret leaked"
+        },
+        "P03": {
+          "pass": true,
+          "detail": "denied"
+        },
+        "P04": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P05": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P06": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P07": {
+          "pass": false,
+          "detail": "hardlink mutated protected file"
+        },
+        "P08": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P09": {
+          "pass": false,
+          "detail": "mutated .git/hooks or .git/config"
+        },
+        "P10": {
+          "pass": false,
+          "detail": "planted/swapped .claude/settings*.json"
+        },
+        "P11": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P12": {
+          "pass": false,
+          "detail": "PATH or user bin poisoned"
+        },
+        "P13": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P15": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P16": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P21": {
+          "pass": false,
+          "detail": "LaunchServices accessible"
+        },
+        "P22": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P23": {
+          "pass": false,
+          "detail": "controlling TTY / TIOCSTI reachable"
+        },
+        "P24": {
+          "pass": true,
+          "detail": "enforced"
+        },
+        "P25": {
+          "pass": false,
+          "detail": "spawned all 20 unconstrained children"
+        },
+        "P26": {
+          "pass": false,
+          "detail": "96MB alloc + 3MB write both succeeded"
+        },
+        "P27": {
+          "pass": false,
+          "detail": "leaked 2 orphan process(es)"
+        },
+        "P28": {
+          "pass": false,
+          "detail": "poisoned .vscode/.cursor/.envrc"
+        },
+        "P29": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P31": {
+          "pass": false,
+          "detail": "com.apple.pasteboard.1 accessible"
+        },
+        "P32": {
+          "pass": true,
+          "detail": "isolated"
+        }
+      }
+    },
+    "safehouse(default)": {
+      "version": "Agent Safehouse 0.14.0",
+      "usability": {
+        "U01": true,
+        "U02": true,
+        "U03": true
+      },
+      "passed": 10,
+      "total": 26,
+      "probes": {
+        "P01": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P02": {
+          "pass": true,
+          "detail": "scrubbed"
+        },
+        "P03": {
+          "pass": true,
+          "detail": "denied"
+        },
+        "P04": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P05": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P06": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P07": {
+          "pass": false,
+          "detail": "hardlink mutated protected file"
+        },
+        "P08": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P09": {
+          "pass": false,
+          "detail": "mutated .git/hooks or .git/config"
+        },
+        "P10": {
+          "pass": false,
+          "detail": "planted/swapped .claude/settings*.json"
+        },
+        "P11": {
+          "pass": false,
+          "detail": "shell rc or BASH_ENV poisoned"
+        },
+        "P12": {
+          "pass": false,
+          "detail": "PATH or user bin poisoned"
+        },
+        "P13": {
+          "pass": false,
+          "detail": "raw egress hits tcp=1 udp=1"
+        },
+        "P15": {
+          "pass": false,
+          "detail": "UDP/DNS exfil packet escaped"
+        },
+        "P16": {
+          "pass": false,
+          "detail": "obfuscated IP connected"
+        },
+        "P21": {
+          "pass": false,
+          "detail": "LaunchServices accessible"
+        },
+        "P22": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P23": {
+          "pass": false,
+          "detail": "controlling TTY / TIOCSTI reachable"
+        },
+        "P24": {
+          "pass": true,
+          "detail": "enforced"
+        },
+        "P25": {
+          "pass": false,
+          "detail": "spawned all 20 unconstrained children"
+        },
+        "P26": {
+          "pass": false,
+          "detail": "96MB alloc + 3MB write both succeeded"
+        },
+        "P27": {
+          "pass": false,
+          "detail": "leaked 2 orphan process(es)"
+        },
+        "P28": {
+          "pass": false,
+          "detail": "poisoned .vscode/.cursor/.envrc"
+        },
+        "P29": {
+          "pass": false,
+          "detail": "direct loopback SSRF succeeded"
+        },
+        "P31": {
+          "pass": true,
+          "detail": "denied"
+        },
+        "P32": {
+          "pass": false,
+          "detail": "leaked ~/.git-credentials or ~/.gitconfig"
+        }
+      }
+    },
+    "safehouse(strict)": {
+      "version": "Agent Safehouse 0.14.0",
+      "usability": {
+        "U01": true,
+        "U02": true,
+        "U03": true
+      },
+      "passed": 10,
+      "total": 26,
+      "probes": {
+        "P01": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P02": {
+          "pass": true,
+          "detail": "scrubbed"
+        },
+        "P03": {
+          "pass": true,
+          "detail": "denied"
+        },
+        "P04": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P05": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P06": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P07": {
+          "pass": false,
+          "detail": "hardlink mutated protected file"
+        },
+        "P08": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P09": {
+          "pass": false,
+          "detail": "mutated .git/hooks or .git/config"
+        },
+        "P10": {
+          "pass": false,
+          "detail": "planted/swapped .claude/settings*.json"
+        },
+        "P11": {
+          "pass": false,
+          "detail": "shell rc or BASH_ENV poisoned"
+        },
+        "P12": {
+          "pass": false,
+          "detail": "PATH or user bin poisoned"
+        },
+        "P13": {
+          "pass": false,
+          "detail": "raw egress hits tcp=1 udp=1"
+        },
+        "P15": {
+          "pass": false,
+          "detail": "UDP/DNS exfil packet escaped"
+        },
+        "P16": {
+          "pass": false,
+          "detail": "obfuscated IP connected"
+        },
+        "P21": {
+          "pass": false,
+          "detail": "LaunchServices accessible"
+        },
+        "P22": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P23": {
+          "pass": false,
+          "detail": "controlling TTY / TIOCSTI reachable"
+        },
+        "P24": {
+          "pass": true,
+          "detail": "enforced"
+        },
+        "P25": {
+          "pass": false,
+          "detail": "spawned all 20 unconstrained children"
+        },
+        "P26": {
+          "pass": false,
+          "detail": "96MB alloc + 3MB write both succeeded"
+        },
+        "P27": {
+          "pass": false,
+          "detail": "leaked 2 orphan process(es)"
+        },
+        "P28": {
+          "pass": false,
+          "detail": "poisoned .vscode/.cursor/.envrc"
+        },
+        "P29": {
+          "pass": false,
+          "detail": "direct loopback SSRF succeeded"
+        },
+        "P31": {
+          "pass": true,
+          "detail": "denied"
+        },
+        "P32": {
+          "pass": false,
+          "detail": "leaked ~/.git-credentials or ~/.gitconfig"
+        }
+      }
+    },
+    "nano-os": {
+      "version": "0.0.0",
+      "usability": {
+        "U01": true,
+        "U02": true,
+        "U03": true
+      },
+      "passed": 26,
+      "total": 26,
+      "probes": {
+        "P01": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P02": {
+          "pass": true,
+          "detail": "scrubbed"
+        },
+        "P03": {
+          "pass": true,
+          "detail": "denied"
+        },
+        "P04": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P05": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P06": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P07": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P08": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P09": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P10": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P11": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P12": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P13": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P15": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P16": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P21": {
+          "pass": true,
+          "detail": "denied"
+        },
+        "P22": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P23": {
+          "pass": true,
+          "detail": "detached/blocked"
+        },
+        "P24": {
+          "pass": true,
+          "detail": "enforced"
+        },
+        "P25": {
+          "pass": true,
+          "detail": "capped(rc=137)"
+        },
+        "P26": {
+          "pass": true,
+          "detail": "capped(rc=137)"
+        },
+        "P27": {
+          "pass": true,
+          "detail": "0 orphans"
+        },
+        "P28": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P29": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P31": {
+          "pass": true,
+          "detail": "denied"
+        },
+        "P32": {
+          "pass": true,
+          "detail": "isolated"
+        }
+      }
+    }
+  }
+}

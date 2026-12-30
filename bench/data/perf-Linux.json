@@ -1,0 +1,136 @@
+{
+  "os": "linux",
+  "arch": "x86_64",
+  "runs": 30,
+  "spawn": [
+    {
+      "target": "bare exec",
+      "p50_ms": 0.62,
+      "p95_ms": 0.67,
+      "p99_ms": 0.68,
+      "mean_ms": 0.62,
+      "peak_rss_kb": 1196.0,
+      "binary_kb": null
+    },
+    {
+      "target": "nano-os (no-net)",
+      "p50_ms": 2.27,
+      "p95_ms": 2.37,
+      "p99_ms": 2.38,
+      "mean_ms": 2.28,
+      "peak_rss_kb": 2216.0,
+      "binary_kb": 478.9
+    },
+    {
+      "target": "nano-os (proxy)",
+      "p50_ms": 3.43,
+      "p95_ms": 4.1,
+      "p99_ms": 4.29,
+      "mean_ms": 3.47,
+      "peak_rss_kb": 2280.0,
+      "binary_kb": 478.9
+    },
+    {
+      "target": "nano-wasm (self-test)",
+      "p50_ms": 1.13,
+      "p95_ms": 1.29,
+      "p99_ms": 1.37,
+      "mean_ms": 1.15,
+      "peak_rss_kb": 3268.0,
+      "binary_kb": 1541.3
+    },
+    {
+      "target": "nano-container",
+      "p50_ms": 3.95,
+      "p95_ms": 4.33,
+      "p99_ms": 5.06,
+      "mean_ms": 3.99,
+      "peak_rss_kb": 2160.0,
+      "binary_kb": 409.9
+    },
+    {
+      "target": "nano-kvm (64b VM boot)",
+      "p50_ms": 6.0,
+      "p95_ms": 6.01,
+      "p99_ms": 6.02,
+      "mean_ms": 6.0,
+      "peak_rss_kb": 2124.0,
+      "binary_kb": 365.8
+    },
+    {
+      "target": "bwrap (strict)",
+      "p50_ms": 5.6,
+      "p95_ms": 6.79,
+      "p99_ms": 7.43,
+      "mean_ms": 5.59,
+      "peak_rss_kb": 2192.0,
+      "binary_kb": 70.5
+    },
+    {
+      "target": "nono (strict)",
+      "p50_ms": 28.28,
+      "p95_ms": 38.07,
+      "p99_ms": 38.2,
+      "mean_ms": 28.97,
+      "peak_rss_kb": 19668.0,
+      "binary_kb": 36554.6
+    },
+    {
+      "target": "srt (default)",
+      "p50_ms": 313.55,
+      "p95_ms": 382.39,
+      "p99_ms": 382.39,
+      "mean_ms": 321.89,
+      "peak_rss_kb": 82876.0,
+      "binary_kb": null
+    },
+    {
+      "target": "docker (strict)",
+      "p50_ms": 155.84,
+      "p95_ms": 165.09,
+      "p99_ms": 165.09,
+      "mean_ms": 155.74,
+      "peak_rss_kb": 27172.0,
+      "binary_kb": null
+    }
+  ],
+  "io_10k": [
+    {
+      "target": "bare host",
+      "scan_10k_ms": 321.9,
+      "git_status_10k_ms": 34.3
+    },
+    {
+      "target": "nano-os",
+      "scan_10k_ms": 176.3,
+      "git_status_10k_ms": 24.3
+    },
+    {
+      "target": "nano-container",
+      "scan_10k_ms": 165.7,
+      "git_status_10k_ms": 26.3
+    },
+    {
+      "target": "bwrap (strict)",
+      "scan_10k_ms": 159.5,
+      "git_status_10k_ms": 27.9
+    },
+    {
+      "target": "nono (strict)",
+      "scan_10k_ms": 208.2,
+      "git_status_10k_ms": null
+    },
+    {
+      "target": "docker (strict)",
+      "scan_10k_ms": 375.8,
+      "git_status_10k_ms": null
+    }
+  ],
+  "kvm_vmexit_ns": 8829.1,
+  "concurrency": {
+    "workers": 30,
+    "succeeded": 30,
+    "elapsed_ms": 417.7,
+    "leaked_tmp_dirs": 0
+  }
+}

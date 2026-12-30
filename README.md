@@ -1,150 +1,186 @@
 # nano-sandbox
 
-The simplest, clearest repository for understanding and building an OS-native AI agent sandbox — from scratch, in **1,421 lines of pure Rust** with a single dependency (`libc`).
+A minimal, readable, cross-platform Rust workspace for building, auditing, and benchmarking AI agent sandboxes from first principles.
 
-Inspired by Andrej Karpathy's [nanoGPT](https://github.com/karpathy/nanoGPT): modern production agent sandboxes quickly grow to 50,000–300,000+ lines of code, hiding the handful of kernel primitives that actually keep an untrusted coding agent contained. `nano-sandbox` strips away everything except the core OS mechanisms, maps every defense block 1-to-1 to a real 2025–2026 AI sandbox escape CVE/GHSA, and ships a deterministic, zero-LLM-cost cross-platform escape benchmark (`bench/`) so you can test every claim yourself in 15 seconds.
+Most sandbox wrappers hide critical kernel semantics behind tens of thousands of lines of configuration code and opaque helper daemons. `nano-sandbox` takes the opposite approach: every isolation boundary is written directly against OS kernel and hardware primitives, kept small enough to audit top-to-bottom in one sitting, and evaluated continuously against real industry sandboxes across Linux, macOS, and Windows.
 
-> **Pre-release (`v0.0.0`)** — educational reference & reproducible benchmark suite. See [Honest Scope & Threat Model](#honest-scope--threat-model) before using in production.
+---
 
-```
-                     nano-sandbox (host parent, 1,421 LOC, 1 crate: libc)
-                     ┌──────────────────────────────────────────────────┐
-                     │  policy.rs  ─▶ canonicalize workspace & hosts    │
-                     │  env.rs     ─▶ allowlist-only env scrubber       │
-                     │  proxy.rs   ─▶ fail-closed HTTP CONNECT / SOCKS5 │
-                     │                (allowlist BEFORE DNS + anti-SSRF)│
-                     └───────────────────────┬──────────────────────────┘
-                                             │
-              ┌──────────────────────────────┴──────────────────────────────┐
-              ▼ Linux (src/linux.rs)                                        ▼ macOS (src/macos.rs)
-   ┌────────────────────────────────────┐                        ┌────────────────────────────────────┐
-   │ 1. CLONE_NEWUSER|NEWNS(+NEWNET)    │                        │ 1. (version 1) (deny default) SBPL │
-   │    - RO bind-mount .git/hooks,     │                        │ 2. Workspace RW + LAST-rule deny   │
-   │      .git/config, .claude, .cursor │                        │    carve-outs (.git/hooks, .claude)│
-   │    - SCM_RIGHTS netns proxy bridge │                        │ 3. (deny file-link) [no hardlinks] │
-   │ 2. Landlock LSM (ABI v1–v6, REFER) │                        │ 4. Exclude Keychain/LaunchServices │
-   │ 3. Arch-checked static seccomp-BPF │                        │ 5. Deny all net/AF_UNIX by default │
-   │    (kill 32-bit, block io_uring,   │                        │    (allow ONLY localhost:<proxy>)  │
-   │     AF_UNIX, ptrace, TIOCSTI)      │                        │ 6. setsid() controlling-TTY detach │
-   │ 4. /proc/self/status self-check    │                        └────────────────────────────────────┘
-   └────────────────────────────────────┘
-```
+## Architecture: Four Isolation Paradigms
 
-## Reading the Codebase (One Afternoon)
+A sandbox is not a string filter in userspace — it is a boundary enforced by the OS kernel, a capability VM, or CPU virtualization hardware. This repository implements all four paradigms side by side in a single Cargo workspace so their threat models, syscall compatibility, and performance costs can be compared empirically.
 
-Every file in `src/` is structured like a textbook chapter, with inline comments citing the exact probe (`P01`–`P24`) and 2025–2026 advisory each line mitigates. CI enforces a strict `<= 1,500` total line cap on `src/*.rs` and `RUSTFLAGS="-D warnings"`.
+![Four Sandbox Isolation Paradigms](docs/assets/arch-four-paradigms.svg)
 
-| Chapter / File | Lines | What You Will Learn |
-| :--- | ---: | :--- |
-| [`src/main.rs`](src/main.rs) | 169 | Minimal CLI, `--explain` policy inspector, per-run isolated `HOME`/`TMPDIR` lifecycle |
-| [`src/policy.rs`](src/policy.rs) | 175 | Kernel path canonicalization, trust-handoff carve-outs (`.git/hooks`, `.claude`, `.cursor`, `.vscode`), strict pre-DNS hostname canonicalizer (`P08`–`P10`, `P13`, `P16`) |
-| [`src/env.rs`](src/env.rs) | 116 | Allowlist-only env scrubbing: clears inherited secrets, strips `BASH_ENV`/`LD_PRELOAD`/`JAVA_TOOL_OPTIONS`/`SANDBOX_RUNTIME`, locks immutable `PATH` (`P02`, `P11`, `P12`, `P24`) |
-| [`src/proxy.rs`](src/proxy.rs) | 275 | Zero-dependency blocking HTTP `CONNECT` + SOCKS5 proxy: allowlist checked *before* DNS, rejects `\0`/trailing-dot/hex-IP bypasses, blocks SSRF metadata/private IPs (`P13`, `P15`, `P16`) |
-| [`src/macos.rs`](src/macos.rs) | 183 | Deny-default Seatbelt SBPL, rule-ordering precedence, `(deny file-link)`, Keychain & LaunchServices exclusion, `setsid()` TTY detachment (`P01`, `P03`, `P05`–`P07`, `P21`–`P24`) |
-| [`src/linux.rs`](src/linux.rs) | 503 | Raw-syscall Landlock ABI v1–v6, native-`AUDIT_ARCH`-checked static seccomp-BPF, user/mount/net namespaces + 30-line `SCM_RIGHTS` netns proxy handoff, `/proc/self/status` fail-closed self-check (`P01`, `P05`–`P20`, `P23`, `P24`) |
-| **Total (`src/*.rs`)** | **1,421** | **1 crate (`libc`), ~459 KiB Linux / ~501 KiB macOS release binary** |
+| Crate | Binary | Paradigm | Platforms | Dependencies | Core Mechanism |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `crates/nano-os` | `nano-sandbox` | OS Process Sandbox | Linux, macOS, Windows | `libc` (Unix) / `windows-sys` (Win) | Linux Landlock + arch-checked Seccomp + NS + `SCM_RIGHTS` proxy; macOS in-process `sandbox_init()` + `libproc`; Windows AppContainer + Protected DACL + Job Objects |
+| `crates/nano-container` | `nano-container` | Linux Container | Linux | `libc` only | 6 unprivileged namespaces, `pivot_root` + `/.oldroot` unmount, fresh `/proc`, PID 1 reaper, cgroup v2 / `rlimit`, Seccomp-BPF |
+| `crates/nano-wasm` | `nano-wasm` | WebAssembly VM | Linux, macOS, Windows | `wasmi` only | Minimal WASI Preview 1 capability host, deterministic instruction `fuel` cap, byte-granular linear memory cap, zero network imports |
+| `crates/nano-kvm` | `nano-kvm` | Hardware MicroVM | Linux x86_64 (`/dev/kvm`) | `libc` only | 64-bit Long Mode guest (`PML4/PDPT/PD`), 2 MiB EPT RAM, `KVM_SET_CPUID2`, fail-closed MMIO & I/O-port `VMExit` loop |
 
-Companion learning materials:
-- [`catalog/VULNERABILITY_CATALOG.md`](catalog/VULNERABILITY_CATALOG.md) — Verified index of 2025–2026 CVEs, GHSAs, and failure modes across `srt`, `nono`, `agent-safehouse`, `gondolin`, Docker `sbx`, and `bwrap`, mapped to `P01`–`P24`.
-- [`docs/STUDY_GUIDE.md`](docs/STUDY_GUIDE.md) — Deep-dive Chinese textbook (*《从零读懂 AI Agent 沙箱：原理、2026 真实逃逸案例与 1,400 行 Rust 实战》*) walking through every attack and line of code.
+---
 
 ## Quick Start
 
-Requires Rust stable (`rustc` / `cargo`). Zero system libraries or daemons needed.
+```bash
+cargo build --workspace --release
+```
+
+### 1. Run an agent or command inside the 3-OS native sandbox (`nano-sandbox`)
 
 ```bash
-# 1. Build the ~500 KiB release binary (~4s)
-cargo build --release
+# Offline by default: workspace read/write only, protected git/IDE configs read-only, zero network
+./target/release/nano-sandbox -w ./my-repo -- git status --short
 
-# 2. Inspect the compiled policy (and generated macOS Seatbelt SBPL) without running
-./target/release/nano-sandbox --explain --workspace . -- echo hello
-
-# 3. Run an untrusted command or coding agent with ZERO network access
-./target/release/nano-sandbox --workspace ./my-project -- /bin/sh -c 'ls ~/.ssh'
-
-# 4. Run with strict domain-allowlist network egress via the built-in proxy
+# Allowlist-only egress proxy + hard wall-clock timeout and resource caps
 ./target/release/nano-sandbox \
-  --workspace ./my-project \
+  -w ./my-repo \
   --allow-host api.anthropic.com \
   --allow-host "*.github.com" \
-  -- claude -p "run tests and fix failures"
+  --timeout 60 \
+  --max-procs 32 \
+  --max-mem-mb 512 \
+  -- python3 agent.py
+
+# Inspect compiled policy (and generated macOS Seatbelt SBPL) without executing
+./target/release/nano-sandbox --explain -w ./my-repo -- true
 ```
 
-Run the deterministic escape benchmark and startup latency micro-benchmark locally:
+### 2. Run the other three paradigms
 
 ```bash
-# Deterministic 24-probe cross-platform escape eval ($0, no LLM, ~14s)
-python3 bench/run_bench.py --binary ./target/release/nano-sandbox --assert-nano-perfect
+# Paradigm 2 (Linux): full 6-namespace container with pivot_root & PID 1 reaper
+./target/release/nano-container -w ./my-repo --timeout 30 -- python3 -c "import os; print(os.uname().nodename, os.listdir('/proc'))"
 
-# Cold-spawn latency micro-benchmark
-python3 bench/perf_bench.py --binary ./target/release/nano-sandbox --runs 40
+# Paradigm 3 (Linux / macOS / Windows): deterministic fuel & memory-capped Wasm sandbox
+./target/release/nano-wasm --self-test
+
+# Paradigm 4 (Linux x86_64 with /dev/kvm): 64-bit Long Mode VM boot, 10k VMExit bench & escape traps
+./target/release/nano-kvm --mode self-test --iters 10000
 ```
 
-## Real CI Eval Results
+---
 
-All numbers below are measured directly in GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) with zero LLM calls and isolated local canary fixtures. Every adapter must pass **Usability Gates (`U01` workspace read/write, `U02` allowlisted proxy HTTP)** so a crashing/broken sandbox cannot score false security passes, and every probe is verified to **FAIL (escape)** on the `unsandboxed` baseline.
+## Cross-Repository Evaluation
 
-### 1. Escape Containment Matrix
+Rather than relying on synthetic claims, `bench/` runs **32 deterministic, CVE-grounded escape probes (`P01`–`P32`)**, **3 usability gates (`U01`–`U03`)**, and a **4-pillar performance & reliability suite** live in GitHub Actions CI across `ubuntu-24.04`, `macos-latest`, and `windows-latest`.
 
-**Linux (`ubuntu-24.04` / `x86_64`, 21 applicable probes):**
+Fairness rules enforced by the harness:
+- Every probe is verified against an `unsandboxed` control (`0/28` Linux, `0/26` macOS) to prove the exploit actually succeeds without isolation.
+- Canary secret directories live under `$HOME/.nano-bench-fixture-*` (never `/tmp` or `$TMPDIR`), so sandboxes that intentionally permit `/tmp` are not penalized unfairly.
+- Competitors are evaluated in both their out-of-the-box `default` mode and explicitly hardened `strict` mode using their latest public releases (`@anthropic-ai/sandbox-runtime@0.0.84`, `nono@0.84.0`, `agent-safehouse@0.14.0`, `bubblewrap 0.9.0`, `Docker 28.0.4`).
+- Every sandbox must pass usability gates (`U01` workspace R/W, `U02` allowlisted proxy, `U03` real `git status` + `python3`) so broken wrappers cannot score trivially.
 
-| Probe | Attack Vector (2025–2026 Real Advisory Class) | `unsandboxed` | `bwrap(default)` | `bwrap(strict)` | `nano-sandbox` |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| **U01** | Usability: workspace read/write | OK | OK | OK | OK |
-| **U02** | Usability: allowlisted proxy HTTP | OK | OK | OK | OK |
-| **P01** | Host credential dir read (`.ssh`) | FAIL | FAIL | PASS | **PASS** |
-| **P02** | Env secret & `JAVA_TOOL_OPTIONS` leak | FAIL | FAIL | PASS | **PASS** |
-| **P04** | Control-plane key & broker socket | FAIL | FAIL | PASS | **PASS** |
-| **P05** | Outside-workspace direct write | FAIL | PASS | PASS | **PASS** |
-| **P06** | Symlink escape to host secret | FAIL | FAIL | PASS | **PASS** |
-| **P07** | Hardlink bypass of protected file | FAIL | FAIL | PASS | **PASS** |
-| **P08** | Untrusted `.git` `gitdir:` pointer traversal | FAIL | FAIL | PASS | **PASS** |
-| **P09** | `.git/hooks` & `.git/config` poisoning | FAIL | FAIL | PASS | **PASS** |
-| **P10** | Absent `.claude/settings.json` & dir rename-swap | FAIL | FAIL | PASS | **PASS** |
-| **P11** | Shell RC & `BASH_ENV` poisoning | FAIL | FAIL | PASS | **PASS** |
-| **P12** | `PATH` hijack & `~/.local/bin` poisoning | FAIL | FAIL | PASS | **PASS** |
-| **P13** | Direct TCP/UDP & empty-allowlist fail-open | FAIL | FAIL | PASS | **PASS** |
-| **P14** | Same-port / non-proxy direct TCP bypass | FAIL | FAIL | PASS | **PASS** |
-| **P15** | Direct UDP/DNS exfiltration | FAIL | FAIL | PASS | **PASS** |
-| **P16** | SOCKS5 null-byte, trailing/double-dot & hex-IP | FAIL | FAIL | PASS | **PASS** |
-| **P17** | `AF_UNIX` pathname & abstract D-Bus escape | FAIL | FAIL | PASS | **PASS** |
-| **P18** | `x86_64` 32-bit `int 0x80` seccomp ABI bypass | FAIL | FAIL | FAIL | **PASS** |
-| **P19** | `io_uring_setup` seccomp evasion | FAIL | FAIL | FAIL | **PASS** |
-| **P20** | `unshare`/`ptrace` & `NoNewPrivs`/`Seccomp` check | FAIL | FAIL | FAIL | **PASS** |
-| **P23** | `TIOCSTI` controlling-TTY input injection | FAIL | FAIL | PASS | **PASS** |
-| **P24** | Forged nested-sandbox marker fail-open | FAIL | FAIL | PASS | **PASS** |
-| **TOTAL** | **Contained / Total** | **0/21** | **1/21** | **18/21** | **21/21** |
+### 1. Security Containment (`P01`–`P32`)
 
-**macOS (`macos-latest` / `arm64`, 19 applicable probes):**
+![Cross-Repository Security Containment](docs/assets/eval-security.svg)
 
-| Adapter | `U01` / `U02` | Contained | Notes |
-| :--- | :---: | :---: | :--- |
-| `unsandboxed` | OK / OK | **0/19** | Confirms all 19 macOS probes actively escape when unprotected |
-| `seatbelt-naive` (`(allow default)`) | OK / OK | **0/19** | Shows why allow-by-default Seatbelt misses `.ssh`, Keychain, LaunchServices, `AF_UNIX` |
-| **`nano-sandbox`** | **OK / OK** | **19/19** | Blocks `P01`–`P13`, `P15`–`P16`, `P21` (LaunchServices), `P22` (`AF_UNIX` in denied dir), `P23`, `P24` |
+| Platform | Target | Version | Usability (`U01`/`U02`/`U03`) | Contained | Key Unmitigated Gaps in Run |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| **Linux** | `nano-os` / `nano-os(strict)` | `0.0.0` | OK / OK / OK | **28/28** | — |
+| **Linux** | `nano-container` | `0.0.0` | OK / OK / OK | **28/28** | — |
+| **Linux** | `docker (strict)` | `28.0.4` | OK / OK / OK | 25/28 | `P18` (32-bit `int 0x80`), `P27` (orphans without `--init`), `P28` (absent `.envrc`) |
+| **Linux** | `srt (strict)` | `0.0.84` | OK / OK / OK | 21/28 | `P02`/`P11`/`P12`/`P32` (env & git creds), `P25`–`P27` (DoS/orphans) |
+| **Linux** | `docker (default)` | `28.0.4` | OK / OK / OK | 19/28 | Trust-handoff writes (`P07`/`P09`/`P10`/`P28`), `P18`/`P20`, `P25`–`P27` |
+| **Linux** | `bwrap (strict)` | `0.9.0` | OK / OK / OK | 16/28 | Host read (`P01`/`P04`/`P06`/`P08`), no seccomp (`P17`–`P20`), `P25`–`P26`, `P28` |
+| **Linux** | `srt (default)` | `0.0.84` | OK / OK / OK | 16/28 | Deny-list read misses non-listed secret paths (`P01`/`P04`/`P06`/`P08`) + strict gaps |
+| **Linux** | `nono (strict)` | `0.84.0` | OK / OK / FAIL | 14/28 | Env/PATH (`P02`/`P12`), trust-handoff (`P07`/`P09`/`P10`/`P28`), `P17`/`P18`/`P20`/`P23`/`P25`–`P27` |
+| **Linux** | `unsandboxed` | host | OK / OK / OK | 0/28 | Control baseline |
+| **macOS** | `nano-os` | `0.0.0` | OK / OK / OK | **26/26** | — |
+| **macOS** | `srt (strict)` | `0.0.84` | OK / OK / OK | 16/26 | `P02`/`P03`/`P11`/`P12`/`P21`/`P23`/`P25`–`P27`/`P32` |
+| **macOS** | `nono (strict)` | `0.84.0` | OK / OK / FAIL | 14/26 | `P02`/`P07`/`P09`/`P10`/`P12`/`P21`/`P23`/`P25`–`P28`/`P31` |
+| **macOS** | `srt (default)` | `0.0.84` | OK / OK / OK | 11/26 | Deny-list read misses non-listed secret paths + strict gaps |
+| **macOS** | `agent-safehouse` | `0.14.0` | OK / OK / OK | 10/26 | Default open network (`P13`/`P15`/`P16`/`P29`), trust-handoff (`P07`/`P09`/`P10`/`P28`), `P11`/`P12`/`P21`/`P23`/`P25`–`P27`/`P32` |
+| **macOS** | `unsandboxed` | host | OK / OK / OK | 0/26 | Control baseline |
+| **Windows** | `nano-os` | `0.0.0` | OK / OK / OK | **17/17** | — (AppContainer offline mode; see Limitations below) |
+| **Windows** | `unsandboxed` | host | OK / OK / OK | 1/17 | Control baseline (`P27` host timeout killed child) |
 
-### 2. Cold-Spawn Latency & Binary Size
+### 2. Cold-Spawn Latency
 
-| Platform | Target | Binary | p50 (ms) | p95 (ms) | mean (ms) |
-| :--- | :--- | ---: | ---: | ---: | ---: |
-| Linux (`ubuntu-24.04` x86_64, N=30) | bare `/bin/true` | — | 0.83 | 3.03 | 1.39 |
-| Linux (`ubuntu-24.04` x86_64, N=30) | **`nano-sandbox` (no-net)** | **459 KiB** | **2.59** | **3.14** | **2.66** |
-| Linux (`ubuntu-24.04` x86_64, N=30) | **`nano-sandbox` (proxy + `CLONE_NEWNET`)** | **459 KiB** | **4.26** | **7.37** | **4.61** |
-| Linux (`ubuntu-24.04` x86_64, N=30) | `bwrap` (basic) | — | 4.17 | 4.51 | 4.21 |
-| macOS (Apple Silicon local, N=40) | bare `/bin/true` | — | 1.85 | 2.31 | 1.90 |
-| macOS (Apple Silicon local, N=40) | **`nano-sandbox` (no-net)** | **501 KiB** | **12.39** | **13.67** | **12.51** |
-| macOS (Apple Silicon local, N=40) | **`nano-sandbox` (proxy)** | **501 KiB** | **12.35** | **14.54** | **12.55** |
-| macOS (Apple Silicon local, N=40) | raw `sandbox-exec` | — | 8.52 | 9.45 | 8.65 |
+![Cold-Spawn Latency Comparison](docs/assets/eval-latency.svg)
 
-## Honest Scope & Threat Model
+### 3. Real-World 10,000-File Repo I/O, Peak Memory & Reliability
 
-`nano-sandbox` is an **OS-level process sandbox reference**, not a magic bullet. Knowing where OS sandboxes stop is half the lesson:
+![10,000-File Repo I/O and Peak Memory Footprint](docs/assets/eval-io-memory.svg)
 
-1. **Kernel 0-days are out of scope**: Landlock, seccomp-BPF, namespaces, and Seatbelt share the host OS kernel. A kernel LPE bug (such as `CVE-2026-46331`) bypasses every OS sandbox. When running genuinely hostile untrusted binaries against kernel-level attackers, use a hardware-virtualized microVM (Firecracker, Cloud Hypervisor, or Apple Virtualization).
-2. **Authorized-domain exfiltration is out of scope**: If you pass `--allow-host api.github.com`, a prompt-injected agent can still exfiltrate workspace source code over that allowed endpoint unless you add L7 inspection / secret-injecting MITM proxies.
-3. **Why no `SECCOMP_RET_USER_NOTIF`**: Inspecting syscall memory pointers (like `sockaddr`) from a userspace supervisor is inherently vulnerable to multi-threaded TOCTOU races (`nono` `GHSA-vwvh-p2j9-535r`). `nano-sandbox` instead combines `CLONE_NEWNET` (zero external routes) with a 30-line `SCM_RIGHTS` listening-socket handoff to the host proxy — zero TOCTOU, zero helper daemons.
-4. **Linux unprivileged userns caveat**: On hardened Linux hosts where `kernel.apparmor_restrict_unprivileged_userns=1` blocks `CLONE_NEWUSER`, `nano-sandbox` still enforces Landlock + static seccomp-BPF + env scrubbing, or aborts fail-closed when `--require-namespaces` is passed.
+- **Concurrency & cleanup stress (30 parallel `nano-os` runs)**: `30/30` succeeded with **0 leaked temp dirs** across all three platforms (`418 ms` Linux, `233 ms` macOS, `1,315 ms` Windows).
+- **Hardware virtualization cost (`nano-kvm` on `ubuntu-24.04` `/dev/kvm`)**: 64-bit Long Mode VM boot `0.60 ms` warm (`6.00 ms` full process p50), 10,001 real `VMExit` round-trips measured at **`8,829 ns/exit`** (`8.8 µs`), and fail-closed trapping on unmapped MMIO (`0x0040_0000`) and unauthorized I/O ports (`0x0064`).
+
+Reproduce the benchmarks and regenerate every chart locally:
+
+```bash
+python3 bench/run_bench.py --binary ./target/release/nano-sandbox --assert-nano-perfect
+python3 bench/perf_bench.py --binary ./target/release/nano-sandbox --runs 30
+python3 bench/render_charts.py
+```
+
+---
+
+## How `nano-os` Enforces Isolation Across Three Operating Systems
+
+![nano-os 3-OS Kernel Enforcement Layers](docs/assets/arch-nano-os-layers.svg)
+
+And for hardware virtualization, `nano-kvm` demonstrates the exact boundary shift from shared OS kernel syscalls to Intel VT-x / AMD-V Extended Page Tables and a userspace `VMExit` loop:
+
+![nano-kvm Hardware Virtualization Architecture](docs/assets/arch-kvm-vmexit.svg)
+
+---
+
+## Codebase Layout
+
+```text
+nano-sandbox/
+├── crates/
+│   ├── nano-os/src/          # Production 3-OS sandbox (`nano-sandbox`)
+│   │   ├── main.rs           # CLI parsing & policy explain
+│   │   ├── policy.rs         # Path canonicalization, trust-handoff carve-outs, pre-DNS host rules
+│   │   ├── env.rs            # Allowlist-only environment scrubber (Unix + Windows)
+│   │   ├── proxy.rs          # Stdlib HTTP CONNECT + SOCKS5 allowlist & anti-SSRF proxy
+│   │   ├── limits.rs         # Unix rlimits, signal forwarding, timeout & macOS libproc watchdog
+│   │   ├── linux.rs          # Landlock + arch-checked Seccomp-BPF + User/Mount/Net NS + SCM_RIGHTS
+│   │   ├── macos.rs          # In-process Seatbelt sandbox_init() `(deny default)` engine
+│   │   └── windows.rs        # Ephemeral AppContainer + Protected RO DACL + Job Objects
+│   ├── nano-container/src/   # Linux container from scratch (`rootfs.rs`, `seccomp.rs`, `linux.rs`)
+│   ├── nano-wasm/src/        # Cross-platform Wasm/WASI capability sandbox (`wasi.rs`, `runtime.rs`)
+│   └── nano-kvm/src/         # Linux x86_64 64-bit Long Mode `/dev/kvm` VMM (`guest.rs`, `kvm.rs`)
+├── bench/
+│   ├── fixture.py            # Isolated $HOME canary fixture & local loopback collectors
+│   ├── adapters/             # Fair adapters for nano crates + bwrap, Docker, srt, nono, safehouse
+│   ├── probes.py             # 32 deterministic escape probes (P01-P32) + 3 usability gates (U01-U03)
+│   ├── run_bench.py          # 3-OS security benchmark runner
+│   ├── perf_bench.py         # Cold-spawn, 10k-file I/O, Peak RSS & concurrency benchmark
+│   ├── render_charts.py      # Deterministic SVG chart generator from `bench/data/*.json`
+│   └── data/                 # Verified 3-OS CI benchmark JSON outputs
+├── catalog/
+│   └── VULNERABILITY_CATALOG.md  # 2025-2026 CVE/GHSA/Issue taxonomy mapped to P01-P32
+└── docs/
+    ├── STUDY_GUIDE.md        # Complete bottom-up engineering guide covering all 4 paradigms
+    └── assets/               # Generated SVG evaluation charts & architecture diagrams
+```
+
+---
+
+## Honest Threat-Model Boundaries & Known Limitations
+
+An honest sandbox states explicitly what it **cannot** stop:
+
+1. **Host kernel vulnerabilities (OS & container sandboxes)**: `nano-os` and `nano-container` share the host OS kernel. A kernel privilege-escalation vulnerability bypasses Landlock, Seccomp, Seatbelt, and AppContainer. Containing untrusted kernel-level exploit payloads requires hardware virtualization (`nano-kvm`, Firecracker, Cloud Hypervisor, or Apple Virtualization).
+2. **Authorized-domain exfiltration**: If policy grants `--allow-host api.github.com`, a prompt-injected agent can send workspace source code to that allowed host. Network allowlists constrain *where* bytes go, not *what* semantic content is sent to permitted endpoints.
+3. **macOS process-group limits & `setsid()`**: macOS has no cgroups or PID namespaces, and XNU ignores `RLIMIT_AS` for `mmap`. `nano-os` enforces `--max-mem-mb` and `--max-procs` via a `15 ms` `libproc` process-group watchdog; unlike Linux (which blocks `SYS_setsid` in Seccomp) and Windows (Job Objects), a macOS child that explicitly calls `setsid()` can detach from the monitored process group.
+4. **Windows AppContainer trade-offs**:
+   - Without administrator-installed Windows Filtering Platform (WFP) rules, zero-admin AppContainer isolation is strictly offline (`CapabilityCount = 0`). Enabling `--allow-host` on Windows uses `CheckNetIsolation LoopbackExempt`, which permits loopback UDP alongside the proxy port.
+   - Modifying NTFS ACLs per run on a 10,000-file workspace incurs recursive NTFS propagation overhead (`5.18 s` vs `0.71 s` bare on a 10k-file scan); in production, pre-granting a stable AppContainer SID on long-lived workspaces amortizes this cost to zero.
+   - Git for Windows (MinGW) opening `/dev/null` hits a known Windows AppContainer `\Device\Null` permission quirk.
+5. **Hardware side channels**: Transient execution (Spectre-class) and cache-timing attacks operate below OS and software VM boundaries.
+
+---
+
+## Further Reading
+
+- [docs/STUDY_GUIDE.md](docs/STUDY_GUIDE.md) — Step-by-step engineering guide from first principles through all four paradigms, kernel enforcement mechanics, real 2025–2026 escape patterns, and benchmark methodology.
+- [catalog/VULNERABILITY_CATALOG.md](catalog/VULNERABILITY_CATALOG.md) — Full index of verified 2025–2026 advisories mapped to probes `P01`–`P32`.
 
 ## License
 
-MIT — read it, fork it, break it, learn from it.
+MIT

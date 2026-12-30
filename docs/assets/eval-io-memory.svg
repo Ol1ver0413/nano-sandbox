@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 400" width="980" height="400" role="img" aria-label="10,000-File Repo I/O Throughput and Peak Memory Footprint">
+<rect width="980" height="400" fill="#FAF9F5" rx="6"/>
+<text x="36" y="42" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="18" font-weight="600" fill="#141413">Real-World 10,000-File Repo I/O &amp; Peak Memory Footprint</text>
+<text x="36" y="64" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#5E5D59">Left: median time to read and SHA-256 hash 10,000 repository files. Right: Peak RSS memory (MiB) on Linux.</text>
+<rect x="36" y="84" width="444" height="278" rx="6" fill="#FFFFFF" stroke="#E5E3DC" stroke-width="1"/>
+<text x="54" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="600" fill="#141413">10,000-File Full SHA-256 Scan (ms, lower is better)</text>
+<line x1="200.0" y1="120" x2="200.0" y2="338" stroke="#ECEAE3" stroke-width="1"/>
+<text x="200.0" y="352" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" fill="#8C8A82">0</text>
+<line x1="250.4" y1="120" x2="250.4" y2="338" stroke="#ECEAE3" stroke-width="1"/>
+<text x="250.4" y="352" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" fill="#8C8A82">300</text>
+<line x1="300.8" y1="120" x2="300.8" y2="338" stroke="#ECEAE3" stroke-width="1"/>
+<text x="300.8" y="352" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" fill="#8C8A82">600</text>
+<line x1="351.2" y1="120" x2="351.2" y2="338" stroke="#ECEAE3" stroke-width="1"/>
+<text x="351.2" y="352" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" fill="#8C8A82">900</text>
+<line x1="401.6" y1="120" x2="401.6" y2="338" stroke="#ECEAE3" stroke-width="1"/>
+<text x="401.6" y="352" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" fill="#8C8A82">1200</text>
+<text x="190" y="135" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="400" fill="#141413">Linux · bwrap (strict)</text>
+<rect x="200" y="126" width="26.8" height="12" rx="2" fill="#4A6B7C"/>
+<text x="232.8" y="135" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="400" fill="#141413">160 ms</text>
+<text x="190" y="158" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#141413">Linux · nano-container</text>
+<rect x="200" y="149" width="27.8" height="12" rx="2" fill="#D97757"/>
+<text x="233.8" y="158" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#141413">166 ms</text>
+<text x="190" y="181" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#141413">Linux · nano-os</text>
+<rect x="200" y="172" width="29.6" height="12" rx="2" fill="#D97757"/>
+<text x="235.6" y="181" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#141413">176 ms</text>
+<text x="190" y="204" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="400" fill="#141413">Linux · nono (strict)</text>
+<rect x="200" y="195" width="35.0" height="12" rx="2" fill="#4A6B7C"/>
+<text x="241.0" y="204" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="400" fill="#141413">208 ms</text>
+<text x="190" y="227" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="400" fill="#141413">Linux · docker (strict)</text>
+<rect x="200" y="218" width="63.1" height="12" rx="2" fill="#4A6B7C"/>
+<text x="269.1" y="227" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="400" fill="#141413">376 ms</text>
+<text x="190" y="250" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="400" fill="#5E5D59">macOS · bare host</text>
+<rect x="200" y="241" width="36.1" height="12" rx="2" fill="#C9C6BC"/>
+<text x="242.1" y="250" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="400" fill="#5E5D59">215 ms</text>
+<text x="190" y="273" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#141413">macOS · nano-os</text>
+<rect x="200" y="264" width="48.8" height="12" rx="2" fill="#D97757"/>
+<text x="254.8" y="273" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#141413">290 ms</text>
+<text x="190" y="296" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="400" fill="#141413">macOS · nono (strict)</text>
+<rect x="200" y="287" width="52.6" height="12" rx="2" fill="#4A6B7C"/>
+<text x="258.6" y="296" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="400" fill="#141413">313 ms</text>
+<text x="190" y="319" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="400" fill="#141413">macOS · safehouse</text>
+<rect x="200" y="310" width="197.7" height="12" rx="2" fill="#4A6B7C"/>
+<text x="403.7" y="319" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10" font-weight="400" fill="#141413">1177 ms</text>
+<rect x="500" y="84" width="444" height="278" rx="6" fill="#FFFFFF" stroke="#E5E3DC" stroke-width="1"/>
+<text x="518" y="108" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="13" font-weight="600" fill="#141413">Peak RSS Memory Footprint (Linux MiB, lower is better)</text>
+<line x1="668.0" y1="120" x2="668.0" y2="338" stroke="#ECEAE3" stroke-width="1"/>
+<text x="668.0" y="352" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" fill="#8C8A82">0 MiB</text>
+<line x1="712.4" y1="120" x2="712.4" y2="338" stroke="#ECEAE3" stroke-width="1"/>
+<text x="712.4" y="352" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" fill="#8C8A82">20 MiB</text>
+<line x1="756.9" y1="120" x2="756.9" y2="338" stroke="#ECEAE3" stroke-width="1"/>
+<text x="756.9" y="352" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" fill="#8C8A82">40 MiB</text>
+<line x1="801.3" y1="120" x2="801.3" y2="338" stroke="#ECEAE3" stroke-width="1"/>
+<text x="801.3" y="352" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" fill="#8C8A82">60 MiB</text>
+<line x1="845.8" y1="120" x2="845.8" y2="338" stroke="#ECEAE3" stroke-width="1"/>
+<text x="845.8" y="352" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="9.5" fill="#8C8A82">80 MiB</text>
+<text x="658" y="140" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#141413">nano-kvm (366 KiB bin)</text>
+<rect x="668" y="130" width="4.6" height="13" rx="2" fill="#D97757"/>
+<text x="678.6" y="140" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#141413">2.1 MiB</text>
+<text x="658" y="165" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#141413">nano-container (410 KiB)</text>
+<rect x="668" y="155" width="4.7" height="13" rx="2" fill="#D97757"/>
+<text x="678.7" y="165" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#141413">2.1 MiB</text>
+<text x="658" y="190" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="400" fill="#141413">bwrap (71 KiB)</text>
+<rect x="668" y="180" width="4.8" height="13" rx="2" fill="#4A6B7C"/>
+<text x="678.8" y="190" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#141413">2.1 MiB</text>
+<text x="658" y="215" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#141413">nano-os (479 KiB)</text>
+<rect x="668" y="205" width="4.8" height="13" rx="2" fill="#D97757"/>
+<text x="678.8" y="215" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#141413">2.2 MiB</text>
+<text x="658" y="240" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="600" fill="#141413">nano-wasm (1.5 MiB)</text>
+<rect x="668" y="230" width="7.1" height="13" rx="2" fill="#D97757"/>
+<text x="681.1" y="240" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="600" fill="#141413">3.2 MiB</text>
+<text x="658" y="265" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="400" fill="#141413">nono (36.6 MiB bin)</text>
+<rect x="668" y="255" width="42.7" height="13" rx="2" fill="#4A6B7C"/>
+<text x="716.7" y="265" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#141413">19.2 MiB</text>
+<text x="658" y="290" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="400" fill="#141413">docker (strict)</text>
+<rect x="668" y="280" width="59.0" height="13" rx="2" fill="#4A6B7C"/>
+<text x="733.0" y="290" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#141413">26.5 MiB</text>
+<text x="658" y="315" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="400" fill="#141413">srt (Node.js runtime)</text>
+<rect x="668" y="305" width="179.9" height="13" rx="2" fill="#4A6B7C"/>
+<text x="853.9" y="315" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="10.5" font-weight="400" fill="#141413">80.9 MiB</text>
+<text x="36" y="384" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#8C8A82">Note: nano-kvm measured 8829 ns/exit across 10,000 hardware VMExits on ubuntu-24.04. 30-worker concurrent nano-os stress: 30/30 OK, 0 leaked temp dirs on all 3 OSes.</text>
+</svg>
