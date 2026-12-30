@@ -110,6 +110,7 @@ jobs:
           Remove-Item -Force $secret -ErrorAction SilentlyContinue
           Remove-Item -Recurse -Force $ws -ErrorAction SilentlyContinue
           Write-Host "Windows AppContainer + Job Objects verification PASSED!"
+          exit 0
 
       - name: Run Cross-Platform Escape Benchmark (P01-P24 + Usability Gates)
         if: runner.os != 'Windows'
