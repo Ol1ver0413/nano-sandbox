@@ -36,53 +36,95 @@ jobs:
         run: |
           ./target/release/nano-wasm --self-test
 
-      - name: Install Linux industry baselines (bwrap, Docker+git+fio, srt, nono, wasmtime) & enable userns + /dev/kvm
+      - name: Install Linux industry baselines (bwrap, firejail, Docker+gVisor, srt, nono, wasmtime/wazero/wasmer, Firecracker/CloudHypervisor/QEMU, fio/sysbench)
         if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq bubblewrap gcc socat time ripgrep fio
+          sudo apt-get install -y -qq bubblewrap firejail gcc socat time ripgrep fio sysbench zstd cpio qemu-system-x86
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+
+          # Install gVisor (runsc) as Docker runtime
+          curl -fsSL https://storage.googleapis.com/gvisor/releases/release/latest/x86_64/gvisor.tar.zstd -o /tmp/gvisor.tar.zstd
+          sudo tar --zstd -xf /tmp/gvisor.tar.zstd -C /usr/local/bin
+          sudo /usr/local/bin/runsc install
+          sudo systemctl restart docker
+
+          # Build unified container image with git, fio & sysbench for fair Docker & gVisor comparison
           docker build -q -t nano-bench-img:latest - <<'EOF'
           FROM python:3.12-slim
-          RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends git fio && rm -rf /var/lib/apt/lists/*
+          RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends git fio sysbench && rm -rf /var/lib/apt/lists/*
           EOF
-          npm install -g @anthropic-ai/sandbox-runtime@0.0.84
-          mkdir -p /tmp/nono-dl /tmp/wasmtime-dl
-          curl -fsSL https://github.com/always-further/nono/releases/download/v0.84.0/nono-v0.84.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C /tmp/nono-dl
-          sudo install -m 755 "$(find /tmp/nono-dl -name nono -type f | head -n 1)" /usr/local/bin/nono
-          curl -fsSL https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-linux.tar.xz | tar -xJ -C /tmp/wasmtime-dl
-          sudo install -m 755 "$(find /tmp/wasmtime-dl -name wasmtime -type f | head -n 1)" /usr/local/bin/wasmtime
-          echo "Installed versions:"
-          bwrap --version; docker --version; fio --version; srt --version || true; nono --version; wasmtime --version
 
-      - name: Install macOS industry baselines (agent-safehouse, srt, nono, wasmtime)
+          # OS sandbox baselines: srt + nono
+          npm install -g @anthropic-ai/sandbox-runtime@0.0.84
+          mkdir -p /tmp/dl-nono /tmp/dl-wt /tmp/dl-wz /tmp/dl-wm /tmp/dl-fc
+          curl -fsSL https://github.com/always-further/nono/releases/download/v0.84.0/nono-v0.84.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C /tmp/dl-nono
+          sudo install -m 755 "$(find /tmp/dl-nono -name nono -type f | head -n 1)" /usr/local/bin/nono
+
+          # Wasm baselines: wasmtime + wazero + wasmer
+          curl -fsSL https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-linux.tar.xz | tar -xJ -C /tmp/dl-wt
+          sudo install -m 755 "$(find /tmp/dl-wt -name wasmtime -type f | head -n 1)" /usr/local/bin/wasmtime
+          curl -fsSL https://github.com/tetratelabs/wazero/releases/download/v1.12.0/wazero_1.12.0_linux_amd64.tar.gz | tar -xz -C /tmp/dl-wz
+          sudo install -m 755 "$(find /tmp/dl-wz -name wazero -type f | head -n 1)" /usr/local/bin/wazero
+          curl -fsSL https://github.com/wasmerio/wasmer/releases/download/v7.6.0/wasmer-linux-amd64.tar.gz | tar -xz -C /tmp/dl-wm
+          sudo install -m 755 "$(find /tmp/dl-wm -name wasmer -type f | head -n 1)" /usr/local/bin/wasmer
+
+          # KVM MicroVM baselines: Firecracker + Cloud Hypervisor + official Firecracker vmlinux
+          curl -fsSL https://github.com/firecracker-microvm/firecracker/releases/download/v1.19.0/firecracker-v1.19.0-x86_64.tgz | tar -xz -C /tmp/dl-fc
+          sudo install -m 755 "$(find /tmp/dl-fc -name 'firecracker-v*' -type f | head -n 1)" /usr/local/bin/firecracker
+          curl -fsSL https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static -o /tmp/cloud-hypervisor
+          sudo install -m 755 /tmp/cloud-hypervisor /usr/local/bin/cloud-hypervisor
+          curl -fsSL https://s3.amazonaws.com/spec.ccfc.min/img/hello/kernel/hello-vmlinux.bin -o /tmp/hello-vmlinux.bin
+
+          echo "Installed versions:"
+          bwrap --version; firejail --version | head -n 1; docker --version; runsc --version | head -n 1
+          srt --version || true; nono --version
+          wasmtime --version; wazero version; wasmer --version
+          firecracker --version | head -n 1; cloud-hypervisor --version; qemu-system-x86_64 --version | head -n 1
+
+      - name: Install macOS industry baselines (agent-safehouse, srt, nono, wasmtime, wazero, wasmer)
         if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
           npm install -g @anthropic-ai/sandbox-runtime@0.0.84
-          mkdir -p /tmp/nono-dl /tmp/wasmtime-dl
-          curl -fsSL https://github.com/always-further/nono/releases/download/v0.84.0/nono-v0.84.0-aarch64-apple-darwin.tar.gz | tar -xz -C /tmp/nono-dl
-          sudo install -m 755 "$(find /tmp/nono-dl -name nono -type f | head -n 1)" /usr/local/bin/nono
+          mkdir -p /tmp/dl-nono /tmp/dl-wt /tmp/dl-wz /tmp/dl-wm
+          curl -fsSL https://github.com/always-further/nono/releases/download/v0.84.0/nono-v0.84.0-aarch64-apple-darwin.tar.gz | tar -xz -C /tmp/dl-nono
+          sudo install -m 755 "$(find /tmp/dl-nono -name nono -type f | head -n 1)" /usr/local/bin/nono
           curl -fsSL https://github.com/eugene1g/agent-safehouse/releases/download/v0.14.0/safehouse.sh -o /tmp/safehouse
           sudo install -m 755 /tmp/safehouse /usr/local/bin/safehouse
-          curl -fsSL https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-aarch64-macos.tar.xz | tar -xJ -C /tmp/wasmtime-dl
-          sudo install -m 755 "$(find /tmp/wasmtime-dl -name wasmtime -type f | head -n 1)" /usr/local/bin/wasmtime
+          curl -fsSL https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-aarch64-macos.tar.xz | tar -xJ -C /tmp/dl-wt
+          sudo install -m 755 "$(find /tmp/dl-wt -name wasmtime -type f | head -n 1)" /usr/local/bin/wasmtime
+          curl -fsSL https://github.com/tetratelabs/wazero/releases/download/v1.12.0/wazero_1.12.0_darwin_arm64.tar.gz | tar -xz -C /tmp/dl-wz
+          sudo install -m 755 "$(find /tmp/dl-wz -name wazero -type f | head -n 1)" /usr/local/bin/wazero
+          curl -fsSL https://github.com/wasmerio/wasmer/releases/download/v7.6.0/wasmer-darwin-arm64.tar.gz | tar -xz -C /tmp/dl-wm
+          sudo install -m 755 "$(find /tmp/dl-wm -name wasmer -type f | head -n 1)" /usr/local/bin/wasmer
           echo "Installed versions:"
-          safehouse --version || true; srt --version || true; nono --version; wasmtime --version
+          safehouse --version || true; srt --version || true; nono --version
+          wasmtime --version; wazero version; wasmer --version
 
-      - name: Install Windows industry baseline (wasmtime)
+      - name: Install Windows industry baselines (wasmtime, wazero, wasmer)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           Invoke-WebRequest -Uri "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-windows.zip" -OutFile "$env:TEMP\wasmtime.zip"
-          Expand-Archive -Path "$env:TEMP\wasmtime.zip" -DestinationPath "$env:TEMP\wasmtime-dl" -Force
-          $wtDir = (Get-ChildItem -Path "$env:TEMP\wasmtime-dl" -Filter "wasmtime.exe" -Recurse | Select-Object -First 1).DirectoryName
+          Expand-Archive -Path "$env:TEMP\wasmtime.zip" -DestinationPath "$env:TEMP\dl-wt" -Force
+          $wtDir = (Get-ChildItem -Path "$env:TEMP\dl-wt" -Filter "wasmtime.exe" -Recurse | Select-Object -First 1).DirectoryName
           "$wtDir" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          & "$wtDir\wasmtime.exe" --version
+
+          Invoke-WebRequest -Uri "https://github.com/tetratelabs/wazero/releases/download/v1.12.0/wazero_1.12.0_windows_amd64.zip" -OutFile "$env:TEMP\wazero.zip"
+          Expand-Archive -Path "$env:TEMP\wazero.zip" -DestinationPath "$env:TEMP\dl-wz" -Force
+          $wzDir = (Get-ChildItem -Path "$env:TEMP\dl-wz" -Filter "wazero.exe" -Recurse | Select-Object -First 1).DirectoryName
+          "$wzDir" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+          Invoke-WebRequest -Uri "https://github.com/wasmerio/wasmer/releases/download/v7.6.0/wasmer-windows-amd64.tar.gz" -OutFile "$env:TEMP\wasmer.tar.gz"
+          New-Item -ItemType Directory -Force -Path "$env:TEMP\dl-wm" | Out-Null
+          tar -xzf "$env:TEMP\wasmer.tar.gz" -C "$env:TEMP\dl-wm"
+          $wmDir = (Get-ChildItem -Path "$env:TEMP\dl-wm" -Filter "wasmer.exe" -Recurse | Select-Object -First 1).DirectoryName
+          "$wmDir" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Verify nano-container (Linux 6-namespace + pivot_root + PID 1 + Seccomp)
         if: runner.os == 'Linux'
@@ -92,7 +134,7 @@ jobs:
           ws=$(mktemp -d)
           mkdir -p "$ws/.git/hooks"
           ./target/release/nano-container -w "$ws" -- python3 -c "
-          import os, socket, sys
+          import os
           assert os.uname().nodename == 'nano-container', 'UTS ns failed'
           assert not os.path.exists('/.oldroot'), 'oldroot not unmounted!'
           assert not os.path.exists('/home'), 'host /home leaked into rootfs!'
@@ -104,15 +146,7 @@ jobs:
           "
           rm -rf "$ws"
 
-      - name: Verify nano-kvm (Linux x86_64 64-bit Long Mode /dev/kvm + 10k VMExit + Escape Traps)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          ls -la /dev/kvm
-          ./target/release/nano-kvm --mode self-test --iters 10000
-
-      - name: Run Scope-Aware 32-Probe Cross-Repo Escape Benchmark (P01-P32 + U01-U03)
+      - name: Run Scope-Aware 32-Probe Cross-Repo Escape Benchmark (agent-escape-bench aligned + 4 domains)
         shell: bash
         run: |
           if [ "${{ runner.os }}" = "Windows" ]; then
@@ -121,16 +155,22 @@ jobs:
             python3 bench/run_bench.py --binary ./target/release/nano-sandbox --container-binary ./target/release/nano-container --assert-nano-perfect --json bench/results-${{ runner.os }}.json
           fi
 
-      - name: Run Paradigm 3 Wasm Head-to-Head Benchmark (nano-wasm vs wasmtime)
+      - name: Run Paradigm 3 Wasm Multi-Runtime Benchmark (nano-wasm vs wasmtime vs wazero vs wasmer)
         shell: bash
         run: |
           if [ "${{ runner.os }}" = "Windows" ]; then
-            python bench/wasm_bench.py --nano-wasm ./target/release/nano-wasm.exe --runs 20 --json bench/wasm-Windows.json
+            python bench/wasm_bench.py --nano-wasm ./target/release/nano-wasm.exe --runs 15 --json bench/wasm-Windows.json
           else
-            python3 bench/wasm_bench.py --nano-wasm ./target/release/nano-wasm --runs 30 --json bench/wasm-${{ runner.os }}.json
+            python3 bench/wasm_bench.py --nano-wasm ./target/release/nano-wasm --runs 25 --json bench/wasm-${{ runner.os }}.json
           fi
 
-      - name: Run 4-Pillar Performance, Standard fio, 10k-File I/O & Concurrency Benchmark
+      - name: Run Paradigm 4 KVM Multi-VMM Benchmark (nano-kvm vs Firecracker vs Cloud Hypervisor vs QEMU-KVM)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python3 bench/kvm_bench.py --nano-kvm ./target/release/nano-kvm --vmlinux /tmp/hello-vmlinux.bin --runs 8 --json bench/kvm-Linux.json
+
+      - name: Run Performance, Standard fio & sysbench, 10k-File I/O & Concurrency Benchmark
         shell: bash
         run: |
           if [ "${{ runner.os }}" = "Windows" ]; then
@@ -147,3 +187,4 @@ jobs:
             bench/results-${{ runner.os }}.json
             bench/perf-${{ runner.os }}.json
             bench/wasm-${{ runner.os }}.json
+            bench/kvm-*.json

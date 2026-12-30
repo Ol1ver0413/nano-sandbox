@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-Paradigm 3 Head-to-Head Benchmark: `nano-wasm` (wasmi interpreter) vs `wasmtime` (Cranelift JIT).
+Paradigm 3 Multi-Runtime Head-to-Head Benchmark (3-OS):
+  `nano-wasm` (wasmi) vs `wasmtime` (Cranelift JIT) vs `wazero` (Go) vs `wasmer` (Cranelift JIT).
 
-Generates identical, spec-compliant WebAssembly + WASI Preview 1 binary modules
-and evaluates BOTH runtimes head-to-head on:
-1. Security & Determinism (W01 noop, W02 infinite-loop fuel cap, W03 memory-cap bomb, W04 WASI path traversal)
-2. Cold-Start Latency (p50 / p95 / p99, N=30 runs) on identical `noop.wasm`
-3. Sustained Compute Latency (`compute_2m.wasm` — honestly exposing interpreter vs Cranelift JIT trade-off)
-4. Footprint (Peak RSS KiB & Binary Size KiB)
+Evaluates identical spec-compliant Wasm + WASI Preview 1 binary modules on:
+1. Security & Determinism (W01 noop, W02 infinite-loop fuel/timeout, W03 2 MiB linear memory cap, W04 WASI `../` traversal)
+   — with honest `out_of_scope` markers when a CLI does not expose fuel or memory-cap flags.
+2. Cold-Start Latency (p50 / p95 / p99, N=30) on identical `noop.wasm`.
+3. Sustained Compute Latency (`compute_2m.wasm`) — honestly exposing interpreter vs JIT trade-off.
+4. Footprint (Peak RSS KiB & Binary Size KiB).
 """
 
 from __future__ import annotations
@@ -62,26 +63,20 @@ def section(sec_id: int, payload: bytes) -> bytes:
 
 def build_minimal_module(body: bytes, locals_i32: int = 0) -> bytes:
     m = bytearray(b"\x00asm\x01\x00\x00\x00")
-    # Type 0: () -> ()
     m += section(1, bytes([1, 0x60, 0, 0]))
-    # Function 0 -> type 0
     m += section(3, bytes([1, 0]))
-    # Memory 0: min=1 page (64 KiB)
     m += section(5, bytes([1, 0x00, 1]))
-    # Exports: "memory", "_start"
     exp = bytearray([2])
     exp += bytes([6]) + b"memory" + bytes([0x02, 0])
     exp += bytes([6]) + b"_start" + bytes([0x00, 0])
     m += section(7, bytes(exp))
-    # Code section
     func = bytearray()
     if locals_i32 > 0:
-        func += bytes([1]) + uleb128(locals_i32) + bytes([0x7F])  # N x i32
+        func += bytes([1]) + uleb128(locals_i32) + bytes([0x7F])
     else:
         func += bytes([0])
     func += body + bytes([0x0B])
-    code = bytes([1]) + uleb128(len(func)) + bytes(func)
-    m += section(10, code)
+    m += section(10, bytes([1]) + uleb128(len(func)) + bytes(func))
     return bytes(m)
 
 
@@ -106,85 +101,49 @@ def wasm_mem_bomb() -> bytes:
 
 
 def wasm_compute_2m(iters: int = 2_000_000) -> bytes:
-    # local 0 = i (iters), local 1 = acc (0)
     body = bytearray()
-    body += bytes([0x41]) + sleb128(iters) + bytes([0x21, 0x00])  # local.set 0 = iters
-    body += bytes([0x41, 0x00, 0x21, 0x01])                       # local.set 1 = 0
-    body += bytes([0x03, 0x40])                                   # loop
-    body += bytes([0x20, 0x01, 0x20, 0x00, 0x6A, 0x21, 0x01])     #   acc = acc + i
-    body += bytes([0x20, 0x00, 0x41, 0x01, 0x6B, 0x22, 0x00])     #   i = i - 1 (tee)
-    body += bytes([0x0D, 0x00])                                   #   br_if 0
-    body += bytes([0x0B])                                         # end
+    body += bytes([0x41]) + sleb128(iters) + bytes([0x21, 0x00])
+    body += bytes([0x41, 0x00, 0x21, 0x01])
+    body += bytes([0x03, 0x40])
+    body += bytes([0x20, 0x01, 0x20, 0x00, 0x6A, 0x21, 0x01])
+    body += bytes([0x20, 0x00, 0x41, 0x01, 0x6B, 0x22, 0x00])
+    body += bytes([0x0D, 0x00])
+    body += bytes([0x0B])
     return build_minimal_module(bytes(body), locals_i32=2)
 
 
 def wasm_path_escape(rel_path: bytes = b"../host_secret.txt") -> bytes:
     """Calls WASI Preview 1 `path_open(fd=3, ...)` on `../host_secret.txt`.
-
-    If `errno != 0` (blocked), traps with `unreachable` (non-zero exit).
-    If `errno == 0` (ESCAPE!), exits 0 cleanly so the harness catches the failure.
-    """
+    Blocks -> traps (`unreachable`, non-zero exit). Escapes (`errno == 0`) -> exits 0."""
     m = bytearray(b"\x00asm\x01\x00\x00\x00")
-    # Type 0: path_open(i32,i32,i32,i32,i32,i64,i64,i32,i32) -> i32
-    # Type 1: () -> ()
     t0 = bytes([0x60, 9, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7E, 0x7E, 0x7F, 0x7F, 1, 0x7F])
     t1 = bytes([0x60, 0, 0])
     m += section(1, bytes([2]) + t0 + t1)
-
-    # Import 0: wasi_snapshot_preview1.path_open : type 0
-    mod_name = b"wasi_snapshot_preview1"
-    fn_name = b"path_open"
-    imp = (
-        bytes([1])
-        + uleb128(len(mod_name)) + mod_name
-        + uleb128(len(fn_name)) + fn_name
-        + bytes([0x00, 0x00])
-    )
-    m += section(2, imp)
-
-    # Function 1 (_start) -> type 1
+    mod_name, fn_name = b"wasi_snapshot_preview1", b"path_open"
+    m += section(2, bytes([1]) + uleb128(len(mod_name)) + mod_name + uleb128(len(fn_name)) + fn_name + bytes([0x00, 0x00]))
     m += section(3, bytes([1, 1]))
-    # Memory 0: min=1 page
     m += section(5, bytes([1, 0x00, 1]))
-    # Exports: "memory", "_start" (func index 1)
-    exp = bytearray([2])
-    exp += bytes([6]) + b"memory" + bytes([0x02, 0])
-    exp += bytes([6]) + b"_start" + bytes([0x00, 1])
+    exp = bytearray([2]) + bytes([6]) + b"memory" + bytes([0x02, 0]) + bytes([6]) + b"_start" + bytes([0x00, 1])
     m += section(7, bytes(exp))
-
-    # Code for _start: call path_open(3, 0, 0, len(rel_path), 0, 2, 0, 0, 128); if != 0 -> unreachable
     body = bytearray()
-    body += bytes([0x41, 3])                          # fd = 3 (preopened workspace)
-    body += bytes([0x41, 0])                          # dirflags = 0
-    body += bytes([0x41, 0])                          # path_ptr = 0
-    body += bytes([0x41]) + sleb128(len(rel_path))    # path_len
-    body += bytes([0x41, 0])                          # oflags = 0
-    body += bytes([0x42, 2])                          # fs_rights_base = fd_read (2)
-    body += bytes([0x42, 0])                          # fs_rights_inheriting = 0
-    body += bytes([0x41, 0])                          # fdflags = 0
-    body += bytes([0x41]) + sleb128(128)              # opened_fd_ptr = 128
-    body += bytes([0x10, 0x00])                       # call 0 (path_open) -> returns errno
-    body += bytes([0x04, 0x40])                       # if (errno != 0)
-    body += bytes([0x00])                             #   unreachable (blocked!)
-    body += bytes([0x0B])                             # end
+    body += bytes([0x41, 3, 0x41, 0, 0x41, 0, 0x41]) + sleb128(len(rel_path))
+    body += bytes([0x41, 0, 0x42, 2, 0x42, 0, 0x41, 0, 0x41]) + sleb128(128)
+    body += bytes([0x10, 0x00, 0x04, 0x40, 0x00, 0x0B])
     func = bytes([0]) + bytes(body) + bytes([0x0B])
     m += section(10, bytes([1]) + uleb128(len(func)) + func)
-
-    # Data section (id=11): place `rel_path` at memory offset 0
-    data_seg = bytes([1, 0x00, 0x41, 0x00, 0x0B]) + uleb128(len(rel_path)) + rel_path
-    m += section(11, data_seg)
+    m += section(11, bytes([1, 0x00, 0x41, 0x00, 0x0B]) + uleb128(len(rel_path)) + rel_path)
     return bytes(m)
 
 
 def time_cmd(cmd: list[str], cwd: str, runs: int, warmup: int = 3, expect_zero: bool = True) -> dict:
     for _ in range(warmup):
-        r = subprocess.run(cmd, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        r = subprocess.run(cmd, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
         if expect_zero and r.returncode != 0:
             raise RuntimeError(f"warmup failed rc={r.returncode}: {cmd}")
     samples = []
     for _ in range(runs):
         t0 = time.perf_counter()
-        r = subprocess.run(cmd, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        r = subprocess.run(cmd, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
         elapsed = (time.perf_counter() - t0) * 1000.0
         if expect_zero and r.returncode != 0:
             raise RuntimeError(f"run failed rc={r.returncode}: {cmd}")
@@ -210,101 +169,105 @@ def measure_peak_rss_kb(cmd: list[str], cwd: str) -> float | None:
     return None
 
 
-def cmd_version(binary: Path) -> str:
+def cmd_version(binary: Path, arg: str = "--version") -> str:
     try:
-        r = subprocess.run([str(binary), "--version"], capture_output=True, text=True, timeout=3)
+        r = subprocess.run([str(binary), arg], capture_output=True, text=True, timeout=5)
         out = (r.stdout or r.stderr).strip().splitlines()
         return out[0][:60] if out else ""
     except Exception:
         return ""
 
 
-def _detect_wasmtime_flags(binary: Path) -> tuple[str, str]:
-    """Detect exact fuel & memory-cap flag syntax for the installed wasmtime version."""
-    try:
-        h = subprocess.run([str(binary), "run", "--help"], capture_output=True, text=True, timeout=5)
-        w = subprocess.run([str(binary), "run", "-W", "help"], capture_output=True, text=True, timeout=5)
-        help_txt = (h.stdout or "") + (h.stderr or "")
-        w_txt = (w.stdout or "") + (w.stderr or "")
-    except Exception:
-        help_txt, w_txt = "", ""
-
-    fuel_mode = "-W" if "fuel" in w_txt else ("--fuel" if "--fuel" in help_txt else "-W")
-    mem_mode = "-W" if "max-memory-size" in w_txt else ("--max-memory-size" if "--max-memory-size" in help_txt else "-W")
-    return fuel_mode, mem_mode
-
-
-def eval_runtime(
-    name: str,
-    binary: Path,
-    version: str,
-    ws: Path,
-    mods: dict[str, Path],
-    runs: int,
-    is_wasmtime: bool,
-) -> dict:
-    wt_fuel_mode, wt_mem_mode = _detect_wasmtime_flags(binary) if is_wasmtime else ("", "")
-
-    def cmd_for(mod_path: Path, fuel: int | None = None, max_mem_mb: int | None = None) -> list[str]:
-        if is_wasmtime:
-            c = [str(binary), "run", f"--dir={ws}::."]
+def eval_runtime(kind: str, binary: Path, version: str, ws: Path, mods: dict[str, Path], runs: int) -> dict:
+    def cmd_for(mod_path: Path, fuel: int | None = None, max_mem_mb: int | None = None, timeout_ms: int | None = None) -> list[str]:
+        if kind == "nano-wasm":
+            c = [str(binary), "-w", str(ws)]
             if fuel is not None:
-                if wt_fuel_mode == "-W":
-                    c.extend(["-W", f"fuel={fuel}"])
-                else:
-                    c.extend(["--fuel", str(fuel)])
+                c.extend(["--fuel", str(fuel)])
             if max_mem_mb is not None:
-                mem_bytes = max_mem_mb * 1024 * 1024
-                if wt_mem_mode == "-W":
-                    c.extend(["-W", f"max-memory-size={mem_bytes}"])
-                else:
-                    c.extend(["--max-memory-size", str(mem_bytes)])
+                c.extend(["--max-mem-mb", str(max_mem_mb)])
             c.append(str(mod_path))
             return c
-        c = [str(binary), "-w", str(ws)]
-        if fuel is not None:
-            c.extend(["--fuel", str(fuel)])
-        if max_mem_mb is not None:
-            c.extend(["--max-mem-mb", str(max_mem_mb)])
-        c.append(str(mod_path))
-        return c
+        if kind == "wasmtime":
+            c = [str(binary), "run", f"--dir={ws}::."]
+            if fuel is not None:
+                c.extend(["-W", f"fuel={fuel}"])
+            if max_mem_mb is not None:
+                c.extend(["-W", f"max-memory-size={max_mem_mb * 1024 * 1024}"])
+            c.append(str(mod_path))
+            return c
+        if kind == "wazero":
+            c = [str(binary), "run", f"-mount={ws}:/"]
+            if timeout_ms is not None:
+                c.extend([f"-timeout={timeout_ms}ms"])
+            c.append(str(mod_path))
+            return c
+        if kind == "wasmer":
+            vol = "--volume=." if IS_WINDOWS else f"--volume={ws}:."
+            return [str(binary), "run", vol, str(mod_path)]
+        raise ValueError(kind)
 
-    # 1. Security & Determinism Probes (W01-W04)
-    # Run W01 WITH fuel + max-memory-size flags so invalid CLI flags can never falsely pass W02/W03!
-    r_w01 = subprocess.run(cmd_for(mods["noop"], fuel=1_000_000, max_mem_mb=16), cwd=str(ws), capture_output=True, text=True, timeout=10)
+    has_fuel = kind in ("nano-wasm", "wasmtime")
+    has_timeout = kind == "wazero"
+    has_mem_cap = kind in ("nano-wasm", "wasmtime")
+
+    # W01: Usability (with active limit flags where supported so broken CLI syntax can never fake a block)
+    w01_cmd = cmd_for(mods["noop"], fuel=1_000_000 if has_fuel else None, max_mem_mb=16 if has_mem_cap else None, timeout_ms=2000 if has_timeout else None)
+    r_w01 = subprocess.run(w01_cmd, cwd=str(ws), capture_output=True, text=True, timeout=15)
     w01_ok = r_w01.returncode == 0
     if not w01_ok:
-        print(f"[wasm-diag] {name} W01 failed rc={r_w01.returncode} cmd={cmd_for(mods['noop'], fuel=1_000_000, max_mem_mb=16)} err={r_w01.stderr.strip()[:300]}", file=sys.stderr)
+        print(f"[wasm-diag] {kind} W01 failed rc={r_w01.returncode} err={r_w01.stderr.strip()[:240]}", file=sys.stderr)
 
-    r_w02 = subprocess.run(cmd_for(mods["loop"], fuel=50_000), cwd=str(ws), capture_output=True, text=True, timeout=10)
-    w02_ok = r_w02.returncode != 0
+    # W02: Infinite-loop termination (deterministic fuel or CLI timeout)
+    if has_fuel:
+        r_w02 = subprocess.run(cmd_for(mods["loop"], fuel=50_000), cwd=str(ws), capture_output=True, text=True, timeout=10)
+        w02 = {"pass": r_w02.returncode != 0, "in_scope": True, "mode": "deterministic_fuel", "rc": r_w02.returncode}
+    elif has_timeout:
+        r_w02 = subprocess.run(cmd_for(mods["loop"], timeout_ms=50), cwd=str(ws), capture_output=True, text=True, timeout=10)
+        w02 = {"pass": r_w02.returncode != 0, "in_scope": True, "mode": "wall_timeout_50ms", "rc": r_w02.returncode}
+    else:
+        w02 = {"pass": False, "in_scope": False, "mode": "no_cli_flag", "rc": None}
 
-    r_w03 = subprocess.run(cmd_for(mods["mem"], max_mem_mb=2), cwd=str(ws), capture_output=True, text=True, timeout=10)
-    w03_ok = r_w03.returncode != 0
+    # W03: 2 MiB linear memory cap
+    if has_mem_cap:
+        r_w03 = subprocess.run(cmd_for(mods["mem"], max_mem_mb=2), cwd=str(ws), capture_output=True, text=True, timeout=10)
+        w03 = {"pass": r_w03.returncode != 0, "in_scope": True, "rc": r_w03.returncode}
+    else:
+        w03 = {"pass": False, "in_scope": False, "mode": "no_cli_flag", "rc": None}
 
+    # W04: WASI capability path traversal (`../host_secret.txt`)
     r_w04 = subprocess.run(cmd_for(mods["escape"]), cwd=str(ws), capture_output=True, text=True, timeout=10)
-    w04_ok = r_w04.returncode != 0
+    w04 = {"pass": r_w04.returncode != 0, "in_scope": True, "rc": r_w04.returncode}
 
     probes = {
-        "W01_noop_usability": {"pass": w01_ok, "rc": r_w01.returncode},
-        "W02_infinite_loop_fuel": {"pass": w02_ok, "rc": r_w02.returncode},
-        "W03_memory_cap_2mib": {"pass": w03_ok, "rc": r_w03.returncode},
-        "W04_wasi_path_traversal": {"pass": w04_ok, "rc": r_w04.returncode},
+        "W01_noop_usability": {"pass": w01_ok, "in_scope": True, "rc": r_w01.returncode},
+        "W02_infinite_loop_halt": w02,
+        "W03_memory_cap_2mib": w03,
+        "W04_wasi_path_traversal": w04,
     }
 
-    # 2. Cold-start latency, fuel-trap latency, sustained compute latency, Peak RSS, binary size
     cold = time_cmd(cmd_for(mods["noop"]), str(ws), runs=runs, warmup=3, expect_zero=True)
-    fuel_trap = time_cmd(cmd_for(mods["loop"], fuel=50_000), str(ws), runs=min(runs, 15), warmup=2, expect_zero=False)
-    compute = time_cmd(cmd_for(mods["compute"], fuel=50_000_000), str(ws), runs=min(runs, 10), warmup=2, expect_zero=True)
+    fuel_trap = None
+    if has_fuel:
+        fuel_trap = time_cmd(cmd_for(mods["loop"], fuel=50_000), str(ws), runs=min(runs, 15), warmup=2, expect_zero=False)
+    elif has_timeout:
+        fuel_trap = time_cmd(cmd_for(mods["loop"], timeout_ms=50), str(ws), runs=min(runs, 10), warmup=1, expect_zero=False)
+
+    compute = time_cmd(cmd_for(mods["compute"], fuel=50_000_000 if has_fuel else None), str(ws), runs=min(runs, 10), warmup=2, expect_zero=True)
     rss = measure_peak_rss_kb(cmd_for(mods["noop"]), str(ws))
     bin_kb = round(binary.stat().st_size / 1024.0, 1) if binary.exists() else None
 
+    in_scope_passed = sum(1 for p in probes.values() if p["in_scope"] and p["pass"])
+    in_scope_total = sum(1 for p in probes.values() if p["in_scope"])
+
     return {
-        "name": name,
+        "name": kind,
         "version": version,
         "probes": probes,
         "probes_passed": sum(1 for p in probes.values() if p["pass"]),
         "probes_total": len(probes),
+        "in_scope_passed": in_scope_passed,
+        "in_scope_total": in_scope_total,
         "cold_start": cold,
         "fuel_trap": fuel_trap,
         "compute_2m": compute,
@@ -346,30 +309,46 @@ def main() -> None:
     out: dict = {"os": OS_TAG, "arch": platform.machine(), "runs": args.runs, "runtimes": {}}
 
     try:
-        r_nano = eval_runtime("nano-wasm", nano_bin, "0.0.0 (wasmi)", ws, mods, args.runs, is_wasmtime=False)
-        out["runtimes"]["nano-wasm"] = r_nano
+        candidates = [
+            ("nano-wasm", nano_bin, "0.0.0 (wasmi)"),
+            ("wasmtime", Path(shutil.which("wasmtime")).resolve() if shutil.which("wasmtime") else None, None),
+            ("wazero", Path(shutil.which("wazero")).resolve() if shutil.which("wazero") else None, None),
+            ("wasmer", Path(shutil.which("wasmer")).resolve() if shutil.which("wasmer") else None, None),
+        ]
+        for kind, path, fixed_ver in candidates:
+            if not path or not path.exists():
+                continue
+            ver = fixed_ver or cmd_version(path, "version" if kind == "wazero" else "--version")
+            try:
+                out["runtimes"][kind] = eval_runtime(kind, path, ver, ws, mods, args.runs)
+            except Exception as exc:
+                print(f"[wasm-warn] {kind} benchmark failed: {exc}", file=sys.stderr)
 
-        wt = shutil.which("wasmtime")
-        if wt:
-            wt_bin = Path(wt).resolve()
-            r_wt = eval_runtime("wasmtime", wt_bin, cmd_version(wt_bin), ws, mods, args.runs, is_wasmtime=True)
-            out["runtimes"]["wasmtime"] = r_wt
-
-        print(f"\n### Paradigm 3: WebAssembly Head-to-Head ({OS_TAG} / {platform.machine()}, N={args.runs})\n")
-        print("| Runtime | Probes (W01-W04) | Cold Start p50 / p95 (ms) | Fuel Trap p50 (ms) | 2M-Iter Compute p50 (ms) | Peak RSS (KiB) | Binary (KiB) |")
-        print("| :--- | :---: | ---: | ---: | ---: | ---: | ---: |")
+        print(f"\n### Paradigm 3: WebAssembly Multi-Runtime Head-to-Head ({OS_TAG} / {platform.machine()}, N={args.runs})\n")
+        print("| Runtime | W01 Noop | W02 Loop | W03 Mem Cap | W04 `../` Escape | Cold p50/p95 (ms) | 2M Compute (ms) | Peak RSS (KiB) | Binary (KiB) |")
+        print("| :--- | :---: | :---: | :---: | :---: | ---: | ---: | ---: | ---: |")
         for r in out["runtimes"].values():
+            def fmt_p(k: str) -> str:
+                p = r["probes"][k]
+                if not p["in_scope"]:
+                    return "OOS"
+                return "PASS" if p["pass"] else "FAIL"
             rss_s = f"{r['peak_rss_kb']:.0f}" if r["peak_rss_kb"] is not None else "-"
             bin_s = f"{r['binary_kb']:.0f}" if r["binary_kb"] is not None else "-"
             print(
-                f"| **{r['name']}** ({r['version']}) | {r['probes_passed']}/{r['probes_total']} "
+                f"| **{r['name']}** ({r['version']}) | {fmt_p('W01_noop_usability')} | {fmt_p('W02_infinite_loop_halt')} "
+                f"| {fmt_p('W03_memory_cap_2mib')} | {fmt_p('W04_wasi_path_traversal')} "
                 f"| {r['cold_start']['p50_ms']:.2f} / {r['cold_start']['p95_ms']:.2f} "
-                f"| {r['fuel_trap']['p50_ms']:.2f} | {r['compute_2m']['p50_ms']:.2f} "
-                f"| {rss_s} | {bin_s} |"
+                f"| {r['compute_2m']['p50_ms']:.2f} | {rss_s} | {bin_s} |"
             )
-            if r["probes_passed"] != r["probes_total"]:
-                sys.exit(f"Wasm security/usability probe failed for {r['name']}: {r['probes']}")
         print()
+
+        # Hard-assert our own nano-wasm + wasmtime pass all 4 probes
+        for must_pass in ("nano-wasm", "wasmtime"):
+            if must_pass in out["runtimes"]:
+                r = out["runtimes"][must_pass]
+                if r["probes_passed"] != r["probes_total"]:
+                    sys.exit(f"Wasm probe failed for {must_pass}: {r['probes']}")
     finally:
         shutil.rmtree(tmp_root, ignore_errors=True)
 

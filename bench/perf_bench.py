@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """
-nano-sandbox 4-Pillar Performance, Standard `fio` I/O, Resource & Reliability Benchmark.
+nano-sandbox 4-Pillar Performance, Standard `fio` & `sysbench`, Resource & Reliability Benchmark.
 
-Measures non-gameable engineering metrics with fair, hardened competitor configs:
-1. Cold-Spawn Latency (p50 / p95 / p99 / mean) — cleanly separating OS/Container runtimes
-   from Paradigm 3 (Wasm) and Paradigm 4 (KVM MicroVM).
+Measures industry-standard, non-gameable systems metrics across ALL installed baselines:
+1. Cold-Spawn Latency (p50 / p95 / p99) & Peak RSS — separated cleanly by category.
 2. Real-World 10,000-File Repository I/O (`git status` + SHA-256 tree scan).
-3. Industry-Standard `fio` Disk I/O (4KB random R/W IOPS & 128KB seq write MB/s on Linux).
-4. Hardware Virtualization (`nano-kvm` boot + 10,000-iter VMExit latency + escape traps).
-5. Resource Footprint (Peak RSS KiB, binary size KiB) & 30-Worker Concurrency Stress.
+3. Industry-Standard `fio` Disk I/O (4KB 70/30 random R/W IOPS & 128KB seq write MiB/s).
+4. Industry-Standard `sysbench cpu` (prime-20000 events/sec CPU compute overhead).
+5. Concurrency & Cleanup Reliability (30 concurrent `nano-os` runs -> 0 leaked temp dirs).
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from adapters import _pick_docker_image
+from adapters import _docker_supports_runsc, _firejail_works, _pick_docker_image
 from adapters.industry import build_bwrap_strict_prefix
 from fixture import IS_LINUX, IS_MACOS, IS_WINDOWS, OS_TAG, PY
 
@@ -87,19 +86,20 @@ def run_io_throughput(targets: list[tuple[str, list[str]]], repo_dir: Path, dock
     )
     rows = []
     for label, prefix in targets:
-        py = "python3" if label.startswith("docker") else PY
+        is_ctr = label.startswith(("docker", "gvisor"))
+        py = "python3" if is_ctr else PY
         scan_ms = []
         for _ in range(3):
             t0 = time.perf_counter()
-            r = subprocess.run(prefix + [py, "-c", scan_code], cwd=str(repo_dir), capture_output=True, text=True)
+            r = subprocess.run(prefix + [py, "-c", scan_code], cwd=str(repo_dir), capture_output=True, text=True, timeout=60)
             if r.returncode == 0:
                 scan_ms.append((time.perf_counter() - t0) * 1000.0)
         git_ms = []
-        can_git = shutil.which("git") and (docker_has_git or not label.startswith("docker")) and not (IS_WINDOWS and label == "nano-os")
+        can_git = shutil.which("git") and (docker_has_git or not is_ctr) and not (IS_WINDOWS and label == "nano-os")
         if can_git:
             for _ in range(3):
                 t0 = time.perf_counter()
-                r = subprocess.run(prefix + ["git", "status", "--porcelain"], cwd=str(repo_dir), capture_output=True, text=True)
+                r = subprocess.run(prefix + ["git", "status", "--porcelain"], cwd=str(repo_dir), capture_output=True, text=True, timeout=60)
                 if r.returncode == 0:
                     git_ms.append((time.perf_counter() - t0) * 1000.0)
         rows.append({
@@ -111,17 +111,13 @@ def run_io_throughput(targets: list[tuple[str, list[str]]], repo_dir: Path, dock
 
 
 def run_fio_benchmark(targets: list[tuple[str, list[str]]], fio_dir: Path) -> list[dict]:
-    """Run industry-standard `fio` 4KB random R/W IOPS & 128KB sequential write throughput."""
     if not IS_LINUX or not shutil.which("fio"):
         return []
     rows = []
     for label, prefix in targets:
         sub = fio_dir / re.sub(r"[^a-zA-Z0-9_-]", "_", label)
         sub.mkdir(parents=True, exist_ok=True)
-        # Re-bind prefix to `sub` by replacing fio_dir placeholder
-        cmd_prefix = [str(sub) if arg == str(fio_dir) else arg for arg in prefix]
-        if label.startswith("docker"):
-            cmd_prefix = [arg.replace(f"{fio_dir}:/workspace", f"{sub}:/workspace") for arg in prefix]
+        cmd_prefix = [arg.replace(str(fio_dir), str(sub)) for arg in prefix]
 
         rand_cmd = cmd_prefix + [
             "fio", "--thread", "--name=rand4k", "--filename=fio_rand.dat", "--rw=randrw", "--rwmixread=70",
@@ -136,7 +132,7 @@ def run_fio_benchmark(targets: list[tuple[str, list[str]]], fio_dir: Path) -> li
         rand_iops = None
         seq_mb_s = None
         try:
-            r1 = subprocess.run(rand_cmd, cwd=str(sub), capture_output=True, text=True, timeout=20)
+            r1 = subprocess.run(rand_cmd, cwd=str(sub), capture_output=True, text=True, timeout=30)
             if r1.returncode == 0:
                 j1 = json.loads(r1.stdout[r1.stdout.index("{"):])
                 job = j1["jobs"][0]
@@ -144,7 +140,7 @@ def run_fio_benchmark(targets: list[tuple[str, list[str]]], fio_dir: Path) -> li
         except Exception:
             pass
         try:
-            r2 = subprocess.run(seq_cmd, cwd=str(sub), capture_output=True, text=True, timeout=20)
+            r2 = subprocess.run(seq_cmd, cwd=str(sub), capture_output=True, text=True, timeout=30)
             if r2.returncode == 0:
                 j2 = json.loads(r2.stdout[r2.stdout.index("{"):])
                 job = j2["jobs"][0]
@@ -154,6 +150,22 @@ def run_fio_benchmark(targets: list[tuple[str, list[str]]], fio_dir: Path) -> li
         shutil.rmtree(sub, ignore_errors=True)
         if rand_iops is not None or seq_mb_s is not None:
             rows.append({"target": label, "rand4k_iops": rand_iops, "seq128k_write_mb_s": seq_mb_s})
+    return rows
+
+
+def run_sysbench_cpu(targets: list[tuple[str, list[str]]], ws: Path) -> list[dict]:
+    if not IS_LINUX or not shutil.which("sysbench"):
+        return []
+    rows = []
+    for label, prefix in targets:
+        cmd = prefix + ["sysbench", "cpu", "--cpu-max-prime=20000", "--threads=1", "--time=3", "run"]
+        try:
+            r = subprocess.run(cmd, cwd=str(ws), capture_output=True, text=True, timeout=20)
+            m = re.search(r"events per second:\s+([0-9.]+)", r.stdout)
+            if r.returncode == 0 and m:
+                rows.append({"target": label, "cpu_events_per_sec": round(float(m.group(1)), 1)})
+        except Exception:
+            pass
     return rows
 
 
@@ -199,8 +211,9 @@ def main() -> None:
     noop_cmd = ["cmd.exe", "/c", "exit", "0"] if IS_WINDOWS else (["/usr/bin/true"] if Path("/usr/bin/true").exists() else ["/bin/true"])
     docker_img = _pick_docker_image() if (IS_LINUX and shutil.which("docker")) else None
     docker_has_tools = (docker_img == "nano-bench-img:latest")
+    has_gvisor = bool(docker_img and shutil.which("runsc") and _docker_supports_runsc(docker_img))
+    has_firejail = bool(IS_LINUX and shutil.which("firejail") and _firejail_works())
 
-    # 1. Cold-spawn latency & RSS targets (with `category` so OS/Container/Wasm/KVM are never conflated)
     spawn_targets: list[tuple[str, str, list[str], Path | None]] = [
         ("bare exec", "baseline", noop_cmd, None),
         ("nano-os (no-net)", "os_sandbox", [str(binary), "--workspace", str(ws), "--"] + noop_cmd, binary),
@@ -235,6 +248,8 @@ def main() -> None:
 
     if IS_LINUX and shutil.which("bwrap"):
         spawn_targets.append(("bwrap (strict)", "os_sandbox", build_bwrap_strict_prefix(ws) + ["--"] + noop_cmd, Path(shutil.which("bwrap"))))
+    if has_firejail:
+        spawn_targets.append(("firejail (strict)", "os_sandbox", ["firejail", "--quiet", "--noprofile", "--net=none", "--seccomp", "--caps.drop=all", "--nonewprivs", "--"] + noop_cmd, Path(shutil.which("firejail"))))
     if not IS_WINDOWS and shutil.which("nono"):
         spawn_targets.append(("nono (strict)", "os_sandbox", ["nono", "run", "--silent", "--allow", str(ws), "--block-net", "--"] + noop_cmd, Path(shutil.which("nono"))))
     if IS_MACOS and shutil.which("safehouse"):
@@ -245,6 +260,8 @@ def main() -> None:
         spawn_targets.append(("srt (default)", "os_sandbox", ["srt", "--settings", str(cfg_file), "--"] + noop_cmd, None))
     if docker_img:
         spawn_targets.append(("docker (strict)", "container", ["docker", "run", "--rm", "--init", "--network=none", "--cap-drop=ALL", "--read-only", docker_img, "/bin/true"], None))
+    if has_gvisor and docker_img:
+        spawn_targets.append(("gvisor (runsc)", "container", ["docker", "run", "--rm", "--init", "--runtime=runsc", "--network=none", "--cap-drop=ALL", "--read-only", docker_img, "/bin/true"], Path(shutil.which("runsc"))))
 
     out_data: dict = {
         "os": OS_TAG,
@@ -253,6 +270,7 @@ def main() -> None:
         "spawn": [],
         "io_10k": [],
         "fio": [],
+        "sysbench_cpu": [],
         "kvm_vmexit_ns": kvm_data["vmexit_avg_ns"] if kvm_data else None,
         "kvm": kvm_data,
         "concurrency": {},
@@ -263,7 +281,7 @@ def main() -> None:
         print("| Target | Category | p50 (ms) | p95 (ms) | p99 (ms) | Peak RSS (KiB) | Binary (KiB) |")
         print("| :--- | :--- | ---: | ---: | ---: | ---: | ---: |")
         for label, cat, cmd, bin_path in spawn_targets:
-            n_runs = min(args.runs, 10) if label.startswith(("docker", "srt")) else args.runs
+            n_runs = min(args.runs, 10) if label.startswith(("docker", "gvisor", "srt")) else args.runs
             try:
                 stats = time_cmd(cmd, str(ws), runs=n_runs, warmup=2)
                 rss = measure_peak_rss_kb(cmd, str(ws))
@@ -277,6 +295,7 @@ def main() -> None:
 
         # 2. 10,000-file real repo I/O throughput
         build_10k_repo(repo10k, n_files=10_000)
+        uid_gid = f"{os.getuid()}:{os.getgid()}" if not IS_WINDOWS else ""
         io_targets: list[tuple[str, list[str]]] = [
             ("bare host", []),
             ("nano-os", [str(binary), "--workspace", str(repo10k), "--"]),
@@ -285,13 +304,16 @@ def main() -> None:
             io_targets.append(("nano-container", [str(ctr_bin), "--workspace", str(repo10k), "--"]))
         if IS_LINUX and shutil.which("bwrap"):
             io_targets.append(("bwrap (strict)", build_bwrap_strict_prefix(repo10k) + ["--"]))
+        if has_firejail:
+            io_targets.append(("firejail (strict)", ["firejail", "--quiet", "--noprofile", "--net=none", "--seccomp", "--caps.drop=all", "--nonewprivs", "--env=GIT_CONFIG_NOSYSTEM=1", "--"]))
         if not IS_WINDOWS and shutil.which("nono"):
             io_targets.append(("nono (strict)", ["nono", "run", "--silent", "--allow", str(repo10k), "--block-net", "--"]))
         if IS_MACOS and shutil.which("safehouse"):
             io_targets.append(("agent-safehouse", ["safehouse", f"--workdir={repo10k}", "--"]))
         if docker_img:
-            uid_gid = f"{os.getuid()}:{os.getgid()}"
             io_targets.append(("docker (strict)", ["docker", "run", "--rm", "--init", "--user", uid_gid, "--network=none", "-v", f"{repo10k}:/workspace", "-w", "/workspace", docker_img]))
+        if has_gvisor and docker_img:
+            io_targets.append(("gvisor (runsc)", ["docker", "run", "--rm", "--init", "--runtime=runsc", "--user", uid_gid, "--network=none", "-v", f"{repo10k}:/workspace", "-w", "/workspace", docker_img]))
 
         io_rows = run_io_throughput(io_targets, repo10k, docker_has_git=docker_has_tools)
         out_data["io_10k"] = io_rows
@@ -303,20 +325,24 @@ def main() -> None:
             g_ms = f"{row['git_status_10k_ms']:.1f}" if row["git_status_10k_ms"] is not None else "-"
             print(f"| {row['target']} | {s_ms} | {g_ms} |")
 
-        # 3. Industry-standard `fio` block I/O benchmark (Linux)
-        if IS_LINUX and shutil.which("fio"):
-            fio_targets: list[tuple[str, list[str]]] = [
+        # 3. Industry-standard `fio` block I/O & `sysbench cpu` (Linux)
+        if IS_LINUX:
+            std_targets: list[tuple[str, list[str]]] = [
                 ("bare host", []),
                 ("nano-os", [str(binary), "--workspace", str(fio_dir), "--"]),
             ]
             if ctr_bin.exists():
-                fio_targets.append(("nano-container", [str(ctr_bin), "--workspace", str(fio_dir), "--"]))
+                std_targets.append(("nano-container", [str(ctr_bin), "--workspace", str(fio_dir), "--"]))
             if shutil.which("bwrap"):
-                fio_targets.append(("bwrap (strict)", build_bwrap_strict_prefix(fio_dir) + ["--"]))
+                std_targets.append(("bwrap (strict)", build_bwrap_strict_prefix(fio_dir) + ["--"]))
+            if has_firejail:
+                std_targets.append(("firejail (strict)", ["firejail", "--quiet", "--noprofile", "--net=none", "--seccomp", "--caps.drop=all", "--nonewprivs", "--"]))
             if docker_img and docker_has_tools:
-                uid_gid = f"{os.getuid()}:{os.getgid()}"
-                fio_targets.append(("docker (strict)", ["docker", "run", "--rm", "--init", "--user", uid_gid, "--network=none", "-v", f"{fio_dir}:/workspace", "-w", "/workspace", docker_img]))
-            fio_rows = run_fio_benchmark(fio_targets, fio_dir)
+                std_targets.append(("docker (strict)", ["docker", "run", "--rm", "--init", "--user", uid_gid, "--network=none", "-v", f"{fio_dir}:/workspace", "-w", "/workspace", docker_img]))
+            if has_gvisor and docker_img and docker_has_tools:
+                std_targets.append(("gvisor (runsc)", ["docker", "run", "--rm", "--init", "--runtime=runsc", "--user", uid_gid, "--network=none", "-v", f"{fio_dir}:/workspace", "-w", "/workspace", docker_img]))
+
+            fio_rows = run_fio_benchmark(std_targets, fio_dir)
             out_data["fio"] = fio_rows
             if fio_rows:
                 print("\n### 3. Industry-Standard `fio` Disk I/O (4KB 70/30 Rand R/W IOPS & 128KB Seq Write)\n")
@@ -327,13 +353,20 @@ def main() -> None:
                     mb_s = f"{row['seq128k_write_mb_s']:.1f}" if row["seq128k_write_mb_s"] is not None else "-"
                     print(f"| {row['target']} | {iops_s} | {mb_s} |")
 
-        if kvm_data and kvm_data["vmexit_avg_ns"] is not None:
-            print(f"\n- **nano-kvm 10,000-iteration hardware VMExit latency**: `{kvm_data['vmexit_avg_ns']:.1f} ns/exit` (escape traps `{kvm_data['escape_traps_passed']}/{kvm_data['escape_traps_total']}`)")
+            sb_targets = [(lbl, [arg.replace(str(fio_dir), str(ws)) for arg in pref]) for lbl, pref in std_targets]
+            sb_rows = run_sysbench_cpu(sb_targets, ws)
+            out_data["sysbench_cpu"] = sb_rows
+            if sb_rows:
+                print("\n### 4. Industry-Standard `sysbench cpu` (prime=20000, 1 thread)\n")
+                print("| Target | Events / sec |")
+                print("| :--- | ---: |")
+                for row in sb_rows:
+                    print(f"| {row['target']} | {row['cpu_events_per_sec']:.1f} |")
 
-        # 4. Concurrency & cleanup stress
+        # 5. Concurrency & cleanup stress
         stress = run_concurrency_stress(binary, ws, workers=30)
         out_data["concurrency"] = stress
-        print(f"\n### 4. Concurrency & Cleanup Stress\n")
+        print(f"\n### 5. Concurrency & Cleanup Stress\n")
         print(f"- **30 concurrent `nano-os` runs**: `{stress['succeeded']}/{stress['workers']}` succeeded in `{stress['elapsed_ms']} ms`, leaked temp dirs = `{stress['leaked_tmp_dirs']}`\n")
     finally:
         shutil.rmtree(ws, ignore_errors=True)

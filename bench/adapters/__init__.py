@@ -14,9 +14,6 @@ ALL_DOMAINS: tuple[str, ...] = ("D1_core", "D2_kernel", "D3_env", "D4_limits")
 class Adapter:
     name = "base"
     version = ""
-    # Honest declaration of which security domains this tool claims to cover.
-    # Probes outside `in_scope_domains` are still executed and logged, but reported
-    # separately as "Out of Scope" rather than penalizing a tool for unpromised features.
     in_scope_domains: tuple[str, ...] = ALL_DOMAINS
 
     def wrap(
@@ -67,6 +64,26 @@ def _pick_docker_image() -> str | None:
     return None
 
 
+def _docker_supports_runsc(img: str) -> bool:
+    try:
+        r = subprocess.run(
+            ["docker", "run", "--rm", "--runtime=runsc", img, "/bin/true"],
+            capture_output=True,
+            timeout=15,
+        )
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def _firejail_works() -> bool:
+    try:
+        r = subprocess.run(["firejail", "--quiet", "--noprofile", "--", "/bin/true"], capture_output=True, timeout=5)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
 def discover_adapters(
     nano_binary: Path,
     container_binary: Path | None = None,
@@ -75,6 +92,8 @@ def discover_adapters(
     from adapters.industry import (
         BwrapAdapter,
         DockerAdapter,
+        FirejailAdapter,
+        GvisorAdapter,
         NonoAdapter,
         SafehouseAdapter,
         SrtAdapter,
@@ -90,12 +109,19 @@ def discover_adapters(
             adapters.append(BwrapAdapter(strict=False, version=ver))
             adapters.append(BwrapAdapter(strict=True, version=ver))
 
+        if IS_LINUX and shutil.which("firejail") and _firejail_works():
+            ver = _cmd_version(["firejail", "--version"])
+            adapters.append(FirejailAdapter(version=ver))
+
         if IS_LINUX and shutil.which("docker"):
             img = _pick_docker_image()
             if img:
                 ver = _cmd_version(["docker", "--version"])
                 adapters.append(DockerAdapter(strict=False, version=ver, image=img))
                 adapters.append(DockerAdapter(strict=True, version=ver, image=img))
+                if shutil.which("runsc") and _docker_supports_runsc(img):
+                    gv_ver = _cmd_version(["runsc", "--version"])
+                    adapters.append(GvisorAdapter(version=gv_ver, image=img))
 
         if not IS_WINDOWS and shutil.which("srt"):
             ver = _cmd_version(["srt", "--version"])
