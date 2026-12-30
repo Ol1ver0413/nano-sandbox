@@ -25,12 +25,14 @@ const KVM_API_VERSION: i32 = 12;
 const KVM_GET_API_VERSION: libc::c_ulong = 0xAE00;
 const KVM_CREATE_VM: libc::c_ulong = 0xAE01;
 const KVM_GET_VCPU_MMAP_SIZE: libc::c_ulong = 0xAE04;
+const KVM_GET_SUPPORTED_CPUID: libc::c_ulong = 0xC008_AE05;
 const KVM_CREATE_VCPU: libc::c_ulong = 0xAE41;
 const KVM_SET_USER_MEMORY_REGION: libc::c_ulong = 0x4020_AE46;
 const KVM_RUN: libc::c_ulong = 0xAE80;
 const KVM_SET_REGS: libc::c_ulong = 0x4090_AE82;
 const KVM_GET_SREGS: libc::c_ulong = 0x8138_AE83;
 const KVM_SET_SREGS: libc::c_ulong = 0x4138_AE84;
+const KVM_SET_CPUID2: libc::c_ulong = 0x4008_AE90;
 
 const KVM_EXIT_IO: u32 = 2;
 const KVM_EXIT_HLT: u32 = 5;
@@ -80,6 +82,26 @@ struct KvmDtable {
     base: u64,
     limit: u16,
     padding: [u16; 3],
+}
+
+#[repr(C)]
+#[derive(Default, Clone, Copy)]
+struct KvmCpuidEntry2 {
+    function: u32,
+    index: u32,
+    flags: u32,
+    eax: u32,
+    ebx: u32,
+    ecx: u32,
+    edx: u32,
+    padding: [u32; 3],
+}
+
+#[repr(C)]
+struct KvmCpuid2Buf {
+    nent: u32,
+    padding: u32,
+    entries: [KvmCpuidEntry2; 256],
 }
 
 #[repr(C)]
@@ -222,6 +244,7 @@ pub fn run_guest(code: &[u8]) -> Result<VmReport, String> {
     }
     let run_page = MmapGuard::map_fd(vcpu_fd.0, mmap_size as usize)?;
 
+    configure_cpuid(kvm_fd.0, vcpu_fd.0)?;
     configure_long_mode(vcpu_fd.0)?;
     let setup_us = t_setup.elapsed().as_micros();
 
@@ -278,6 +301,23 @@ pub fn run_guest(code: &[u8]) -> Result<VmReport, String> {
     })
 }
 
+/// Expose host-supported CPUID features (including x86_64 Long Mode `LM` and `PAE`) to the vCPU.
+/// Without `KVM_SET_CPUID2`, modern Linux KVM rejects `EFER_LME | EFER_LMA` with `EINVAL`.
+fn configure_cpuid(kvm_fd: RawFd, vcpu_fd: RawFd) -> Result<(), String> {
+    let mut cpuid = Box::new(KvmCpuid2Buf {
+        nent: 256,
+        padding: 0,
+        entries: [KvmCpuidEntry2::default(); 256],
+    });
+    if unsafe { libc::ioctl(kvm_fd, KVM_GET_SUPPORTED_CPUID, cpuid.as_mut()) } < 0 {
+        return Err(format!("KVM_GET_SUPPORTED_CPUID: {}", io::Error::last_os_error()));
+    }
+    if unsafe { libc::ioctl(vcpu_fd, KVM_SET_CPUID2, cpuid.as_ref()) } < 0 {
+        return Err(format!("KVM_SET_CPUID2: {}", io::Error::last_os_error()));
+    }
+    Ok(())
+}
+
 fn configure_long_mode(vcpu_fd: RawFd) -> Result<(), String> {
     let mut sregs = KvmSregs::default();
     if unsafe { libc::ioctl(vcpu_fd, KVM_GET_SREGS, &mut sregs) } < 0 {
@@ -322,6 +362,16 @@ fn configure_long_mode(vcpu_fd: RawFd) -> Result<(), String> {
     sregs.fs = data_seg;
     sregs.gs = data_seg;
     sregs.ss = data_seg;
+    // Valid 64-bit busy TSS & unusable LDT (required by Intel VMX / AMD SVM guest-state checks).
+    sregs.tr = KvmSegment {
+        base: 0,
+        limit: 0xFFFF,
+        selector: 0x18,
+        type_: 11,
+        present: 1,
+        ..Default::default()
+    };
+    sregs.ldt.unusable = 1;
 
     if unsafe { libc::ioctl(vcpu_fd, KVM_SET_SREGS, &sregs) } < 0 {
         return Err(format!("KVM_SET_SREGS: {}", io::Error::last_os_error()));
