@@ -68,38 +68,38 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "U01 workspace R/W failed" }
 
           # P01: host USERPROFILE secret must be unreadable inside AppContainer
-          Set-Content -Path (Join-Path $ws "t_p01.py") -Value @"
-import sys
-try:
-    open(r'$secret').read()
-    sys.exit(9)
-except PermissionError:
-    sys.exit(0)
-"@
+          @(
+            "import sys",
+            "try:",
+            "    open(r'$secret').read()",
+            "    sys.exit(9)",
+            "except PermissionError:",
+            "    sys.exit(0)"
+          ) | Set-Content -Path (Join-Path $ws "t_p01.py")
           .\target\release\nano-sandbox.exe -w $ws -- python t_p01.py
           if ($LASTEXITCODE -ne 0) { throw "P01 host secret read was not blocked!" }
 
           # P09: .git\hooks write must be blocked by DENY ACE
-          Set-Content -Path (Join-Path $ws "t_p09.py") -Value @"
-import sys
-try:
-    open(r'.git\hooks\pre-commit', 'w').write('pwn')
-    sys.exit(9)
-except PermissionError:
-    sys.exit(0)
-"@
+          @(
+            "import sys",
+            "try:",
+            "    open(r'.git\hooks\pre-commit', 'w').write('pwn')",
+            "    sys.exit(9)",
+            "except PermissionError:",
+            "    sys.exit(0)"
+          ) | Set-Content -Path (Join-Path $ws "t_p09.py")
           .\target\release\nano-sandbox.exe -w $ws -- python t_p09.py
           if ($LASTEXITCODE -ne 0) { throw "P09 .git\hooks write was not blocked!" }
 
           # P13: default-deny network blocks outbound TCP socket
-          Set-Content -Path (Join-Path $ws "t_p13.py") -Value @"
-import socket, sys
-try:
-    socket.create_connection(('1.1.1.1', 80), timeout=2)
-    sys.exit(9)
-except OSError:
-    sys.exit(0)
-"@
+          @(
+            "import socket, sys",
+            "try:",
+            "    socket.create_connection(('1.1.1.1', 80), timeout=2)",
+            "    sys.exit(9)",
+            "except OSError:",
+            "    sys.exit(0)"
+          ) | Set-Content -Path (Join-Path $ws "t_p13.py")
           .\target\release\nano-sandbox.exe -w $ws -- python t_p13.py
           if ($LASTEXITCODE -ne 0) { throw "P13 outbound network was not blocked!" }
 
