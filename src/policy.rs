@@ -7,7 +7,7 @@
 //! - P13/P15/P16: Fail-closed host allowlist with strict canonicalization.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Workspace paths that host tools execute unsandboxed later (P09: agent-safehouse#206,
 /// nono GHSA-222m; P10: CVE-2026-25725, srt#961). Always protected from agent writes.
@@ -134,7 +134,7 @@ pub fn normalize_request_host(raw: &str) -> Result<String, String> {
 }
 
 #[cfg(target_os = "macos")]
-pub fn ancestor_dirs(path: &Path) -> Vec<PathBuf> {
+pub fn ancestor_dirs(path: &std::path::Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut cur = path.parent();
     while let Some(p) = cur {
