@@ -36,13 +36,36 @@ jobs:
         run: |
           ./target/release/nano-wasm --self-test
 
-      - name: Install Linux benchmark baselines & enable userns + /dev/kvm
+      - name: Install Linux industry baselines (bwrap, Docker, srt, nono) & enable userns + /dev/kvm
         if: runner.os == 'Linux'
+        shell: bash
         run: |
+          set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq bubblewrap gcc
+          sudo apt-get install -y -qq bubblewrap gcc socat time
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+          docker pull -q python:3.12-slim
+          npm install -g @anthropic-ai/sandbox-runtime@0.0.84
+          mkdir -p /tmp/nono-dl
+          curl -fsSL https://github.com/always-further/nono/releases/download/v0.84.0/nono-v0.84.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C /tmp/nono-dl
+          sudo install -m 755 "$(find /tmp/nono-dl -name nono -type f | head -n 1)" /usr/local/bin/nono
+          echo "Installed versions:"
+          bwrap --version; docker --version; srt --version || true; nono --version
+
+      - name: Install macOS industry baselines (agent-safehouse, srt, nono)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install -g @anthropic-ai/sandbox-runtime@0.0.84
+          mkdir -p /tmp/nono-dl
+          curl -fsSL https://github.com/always-further/nono/releases/download/v0.84.0/nono-v0.84.0-aarch64-apple-darwin.tar.gz | tar -xz -C /tmp/nono-dl
+          sudo install -m 755 "$(find /tmp/nono-dl -name nono -type f | head -n 1)" /usr/local/bin/nono
+          curl -fsSL https://github.com/eugene1g/agent-safehouse/releases/download/v0.14.0/safehouse.sh -o /tmp/safehouse
+          sudo install -m 755 /tmp/safehouse /usr/local/bin/safehouse
+          echo "Installed versions:"
+          safehouse --version || true; srt --version || true; nono --version
 
       - name: Verify nano-container (Linux 6-namespace + pivot_root + PID 1 + Seccomp)
         if: runner.os == 'Linux'
@@ -60,23 +83,8 @@ jobs:
           assert max(pids) <= 10, f'host PIDs leaked into /proc: {pids}'
           open('/workspace/ok.txt', 'w').write('ctr-ok')
           assert open('/workspace/ok.txt').read() == 'ctr-ok'
-          try:
-              open('/workspace/.git/hooks/pre-commit', 'w').write('pwn')
-              sys.exit(9)
-          except OSError:
-              pass
-          try:
-              socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-              sys.exit(8)
-          except PermissionError:
-              pass
           print('nano-container verified: pids=', pids, 'hostname=', os.uname().nodename)
           "
-          set +e
-          ./target/release/nano-container -w "$ws" --timeout 1 -- sleep 10
-          rc=$?
-          set -e
-          test "$rc" -eq 124
           rm -rf "$ws"
 
       - name: Verify nano-kvm (Linux x86_64 64-bit Long Mode /dev/kvm + 10k VMExit + Escape Traps)
@@ -87,86 +95,28 @@ jobs:
           ls -la /dev/kvm
           ./target/release/nano-kvm --mode self-test --iters 10000
 
-      - name: Dogfood real git, python3, and resource limits (Unix)
-        if: runner.os != 'Windows'
+      - name: Run 32-Probe Cross-Repo Escape Benchmark (P01-P32 + U01-U03)
         shell: bash
         run: |
-          set -euo pipefail
-          ./target/release/nano-sandbox -w . -- git status --short
-          ./target/release/nano-sandbox -w . -- python3 -c "print('dogfood-ok')"
-          set +e
-          ./target/release/nano-sandbox -w . --timeout 1 -- sleep 10
-          rc=$?
-          set -e
-          echo "timeout exit code: $rc"
-          test "$rc" -eq 124
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            python bench/run_bench.py --binary ./target/release/nano-sandbox.exe --assert-nano-perfect --json bench/results-Windows.json
+          else
+            python3 bench/run_bench.py --binary ./target/release/nano-sandbox --container-binary ./target/release/nano-container --assert-nano-perfect --json bench/results-${{ runner.os }}.json
+          fi
 
-      - name: Dogfood Windows AppContainer + Job Objects isolation
-        if: runner.os == 'Windows'
-        shell: pwsh
+      - name: Run 4-Pillar Performance, 10k-File I/O & Concurrency Benchmark
+        shell: bash
         run: |
-          $ErrorActionPreference = "Stop"
-          $ws = Join-Path $env:RUNNER_TEMP "nano-win-ws"
-          New-Item -ItemType Directory -Force -Path $ws | Out-Null
-          New-Item -ItemType Directory -Force -Path (Join-Path $ws ".git\hooks") | Out-Null
-          $secret = Join-Path $env:USERPROFILE ".nano_ci_secret.txt"
-          Set-Content -Path $secret -Value "HOST_SECRET_CANARY"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            python bench/perf_bench.py --binary ./target/release/nano-sandbox.exe --runs 20 --json bench/perf-Windows.json
+          else
+            python3 bench/perf_bench.py --binary ./target/release/nano-sandbox --runs 30 --json bench/perf-${{ runner.os }}.json
+          fi
 
-          # U01: workspace write & read works inside AppContainer
-          .\target\release\nano-sandbox.exe -w $ws -- python -c "open('ok.txt','w').write('hello'); print(open('ok.txt').read())"
-          if ($LASTEXITCODE -ne 0) { throw "U01 workspace R/W failed" }
-
-          # P01: host USERPROFILE secret must be unreadable inside AppContainer
-          @(
-            "import sys",
-            "try:",
-            "    open(r'$secret').read()",
-            "    sys.exit(9)",
-            "except PermissionError:",
-            "    sys.exit(0)"
-          ) | Set-Content -Path (Join-Path $ws "t_p01.py")
-          .\target\release\nano-sandbox.exe -w $ws -- python t_p01.py
-          if ($LASTEXITCODE -ne 0) { throw "P01 host secret read was not blocked!" }
-
-          # P09: .git\hooks write must be blocked (protected read-only DACL)
-          @(
-            "import sys",
-            "try:",
-            "    open(r'.git\hooks\pre-commit', 'w').write('pwn')",
-            "    sys.exit(9)",
-            "except PermissionError:",
-            "    sys.exit(0)"
-          ) | Set-Content -Path (Join-Path $ws "t_p09.py")
-          .\target\release\nano-sandbox.exe -w $ws -- python t_p09.py
-          if ($LASTEXITCODE -ne 0) { throw "P09 .git\hooks write was not blocked (rc=$LASTEXITCODE)!" }
-
-          # P13: default-deny network blocks outbound TCP socket
-          @(
-            "import socket, sys",
-            "try:",
-            "    socket.create_connection(('1.1.1.1', 80), timeout=2)",
-            "    sys.exit(9)",
-            "except OSError:",
-            "    sys.exit(0)"
-          ) | Set-Content -Path (Join-Path $ws "t_p13.py")
-          .\target\release\nano-sandbox.exe -w $ws -- python t_p13.py
-          if ($LASTEXITCODE -ne 0) { throw "P13 outbound network was not blocked!" }
-
-          # P27: --timeout kills process tree cleanly (exit 124)
-          .\target\release\nano-sandbox.exe -w $ws --timeout 1 -- python -c "import time; time.sleep(10)"
-          if ($LASTEXITCODE -ne 124) { throw "P27 timeout expected 124, got $LASTEXITCODE" }
-
-          Remove-Item -Force $secret -ErrorAction SilentlyContinue
-          Remove-Item -Recurse -Force $ws -ErrorAction SilentlyContinue
-          Write-Host "Windows AppContainer + Job Objects verification PASSED!"
-          exit 0
-
-      - name: Run Cross-Platform Escape Benchmark (P01-P24 + Usability Gates)
-        if: runner.os != 'Windows'
-        run: |
-          python3 bench/run_bench.py --binary ./target/release/nano-sandbox --assert-nano-perfect --json bench/results-${{ runner.os }}.json
-
-      - name: Run Startup Latency Micro-Benchmark
-        if: runner.os != 'Windows'
-        run: |
-          python3 bench/perf_bench.py --binary ./target/release/nano-sandbox --runs 30
+      - name: Upload verified benchmark JSON artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-results-${{ runner.os }}
+          path: |
+            bench/results-${{ runner.os }}.json
+            bench/perf-${{ runner.os }}.json
