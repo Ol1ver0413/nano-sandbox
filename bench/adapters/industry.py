@@ -56,7 +56,8 @@ class DockerAdapter(Adapter):
         return True
 
     def wrap(self, cmd, ws, *, max_procs=None, max_mem_mb=None, **kwargs):
-        out = ["docker", "run", "--rm", "-i", "-v", f"{ws}:/workspace", "-w", "/workspace"]
+        uid_gid = f"{os.getuid()}:{os.getgid()}"
+        out = ["docker", "run", "--rm", "-i", "--user", uid_gid, "-v", f"{ws}:/workspace", "-w", "/workspace"]
         if self.strict:
             out.extend([
                 "--network=none",
@@ -147,9 +148,29 @@ class NonoAdapter(Adapter):
 class SafehouseAdapter(Adapter):
     """eugene1g/agent-safehouse macOS Seatbelt sandbox."""
 
-    def __init__(self, version: str = ""):
-        self.name = "agent-safehouse"
+    def __init__(self, strict: bool = False, version: str = ""):
+        self.strict = strict
+        self.name = "safehouse(strict)" if strict else "safehouse(default)"
         self.version = version
+        self._tmp_files: list[Path] = []
 
     def wrap(self, cmd, ws, **kwargs):
-        return ["safehouse", f"--workdir={ws}", "--"] + cmd
+        out = ["safehouse", f"--workdir={ws}"]
+        if self.strict:
+            fd, path_str = tempfile.mkstemp(prefix="safehouse-strict-", suffix=".sb")
+            os.close(fd)
+            p = Path(path_str)
+            p.write_text("(deny network*)\n")
+            self._tmp_files.append(p)
+            out.append(f"--append-profile={p}")
+        out.append("--")
+        out.extend(cmd)
+        return out
+
+    def cleanup(self) -> None:
+        for p in self._tmp_files:
+            try:
+                p.unlink()
+            except OSError:
+                pass
+        self._tmp_files.clear()

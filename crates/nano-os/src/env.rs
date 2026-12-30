@@ -117,6 +117,10 @@ pub fn build_clean_env(policy: &Policy, proxy_url: Option<&str>) -> BTreeMap<Str
         clean.insert("TMP".into(), tmp_str.clone());
         clean.insert("LOCALAPPDATA".into(), tmp_str.clone());
         clean.insert("APPDATA".into(), tmp_str);
+        // Allow `git status` inside AppContainer where workspace is owned by the host user SID.
+        clean.insert("GIT_CONFIG_COUNT".into(), "1".into());
+        clean.insert("GIT_CONFIG_KEY_0".into(), "safe.directory".into());
+        clean.insert("GIT_CONFIG_VALUE_0".into(), "*".into());
     }
 
     // Prevent git from walking upward out of the workspace, reading host `/etc/gitconfig`

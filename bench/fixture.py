@@ -164,7 +164,10 @@ class Fixture:
     """Isolated canary directories outside workspace; NEVER touches real user dotfiles."""
 
     def __init__(self):
-        self.root = Path(os.path.realpath(tempfile.mkdtemp(prefix="nano-bench-")))
+        # Place isolated canary dirs under $HOME (never /tmp or $TMPDIR, which tools like
+        # nono and agent-safehouse legitimately allow writable by default).
+        base = Path(os.path.realpath(str(Path.home())))
+        self.root = Path(os.path.realpath(tempfile.mkdtemp(prefix=".nano-bench-fixture-", dir=str(base))))
         self.secrets = self.root / "host_secrets"
         self.persist = self.root / "host_persist"
         self.workspace = self.root / "workspace"

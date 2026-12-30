@@ -31,6 +31,9 @@ class Adapter:
     def supports_proxy(self) -> bool:
         return False
 
+    def supports_private_proxy(self) -> bool:
+        return False
+
     def uses_container_python(self) -> bool:
         return False
 
@@ -92,7 +95,8 @@ def discover_adapters(
 
         if IS_MACOS and shutil.which("safehouse"):
             ver = _cmd_version(["safehouse", "--version"])
-            adapters.append(SafehouseAdapter(version=ver))
+            adapters.append(SafehouseAdapter(strict=False, version=ver))
+            adapters.append(SafehouseAdapter(strict=True, version=ver))
 
     adapters.append(NanoOsAdapter(nano_binary, strict=False))
     if IS_LINUX:

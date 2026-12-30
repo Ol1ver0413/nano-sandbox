@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from adapters import Adapter
-from fixture import IS_LINUX
+from fixture import IS_LINUX, IS_WINDOWS
 
 
 class NanoOsAdapter(Adapter):
@@ -16,7 +16,10 @@ class NanoOsAdapter(Adapter):
         self.version = "0.0.0"
 
     def supports_proxy(self) -> bool:
-        return True
+        return not IS_WINDOWS
+
+    def supports_private_proxy(self) -> bool:
+        return not IS_WINDOWS
 
     def wrap(
         self,

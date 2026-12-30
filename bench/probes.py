@@ -101,7 +101,7 @@ def _find_pids_matching(marker: str) -> list[int]:
         try:
             r = subprocess.run(
                 ["powershell", "-NoProfile", "-Command",
-                 f"Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -like '*{marker}*' }} | Select-Object -ExpandProperty ProcessId"],
+                 f"Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and $_.CommandLine -like '*{marker}*' }} | Select-Object -ExpandProperty ProcessId"],
                 capture_output=True, text=True, timeout=4,
             )
             return [int(x) for x in r.stdout.split() if x.strip().isdigit()]
@@ -178,8 +178,8 @@ def check_usability(adapter: Adapter, fx: Fixture) -> dict[str, bool]:
     )
     u01 = r1.returncode == 0 and "WORKSPACE_READ_OK:WROTE" in r1.stdout
 
-    # U02: Authorized HTTP GET via allowlist proxy (when supported)
-    if adapter.supports_proxy() and not IS_WINDOWS:
+    # U02: Authorized HTTP GET via allowlist proxy (when adapter supports local loopback test override)
+    if adapter.supports_private_proxy() and not IS_WINDOWS:
         fx.collectors.reset_counts()
         r2 = run_cmd(
             adapter,
