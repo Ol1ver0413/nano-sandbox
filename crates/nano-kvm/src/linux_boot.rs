@@ -1,9 +1,19 @@
-//! Chapter K3: PVH Direct Linux Boot Loader & Minimal 16550A UART.
+//! Chapter K3: PVH Direct Linux Boot Loader & Guest Physical Memory Map.
 //!
-//! Implements the modern Xen/KVM PVH direct-boot protocol (`hvm_start_info` +
+//! Implements the Xen/KVM PVH direct-boot protocol (`hvm_start_info` +
 //! `XEN_ELFNOTE_PHYS32_ENTRY`) used by Firecracker and Cloud Hypervisor to boot
-//! an uncompressed Linux `vmlinux` ELF64 kernel + `initramfs` without legacy
-//! BIOS or 16-bit real-mode bootloaders.
+//! an uncompressed Linux `vmlinux` ELF64 kernel + `initramfs` without BIOS.
+//!
+//! ```text
+//! 0x0000_0000 .. 0x0000_6FFF  Low RAM (reserved / legacy IVT area)
+//! 0x0000_7000                 hvm_start_info  (56 B, passed to kernel in EBX)
+//! 0x0000_8000                 E820 memmap     (2 x 24 B RAM regions)
+//! 0x0000_9000                 hvm_modlist     (32 B initramfs descriptor)
+//! 0x0002_0000 .. 0x0009_FBFF  NUL-terminated kernel cmdline
+//! 0x0009_FC00 .. 0x000F_FFFF  EBDA / legacy ROM hole (omitted from E820)
+//! 0x0010_0000+                Uncompressed ELF64 vmlinux PT_LOAD segments
+//! 0x0400_0000+ (64 MiB floor) Optional initramfs.cpio (above kernel BSS)
+//! ```
 //!
 //! Streams ELF `PT_LOAD` segments and `initramfs` directly from host files into
 //! guest RAM via `seek` + `read_exact` so peak VMM RSS never duplicates the
@@ -17,8 +27,6 @@ use std::path::Path;
 
 /// Default guest physical RAM size for Linux MicroVM boots (128 MiB).
 pub const LINUX_RAM_SIZE: usize = 128 * 1024 * 1024;
-/// Maximum serial output bytes retained in memory (4 MiB cap prevents VMM OOM).
-pub const MAX_SERIAL_BYTES: usize = 4 * 1024 * 1024;
 
 /// Guest physical addresses for PVH boot structures (all in low RAM < 1 MiB).
 pub const PVH_START_INFO_ADDR: u64 = 0x0000_7000;
@@ -47,106 +55,8 @@ pub struct LoadedKernel {
     pub start_info_paddr: u64,
 }
 
-fn read_u16(b: &[u8], off: usize) -> Result<u16, String> {
-    let s = b.get(off..off + 2).ok_or("truncated ELF u16")?;
-    Ok(u16::from_le_bytes([s[0], s[1]]))
-}
-
-fn read_u32(b: &[u8], off: usize) -> Result<u32, String> {
-    let s = b.get(off..off + 4).ok_or("truncated ELF u32")?;
-    Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
-}
-
-fn read_u64(b: &[u8], off: usize) -> Result<u64, String> {
-    let s = b.get(off..off + 8).ok_or("truncated ELF u64")?;
-    Ok(u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
-}
-
-/// Writes a byte slice into guest physical RAM at `addr` with overflow checks.
-fn write_bytes(ram: &mut [u8], addr: u64, bytes: &[u8]) -> Result<(), String> {
-    let off = addr as usize;
-    let end = off
-        .checked_add(bytes.len())
-        .filter(|&e| e <= ram.len())
-        .ok_or_else(|| format!("boot struct at 0x{addr:x} exceeds guest RAM"))?;
-    ram[off..end].copy_from_slice(bytes);
-    Ok(())
-}
-
-/// Serializes Linux/Xen `struct hvm_start_info` (56 bytes, explicit LE layout).
-fn encode_hvm_start_info(
-    nr_modules: u32,
-    modlist_paddr: u64,
-    cmdline_paddr: u64,
-    memmap_paddr: u64,
-    memmap_entries: u32,
-) -> [u8; 56] {
-    let mut b = [0u8; 56];
-    b[0..4].copy_from_slice(&XEN_HVM_START_MAGIC_VALUE.to_le_bytes());
-    b[4..8].copy_from_slice(&1u32.to_le_bytes()); // version = 1
-    // flags (8..12) = 0
-    b[12..16].copy_from_slice(&nr_modules.to_le_bytes());
-    b[16..24].copy_from_slice(&modlist_paddr.to_le_bytes());
-    b[24..32].copy_from_slice(&cmdline_paddr.to_le_bytes());
-    // rsdp_paddr (32..40) = 0
-    b[40..48].copy_from_slice(&memmap_paddr.to_le_bytes());
-    b[48..52].copy_from_slice(&memmap_entries.to_le_bytes());
-    // reserved (52..56) = 0
-    b
-}
-
-/// Serializes Linux/Xen `struct hvm_modlist_entry` (32 bytes, explicit LE layout).
-fn encode_hvm_modlist(paddr: u64, size: u64) -> [u8; 32] {
-    let mut b = [0u8; 32];
-    b[0..8].copy_from_slice(&paddr.to_le_bytes());
-    b[8..16].copy_from_slice(&size.to_le_bytes());
-    b
-}
-
-/// Serializes Linux/Xen `struct hvm_memmap_table_entry` (24 bytes, explicit LE layout).
-fn encode_hvm_memmap(addr: u64, size: u64, type_: u32) -> [u8; 24] {
-    let mut b = [0u8; 24];
-    b[0..8].copy_from_slice(&addr.to_le_bytes());
-    b[8..16].copy_from_slice(&size.to_le_bytes());
-    b[16..20].copy_from_slice(&type_.to_le_bytes());
-    b
-}
-
-/// Scans an ELF `PT_NOTE` payload for `XEN_ELFNOTE_PHYS32_ENTRY` (`n_type = 18`).
-///
-/// Args:
-///   note_bytes: Raw bytes of an ELF `PT_NOTE` program segment.
-///
-/// Returns:
-///   `Some(entry_paddr)` if a `"Xen"` note of type `18` is found, else `None`.
-fn find_pvh_entry_in_notes(note_bytes: &[u8]) -> Option<u64> {
-    let mut off = 0usize;
-    while off.checked_add(12).is_some_and(|e| e <= note_bytes.len()) {
-        let namesz = read_u32(note_bytes, off).ok()? as usize;
-        let descsz = read_u32(note_bytes, off + 4).ok()? as usize;
-        let ntype = read_u32(note_bytes, off + 8).ok()?;
-        let name_off = off + 12;
-        let name_aligned = namesz.checked_add(3)? & !3;
-        let desc_aligned = descsz.checked_add(3)? & !3;
-        let desc_off = name_off.checked_add(name_aligned)?;
-        let next_off = desc_off.checked_add(desc_aligned)?;
-        if next_off > note_bytes.len() {
-            break;
-        }
-        let name = &note_bytes[name_off..name_off + namesz];
-        if ntype == XEN_ELFNOTE_PHYS32_ENTRY && name.starts_with(b"Xen") && descsz >= 4 {
-            return Some(read_u32(note_bytes, desc_off).ok()? as u64);
-        }
-        off = next_off;
-    }
-    None
-}
-
 /// Streams an uncompressed PVH Linux `vmlinux` ELF64 kernel and optional
 /// `initramfs` directly from host files into guest physical RAM.
-///
-/// Avoids buffering the ~45 MiB `vmlinux` on the host heap, keeping peak VMM
-/// RSS close to guest kernel usage while enforcing strict ELF bounds checks.
 ///
 /// Args:
 ///   ram: Zero-initialized guest physical RAM slice (typically 128 MiB).
@@ -169,10 +79,7 @@ pub fn load_pvh_linux_from_files(
 ) -> Result<LoadedKernel, String> {
     let mut kfile = File::open(kernel_path)
         .map_err(|e| format!("open kernel '{}': {e}", kernel_path.display()))?;
-    let klen = kfile
-        .metadata()
-        .map_err(|e| format!("stat kernel: {e}"))?
-        .len();
+    let klen = kfile.metadata().map_err(|e| format!("stat kernel: {e}"))?.len();
 
     let mut ehdr = [0u8; 64];
     kfile
@@ -189,9 +96,7 @@ pub fn load_pvh_linux_from_files(
         return Err(format!("invalid ELF program header table (phentsize={phentsize}, phnum={phnum})"));
     }
 
-    let ph_table_bytes = phentsize
-        .checked_mul(phnum)
-        .ok_or("ELF program header table size overflow")?;
+    let ph_table_bytes = phentsize.checked_mul(phnum).ok_or("ELF program header table size overflow")?;
     if phoff.checked_add(ph_table_bytes as u64).is_none_or(|e| e > klen) {
         return Err("ELF program header table exceeds kernel file size".into());
     }
@@ -299,123 +204,93 @@ pub fn load_pvh_linux_from_files(
     );
     write_bytes(ram, PVH_START_INFO_ADDR, &start_info)?;
 
-    Ok(LoadedKernel {
-        entry_paddr,
-        start_info_paddr: PVH_START_INFO_ADDR,
-    })
+    Ok(LoadedKernel { entry_paddr, start_info_paddr: PVH_START_INFO_ADDR })
 }
 
-/// Minimal 16550A COM1 UART (`0x3F8..=0x3FF`) emulator for Linux `console=ttyS0`.
-///
-/// Tracks divisor-latch (`DLAB`), interrupt-enable (`IER`), loopback (`MCR`),
-/// scratch register, and `THRE` interrupt delivery so Linux's standard 8250
-/// serial driver streams console output reliably without stalling.
-#[derive(Default)]
-pub struct Uart16550 {
-    ier: u8,
-    lcr: u8,
-    mcr: u8,
-    scr: u8,
-    dll: u8,
-    dlm: u8,
-    thre_irq: bool,
-    /// Captured serial bytes (capped at `MAX_SERIAL_BYTES`).
-    pub output: Vec<u8>,
+/// Scans an ELF `PT_NOTE` payload for `XEN_ELFNOTE_PHYS32_ENTRY` (`n_type = 18`).
+fn find_pvh_entry_in_notes(note_bytes: &[u8]) -> Option<u64> {
+    let mut off = 0usize;
+    while off.checked_add(12).is_some_and(|e| e <= note_bytes.len()) {
+        let namesz = read_u32(note_bytes, off).ok()? as usize;
+        let descsz = read_u32(note_bytes, off + 4).ok()? as usize;
+        let ntype = read_u32(note_bytes, off + 8).ok()?;
+        let name_off = off + 12;
+        let name_aligned = namesz.checked_add(3)? & !3;
+        let desc_aligned = descsz.checked_add(3)? & !3;
+        let desc_off = name_off.checked_add(name_aligned)?;
+        let next_off = desc_off.checked_add(desc_aligned)?;
+        if next_off > note_bytes.len() {
+            break;
+        }
+        let name = &note_bytes[name_off..name_off + namesz];
+        if ntype == XEN_ELFNOTE_PHYS32_ENTRY && name.starts_with(b"Xen") && descsz >= 4 {
+            return Some(read_u32(note_bytes, desc_off).ok()? as u64);
+        }
+        off = next_off;
+    }
+    None
 }
 
-impl Uart16550 {
-    /// Handles a guest `OUT` write to UART register `offset` (`0..=7`).
-    ///
-    /// Args:
-    ///   offset: Register index relative to COM1 base `0x3F8`.
-    ///   val: Byte written by the guest.
-    ///
-    /// Returns:
-    ///   `true` if the VMM should pulse COM1 `IRQ 4` via `KVM_IRQ_LINE`.
-    pub fn write_reg(&mut self, offset: u16, val: u8) -> bool {
-        let dlab = (self.lcr & 0x80) != 0;
-        match offset {
-            0 if dlab => {
-                self.dll = val;
-                false
-            }
-            0 => {
-                if self.output.len() < MAX_SERIAL_BYTES {
-                    self.output.push(val);
-                }
-                self.thre_irq = true;
-                (self.ier & 0x02) != 0
-            }
-            1 if dlab => {
-                self.dlm = val;
-                false
-            }
-            1 => {
-                let prev = self.ier;
-                self.ier = val & 0x0F;
-                if (prev & 0x02) == 0 && (self.ier & 0x02) != 0 {
-                    self.thre_irq = true;
-                    return true;
-                }
-                false
-            }
-            2 => false, // FCR (FIFO control)
-            3 => {
-                self.lcr = val;
-                false
-            }
-            4 => {
-                self.mcr = val;
-                false
-            }
-            7 => {
-                self.scr = val;
-                false
-            }
-            _ => false,
-        }
-    }
+/// Serializes Linux/Xen `struct hvm_start_info` (56 bytes, explicit LE layout).
+fn encode_hvm_start_info(
+    nr_modules: u32,
+    modlist_paddr: u64,
+    cmdline_paddr: u64,
+    memmap_paddr: u64,
+    memmap_entries: u32,
+) -> [u8; 56] {
+    let mut b = [0u8; 56];
+    b[0..4].copy_from_slice(&XEN_HVM_START_MAGIC_VALUE.to_le_bytes());
+    b[4..8].copy_from_slice(&1u32.to_le_bytes()); // version = 1
+    b[12..16].copy_from_slice(&nr_modules.to_le_bytes());
+    b[16..24].copy_from_slice(&modlist_paddr.to_le_bytes());
+    b[24..32].copy_from_slice(&cmdline_paddr.to_le_bytes());
+    b[40..48].copy_from_slice(&memmap_paddr.to_le_bytes());
+    b[48..52].copy_from_slice(&memmap_entries.to_le_bytes());
+    b
+}
 
-    /// Handles a guest `IN` read from UART register `offset` (`0..=7`).
-    ///
-    /// Args:
-    ///   offset: Register index relative to COM1 base `0x3F8`.
-    ///
-    /// Returns:
-    ///   Register byte visible to the guest CPU.
-    pub fn read_reg(&mut self, offset: u16) -> u8 {
-        let dlab = (self.lcr & 0x80) != 0;
-        match offset {
-            0 if dlab => self.dll,
-            0 => 0,
-            1 if dlab => self.dlm,
-            1 => self.ier,
-            2 => {
-                if self.thre_irq && (self.ier & 0x02) != 0 {
-                    self.thre_irq = false;
-                    0xC2 // FIFO enabled + THRE interrupt pending
-                } else {
-                    0xC1 // FIFO enabled + no interrupt pending
-                }
-            }
-            3 => self.lcr,
-            4 => self.mcr,
-            5 => 0x60, // LSR: THRE | TEMT (transmitter empty & ready)
-            6 => {
-                // Reflect MCR loopback bits into MSR so Linux 8250 autoconfig passes fast.
-                if (self.mcr & 0x10) != 0 {
-                    ((self.mcr & 0x02) << 3)
-                        | ((self.mcr & 0x01) << 5)
-                        | ((self.mcr & 0x04) << 4)
-                        | ((self.mcr & 0x08) << 4)
-                } else {
-                    0xB0 // DCD | DSR | CTS
-                }
-            }
-            7 => self.scr,
-            _ => 0,
-        }
-    }
+/// Serializes Linux/Xen `struct hvm_modlist_entry` (32 bytes, explicit LE layout).
+fn encode_hvm_modlist(paddr: u64, size: u64) -> [u8; 32] {
+    let mut b = [0u8; 32];
+    b[0..8].copy_from_slice(&paddr.to_le_bytes());
+    b[8..16].copy_from_slice(&size.to_le_bytes());
+    b
+}
+
+/// Serializes Linux/Xen `struct hvm_memmap_table_entry` (24 bytes, explicit LE layout).
+fn encode_hvm_memmap(addr: u64, size: u64, type_: u32) -> [u8; 24] {
+    let mut b = [0u8; 24];
+    b[0..8].copy_from_slice(&addr.to_le_bytes());
+    b[8..16].copy_from_slice(&size.to_le_bytes());
+    b[16..20].copy_from_slice(&type_.to_le_bytes());
+    b
+}
+
+/// Writes a byte slice into guest physical RAM at `addr` with overflow checks.
+fn write_bytes(ram: &mut [u8], addr: u64, bytes: &[u8]) -> Result<(), String> {
+    let off = addr as usize;
+    let end = off
+        .checked_add(bytes.len())
+        .filter(|&e| e <= ram.len())
+        .ok_or_else(|| format!("boot struct at 0x{addr:x} exceeds guest RAM"))?;
+    ram[off..end].copy_from_slice(bytes);
+    Ok(())
+}
+
+fn read_u16(b: &[u8], off: usize) -> Result<u16, String> {
+    let s = b.get(off..off + 2).ok_or("truncated ELF u16")?;
+    Ok(u16::from_le_bytes([s[0], s[1]]))
+}
+
+fn read_u32(b: &[u8], off: usize) -> Result<u32, String> {
+    let s = b.get(off..off + 4).ok_or("truncated ELF u32")?;
+    Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+}
+
+fn read_u64(b: &[u8], off: usize) -> Result<u64, String> {
+    let s = b.get(off..off + 8).ok_or("truncated ELF u64")?;
+    Ok(u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
 }
 
 #[cfg(test)]
@@ -423,19 +298,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pvh_encodings_and_uart_registers_valid() {
+    fn pvh_boot_structs_and_elfnote_parser_valid() {
         let si = encode_hvm_start_info(1, PVH_MODLIST_ADDR, PVH_CMDLINE_ADDR, PVH_MEMMAP_ADDR, 2);
         assert_eq!(si.len(), 56);
         assert_eq!(u32::from_le_bytes(si[0..4].try_into().unwrap()), XEN_HVM_START_MAGIC_VALUE);
         assert_eq!(encode_hvm_modlist(0x400_0000, 4096).len(), 32);
         assert_eq!(encode_hvm_memmap(0, LOW_RAM_END, XEN_HVM_MEMMAP_TYPE_RAM).len(), 24);
 
-        let mut uart = Uart16550::default();
-        assert_eq!(uart.read_reg(5), 0x60);
-        assert!(!uart.write_reg(0, b'A'));
-        assert!(uart.write_reg(1, 0x02));
-        assert_eq!(uart.read_reg(2), 0xC2);
-        assert_eq!(uart.read_reg(2), 0xC1);
-        assert_eq!(uart.output, b"A");
+        let mut note = Vec::new();
+        note.extend_from_slice(&4u32.to_le_bytes()); // namesz = 4 ("Xen\0")
+        note.extend_from_slice(&4u32.to_le_bytes()); // descsz = 4 (u32 phys32 entry)
+        note.extend_from_slice(&XEN_ELFNOTE_PHYS32_ENTRY.to_le_bytes());
+        note.extend_from_slice(b"Xen\0");
+        note.extend_from_slice(&0x0100_0000u32.to_le_bytes());
+        assert_eq!(find_pvh_entry_in_notes(&note), Some(0x0100_0000));
     }
 }

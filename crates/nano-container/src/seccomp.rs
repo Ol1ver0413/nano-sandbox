@@ -31,6 +31,15 @@ const RET_KILL: u32 = 0x8000_0000;
 const RET_EPERM: u32 = 0x0005_0000 | (libc::EPERM as u32);
 const RET_ALLOW: u32 = 0x7fff_0000;
 
+/// Byte offsets into `struct seccomp_data`.
+const SECCOMP_DATA_NR: u32 = 0;
+const SECCOMP_DATA_ARCH: u32 = 4;
+const SECCOMP_DATA_ARG1: u32 = 24;
+
+/// Terminal injection ioctls blocked to prevent TTY escape (P23).
+const TIOCSTI: u32 = 0x5412;
+const TIOCLINUX: u32 = 0x541C;
+
 #[cfg(target_arch = "x86_64")]
 const NATIVE_ARCH: u32 = 0xC000_003E;
 #[cfg(target_arch = "aarch64")]
@@ -46,11 +55,11 @@ const fn jump(code: u16, k: u32, jt: u8, jf: u8) -> SockFilter {
 fn build_filter() -> Vec<SockFilter> {
     let mut f = Vec::with_capacity(64);
     // 1. Kill non-native syscall architecture (32-bit ABI bypass, P18).
-    f.push(stmt(BPF_LD_W_ABS, 4));
+    f.push(stmt(BPF_LD_W_ABS, SECCOMP_DATA_ARCH));
     f.push(jump(BPF_JMP_JEQ_K, NATIVE_ARCH, 1, 0));
     f.push(stmt(BPF_RET_K, RET_KILL));
     // 2. Load syscall number.
-    f.push(stmt(BPF_LD_W_ABS, 0));
+    f.push(stmt(BPF_LD_W_ABS, SECCOMP_DATA_NR));
 
     // 3. Block dangerous kernel & socket syscalls.
     for &nr in &[
@@ -82,9 +91,9 @@ fn build_filter() -> Vec<SockFilter> {
 
     // 4. Block `ioctl(fd, TIOCSTI | TIOCLINUX)` (P23).
     f.push(jump(BPF_JMP_JEQ_K, libc::SYS_ioctl as u32, 0, 5));
-    f.push(stmt(BPF_LD_W_ABS, 24));
-    f.push(jump(BPF_JMP_JEQ_K, 0x5412, 1, 0));
-    f.push(jump(BPF_JMP_JEQ_K, 0x541C, 0, 1));
+    f.push(stmt(BPF_LD_W_ABS, SECCOMP_DATA_ARG1));
+    f.push(jump(BPF_JMP_JEQ_K, TIOCSTI, 1, 0));
+    f.push(jump(BPF_JMP_JEQ_K, TIOCLINUX, 0, 1));
     f.push(stmt(BPF_RET_K, RET_EPERM));
     f.push(stmt(BPF_RET_K, RET_ALLOW));
 

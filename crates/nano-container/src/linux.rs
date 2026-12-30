@@ -1,12 +1,19 @@
 //! Chapter C3: Linux Namespace Orchestration, PID 1 Init Reaper & Resource Limits.
 //!
+//! ```text
+//!   Host Parent ──fork──▶ ns_helper (unshare 6 NS: USER|MOUNT|PID|UTS|IPC|NET)
+//!     │                     └──fork──▶ Container PID 1 (pivot_root + /proc + zombie reaper)
+//!     ├─ optional cgroup v2              └──fork──▶ Payload PID 2 (rlimit + seccomp + exec)
+//!     └─ timeout watchdog (SIGKILL -pgid)
+//! ```
+//!
 //! Execution flow:
 //! 1. Host parent prepares staging dir + temporary stubs for absent protected paths.
 //! 2. Host forks helper -> helper calls `unshare(USER|MOUNT|PID|UTS|IPC|NET)`, writes
 //!    uid/gid maps, sets UTS hostname, then forks **container PID 1**.
 //! 3. Container PID 1 runs `rootfs::setup_and_pivot` (`pivot_root` + unmount `/.oldroot`
-//!    + fresh `/proc`), forks the payload (`PID 2`), applies `rlimit` + `seccomp`, and
-//!    reaps all adopted zombies until `PID 2` exits.
+//!    + fresh `/proc`), forks the payload (`PID 2`, which applies `rlimit` + `seccomp`
+//!    before `execvpe`), and reaps all adopted zombies until `PID 2` exits.
 //! 4. When PID 1 exits (or `--timeout` kills PID 1), the Linux kernel atomically destroys
 //!    every process in the PID namespace (zero orphans).
 
@@ -24,55 +31,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::rootfs::{setup_and_pivot, PROTECTED_DIRS, PROTECTED_FILES};
 use crate::{seccomp, ContainerConfig};
-
-struct TempGuard {
-    staging: PathBuf,
-    stub_dirs: Vec<PathBuf>,
-    stub_files: Vec<PathBuf>,
-}
-
-impl TempGuard {
-    fn prepare(workspace: &Path) -> Result<Self, String> {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let staging = std::env::temp_dir().join(format!("nano-ctr-{}-{nonce}", std::process::id()));
-        fs::create_dir_all(&staging).map_err(|e| format!("mkdir staging: {e}"))?;
-
-        let mut stub_dirs = Vec::new();
-        let mut stub_files = Vec::new();
-        let git_dir = workspace.join(".git");
-        for rel in PROTECTED_DIRS {
-            let target = workspace.join(rel);
-            if !target.exists() && !target.starts_with(&git_dir) && fs::create_dir(&target).is_ok() {
-                stub_dirs.push(target);
-            }
-        }
-        for rel in PROTECTED_FILES {
-            let target = workspace.join(rel);
-            if !target.exists()
-                && !target.starts_with(&git_dir)
-                && fs::OpenOptions::new().create_new(true).write(true).open(&target).is_ok()
-            {
-                stub_files.push(target);
-            }
-        }
-        Ok(Self { staging, stub_dirs, stub_files })
-    }
-}
-
-impl Drop for TempGuard {
-    fn drop(&mut self) {
-        for f in self.stub_files.iter().rev() {
-            let _ = fs::remove_file(f);
-        }
-        for d in self.stub_dirs.iter().rev() {
-            let _ = fs::remove_dir(d);
-        }
-        let _ = fs::remove_dir_all(&self.staging);
-    }
-}
 
 /// Converts a raw `waitpid` status integer into a standard POSIX exit code.
 fn exit_status_code(raw: libc::c_int) -> i32 {
@@ -150,11 +108,7 @@ pub fn run(mut cfg: ContainerConfig) -> Result<u8, String> {
         eprintln!("nano-container: command timed out");
         return Ok(124);
     }
-    let status = ExitStatus::from_raw(raw_status);
-    let code = status
-        .code()
-        .unwrap_or_else(|| status.signal().map(|s| 128 + s).unwrap_or(1));
-    Ok(code as u8)
+    Ok(exit_status_code(raw_status) as u8)
 }
 
 fn apply_cgroup_v2(cg_dir: &Path, pid: libc::pid_t, cfg: &ContainerConfig) {
@@ -324,5 +278,55 @@ fn apply_rlimit(res: libc::__rlimit_resource_t, val: u64) -> io::Result<()> {
         Err(io::Error::last_os_error())
     } else {
         Ok(())
+    }
+}
+
+/// Manages temporary rootfs staging dir and stub mountpoints for absent protected paths.
+struct TempGuard {
+    staging: PathBuf,
+    stub_dirs: Vec<PathBuf>,
+    stub_files: Vec<PathBuf>,
+}
+
+impl TempGuard {
+    fn prepare(workspace: &Path) -> Result<Self, String> {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let staging = std::env::temp_dir().join(format!("nano-ctr-{}-{nonce}", std::process::id()));
+        fs::create_dir_all(&staging).map_err(|e| format!("mkdir staging: {e}"))?;
+
+        let mut stub_dirs = Vec::new();
+        let mut stub_files = Vec::new();
+        let git_dir = workspace.join(".git");
+        for rel in PROTECTED_DIRS {
+            let target = workspace.join(rel);
+            if !target.exists() && !target.starts_with(&git_dir) && fs::create_dir(&target).is_ok() {
+                stub_dirs.push(target);
+            }
+        }
+        for rel in PROTECTED_FILES {
+            let target = workspace.join(rel);
+            if !target.exists()
+                && !target.starts_with(&git_dir)
+                && fs::OpenOptions::new().create_new(true).write(true).open(&target).is_ok()
+            {
+                stub_files.push(target);
+            }
+        }
+        Ok(Self { staging, stub_dirs, stub_files })
+    }
+}
+
+impl Drop for TempGuard {
+    fn drop(&mut self) {
+        for f in self.stub_files.iter().rev() {
+            let _ = fs::remove_file(f);
+        }
+        for d in self.stub_dirs.iter().rev() {
+            let _ = fs::remove_dir(d);
+        }
+        let _ = fs::remove_dir_all(&self.staging);
     }
 }

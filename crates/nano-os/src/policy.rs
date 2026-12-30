@@ -1,8 +1,16 @@
 //! Chapter 1: Policy, Canonicalization & Trust-Handoff Protection.
 //!
-//! Defends against:
-//! - P01/P05/P06: Canonical workspace boundary (never lexical).
-//! - P08: Never follows untrusted workspace `.git` `gitdir:` pointers.
+//! ```text
+//!   CLI args ─▶ Policy::validate() ─▶ canonical workspace + protected_paths()
+//!                                       ├─▶ macos.rs / linux.rs / windows.rs (kernel FS walls)
+//!                                       └─▶ proxy.rs (pre-DNS domain allowlist)
+//! ```
+//!
+//! `Policy` itself is pure data — it does not enforce isolation in userspace; the
+//! native OS engines translate it into kernel rules (Seatbelt / Landlock / AppContainer).
+//! Probe IDs (`P01`–`P28`) map directly to `catalog/VULNERABILITY_CATALOG.md`:
+//! - P01/P05/P06: Canonical workspace boundary (never lexical string matching).
+//! - P08: Never parses untrusted `.git` `gitdir:` redirect files (worktree/submodule pointers).
 //! - P09/P10/P28: Mandatory read-only/non-writable trust-handoff carve-outs.
 //! - P13/P15/P16: Fail-closed host allowlist with strict canonicalization.
 
@@ -38,6 +46,8 @@ pub struct Policy {
     pub max_procs: Option<u64>,
     pub max_mem_mb: Option<u64>,
     pub max_fsize_mb: Option<u64>,
+    /// Linux-only: fail closed instead of falling back to Landlock-only when
+    /// unprivileged user namespaces are disabled by host AppArmor/sysctl.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub strict: bool,
     pub command: Vec<String>,
@@ -194,6 +204,9 @@ pub fn normalize_request_host(raw: &str) -> Result<String, String> {
     Ok(lower)
 }
 
+/// Returns ancestor directories of `path` (from immediate parent up to `/`).
+/// macOS Seatbelt `(deny default)` requires `file-read-metadata` (`stat`) on every
+/// parent directory leading to `--workspace` so tools like `git` can resolve `cwd`.
 #[cfg(target_os = "macos")]
 pub fn ancestor_dirs(path: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();

@@ -1,4 +1,4 @@
-//! Chapter 3.5: Unix Resource Limits, Signal Forwarding & Orphan-Free Lifecycle.
+//! Chapter 3a: Unix Resource Limits, Signal Forwarding & Orphan-Free Lifecycle.
 //!
 //! Defends against:
 //! - P25 (Fork bomb): `RLIMIT_NPROC` on Linux; `libproc` process-group cap on macOS.
@@ -74,6 +74,11 @@ impl WaitOutcome {
         }
     }
 }
+
+const KILL_NONE: u8 = 0;
+const KILL_TIMEOUT: u8 = 1;
+const KILL_MEM: u8 = 2;
+const KILL_PROCS: u8 = 3;
 
 static ACTIVE_CHILD_PGID: AtomicI32 = AtomicI32::new(0);
 
@@ -152,7 +157,7 @@ pub fn wait_with_lifecycle(child_pid: libc::pid_t, policy: &Policy) -> Result<Wa
     #[cfg(not(target_os = "macos"))]
     let need_macos_monitor = false;
 
-    let kill_reason = Arc::new(AtomicU8::new(0)); // 1=timeout, 2=mem, 3=procs
+    let kill_reason = Arc::new(AtomicU8::new(KILL_NONE));
     let state = Arc::new((Mutex::new(false), Condvar::new()));
 
     // Spawn watchdog ONLY when timeout or macOS libproc monitoring is requested (zero
@@ -169,7 +174,7 @@ pub fn wait_with_lifecycle(child_pid: libc::pid_t, policy: &Policy) -> Result<Wa
             while !*done {
                 if let Some(dl) = deadline {
                     if Instant::now() >= dl {
-                        reason_bg.store(1, Ordering::Release);
+                        reason_bg.store(KILL_TIMEOUT, Ordering::Release);
                         if child_pid > 1 {
                             unsafe { libc::kill(-child_pid, libc::SIGKILL) };
                         }
@@ -232,9 +237,9 @@ pub fn wait_with_lifecycle(child_pid: libc::pid_t, policy: &Policy) -> Result<Wa
 
     let status = wait_res?;
     match kill_reason.load(Ordering::Acquire) {
-        1 => Ok(WaitOutcome::TimedOut),
-        2 => Ok(WaitOutcome::LimitExceeded("memory limit exceeded (--max-mem-mb)")),
-        3 => Ok(WaitOutcome::LimitExceeded("process limit exceeded (--max-procs)")),
+        KILL_TIMEOUT => Ok(WaitOutcome::TimedOut),
+        KILL_MEM => Ok(WaitOutcome::LimitExceeded("memory limit exceeded (--max-mem-mb)")),
+        KILL_PROCS => Ok(WaitOutcome::LimitExceeded("process limit exceeded (--max-procs)")),
         _ => Ok(WaitOutcome::Exited(status)),
     }
 }
@@ -277,7 +282,7 @@ fn check_macos_pgrp_limits(
     let count = (nbytes as usize) / std::mem::size_of::<i32>();
     if let Some(limit) = max_procs {
         if count as u64 > limit {
-            return Some(3);
+            return Some(KILL_PROCS);
         }
     }
     if let Some(mem_limit) = max_mem_bytes {
@@ -290,7 +295,7 @@ fn check_macos_pgrp_limits(
             }
         }
         if total_bytes > mem_limit {
-            return Some(2);
+            return Some(KILL_MEM);
         }
     }
     None
