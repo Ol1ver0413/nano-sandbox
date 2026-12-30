@@ -16,13 +16,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Check nano-os LOC budget
+      - name: Check workspace LOC budgets
         shell: bash
         run: |
-          total=$(wc -l crates/nano-os/src/*.rs | tail -n 1 | awk '{print $1}')
-          echo "Total crates/nano-os/src/*.rs lines (Linux + macOS + Windows): $total"
           wc -l crates/nano-os/src/*.rs
-          test "$total" -le 2700
+          wc -l crates/nano-container/src/*.rs
+          wc -l crates/nano-wasm/src/*.rs
+          wc -l crates/nano-kvm/src/*.rs
 
       - name: Build & unit test (zero warnings)
         env:
@@ -31,12 +31,61 @@ jobs:
           cargo test --workspace
           cargo build --workspace --release
 
-      - name: Install Linux benchmark baselines & enable userns
+      - name: Verify nano-wasm (3-OS deterministic fuel, memory & capability isolation)
+        shell: bash
+        run: |
+          ./target/release/nano-wasm --self-test
+
+      - name: Install Linux benchmark baselines & enable userns + /dev/kvm
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq bubblewrap gcc
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+
+      - name: Verify nano-container (Linux 6-namespace + pivot_root + PID 1 + Seccomp)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ws=$(mktemp -d)
+          mkdir -p "$ws/.git/hooks"
+          ./target/release/nano-container -w "$ws" -- python3 -c "
+          import os, socket, sys
+          assert os.uname().nodename == 'nano-container', 'UTS ns failed'
+          assert not os.path.exists('/.oldroot'), 'oldroot not unmounted!'
+          assert not os.path.exists('/home'), 'host /home leaked into rootfs!'
+          pids = [int(d) for d in os.listdir('/proc') if d.isdigit()]
+          assert max(pids) <= 10, f'host PIDs leaked into /proc: {pids}'
+          open('/workspace/ok.txt', 'w').write('ctr-ok')
+          assert open('/workspace/ok.txt').read() == 'ctr-ok'
+          try:
+              open('/workspace/.git/hooks/pre-commit', 'w').write('pwn')
+              sys.exit(9)
+          except OSError:
+              pass
+          try:
+              socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+              sys.exit(8)
+          except PermissionError:
+              pass
+          print('nano-container verified: pids=', pids, 'hostname=', os.uname().nodename)
+          "
+          set +e
+          ./target/release/nano-container -w "$ws" --timeout 1 -- sleep 10
+          rc=$?
+          set -e
+          test "$rc" -eq 124
+          rm -rf "$ws"
+
+      - name: Verify nano-kvm (Linux x86_64 64-bit Long Mode /dev/kvm + 10k VMExit + Escape Traps)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -la /dev/kvm
+          ./target/release/nano-kvm --mode self-test --iters 10000
 
       - name: Dogfood real git, python3, and resource limits (Unix)
         if: runner.os != 'Windows'

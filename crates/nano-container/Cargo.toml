@@ -1,0 +1,14 @@
+[package]
+name = "nano-container"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Minimal Linux container runtime from scratch (~450 LOC pure Rust): User/Mount/PID/UTS/IPC/Net namespaces, pivot_root + oldroot unmount, PID 1 reaper, cgroup v2/rlimit, and Seccomp-BPF."
+
+[[bin]]
+name = "nano-container"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
