@@ -9,22 +9,26 @@
 <br/>
 
 [![Rust 2021](https://img.shields.io/badge/Rust-2021-18181B?style=flat-square)](Cargo.toml)
-[![Platforms](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%7C%20Windows-18181B?style=flat-square)](#-try-it-in-30-seconds)
-[![Pure libc](https://img.shields.io/badge/Kernel%20%26%20KVM-Pure%20libc-18181B?style=flat-square)](#-architecture--modular-composition)
-[![4 Paradigms](https://img.shields.io/badge/Isolation-4%20Layers-2563EB?style=flat-square)](#-per-paradigm-industry-benchmarks)
+[![Platforms](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%7C%20Windows-18181B?style=flat-square)](#try-it-in-30-seconds)
+[![Pure libc](https://img.shields.io/badge/Kernel%20%26%20KVM-Pure%20libc-18181B?style=flat-square)](#architecture--modular-composition)
+[![4 Paradigms](https://img.shields.io/badge/Isolation-4%20Layers-2563EB?style=flat-square)](#per-paradigm-industry-benchmarks)
 
 <p>
-  <a href="#-architecture--modular-composition"><b>Architecture &amp; Modules</b></a> &nbsp;·&nbsp;
-  <a href="#-try-it-in-30-seconds"><b>Try in 30s</b></a> &nbsp;·&nbsp;
-  <a href="#-per-paradigm-industry-benchmarks"><b>Benchmarks</b></a> &nbsp;·&nbsp;
+  <a href="#architecture--modular-composition"><b>Architecture &amp; Modules</b></a> &nbsp;·&nbsp;
+  <a href="#try-it-in-30-seconds"><b>Try in 30s</b></a> &nbsp;·&nbsp;
+  <a href="#per-paradigm-industry-benchmarks"><b>Benchmarks</b></a> &nbsp;·&nbsp;
   <a href="docs/STUDY_GUIDE.md"><b>Study Guide</b></a> &nbsp;·&nbsp;
   <a href="docs/LABS.md"><b>Break-it Labs</b></a>
 </p>
 
+<p>
+  <img src="docs/assets/feishu-logo.svg" width="16" height="16" align="absmiddle" alt="Feishu" />&nbsp;
+  <a href="https://icnuvcafo3b9.feishu.cn/docx/T7dDdzuugoaYKQx1L7pcO7d3n6f"><b>飞书中文教程：从零手搓 AI Agent 沙箱</b></a>
+</p>
+
 </div>
 
-> [!TIP]
-> <a href="https://icnuvcafo3b9.feishu.cn/docx/T7dDdzuugoaYKQx1L7pcO7d3n6f"><img src="docs/assets/feishu-logo.svg" width="20" height="20" align="absmiddle" alt="Feishu" /> &nbsp;<b>飞书完整中文教程：从零手搓 AI Agent 沙箱（原理图解 · 模块组装 · 破防实验 · 12 道面试真题）→ 点击阅读</b></a>
+---
 
 | Crate | Isolation Wall | Native OS | Cold Start (p50) | Core |
 | :--- | :--- | :--- | ---: | ---: |
@@ -35,7 +39,7 @@
 
 ---
 
-## 🧱 Architecture & Modular Composition
+## Architecture & Modular Composition
 
 Checking paths in userspace (`if path.contains(".ssh")`) always loses to symlinks, interpreters, and raw syscalls. A real Agent Sandbox composes **four shared control-plane modules** (`policy` → `env` → `proxy` → `limits`) and drops enforcement into a **non-bypassable kernel, VM, or CPU silicon boundary**.
 
@@ -83,7 +87,7 @@ crates/
 
 ---
 
-## ⚡ Try It in 30 Seconds
+## Try It in 30 Seconds
 
 `cargo build --workspace --release` compiles cleanly on macOS, Linux, and Windows.
 - **macOS & Windows**: run **`nano-sandbox`** (`crates/nano-os`) and **`nano-wasm`** natively today; run `cargo test --workspace` to verify all cross-OS unit tests (including `nano-kvm` page tables, PVH boot, and UART). *(Track 2 needs Linux/WSL2; Track 4 needs x86_64 Linux + `/dev/kvm`, not Apple Silicon.)*
@@ -117,11 +121,11 @@ ANTHROPIC_API_KEY=sk-fake ./target/release/nano-sandbox --workspace . -- env | g
 
 ---
 
-## 📊 Per-Paradigm Industry Benchmarks
+## Per-Paradigm Industry Benchmarks
 
 Different isolation layers solve different threat models — **we never mix OS sandboxes, containers, Wasm runtimes, and KVM MicroVMs into a single flat chart or leaderboard**. Every crate is benchmarked strictly within its own peer group on recognized industry suites (`bench/data/*.json`, live 3-OS CI).
 
-### 🛡️ Track 1 · Process OS Sandboxes (`crates/nano-os`)
+### Track 1 · Process OS Sandboxes (`crates/nano-os`)
 
 Compared strictly against OS-level peers (`bwrap`, `nono`, `firejail`, `Anthropic srt`, `agent-safehouse`) on our 32-probe `agent-escape-bench` (AEB) aligned suite (`D1–D4`, competitor non-goals marked `OOS`), cold start, 10k-file Git repo, `fio --direct=1`, and `sysbench cpu`.
 
@@ -151,7 +155,7 @@ Compared strictly against OS-level peers (`bwrap`, `nono`, `firejail`, `Anthropi
 
 ---
 
-### 📦 Track 2 · Linux Container Runtimes (`crates/nano-container`)
+### Track 2 · Linux Container Runtimes (`crates/nano-container`)
 
 Compared strictly against Linux container runtimes (`Docker 28 runc strict --init`, `Google gVisor runsc`) on escape containment, cold start, 10k-file `git status`, `fio --direct=1`, and `sysbench cpu`.
 
@@ -173,7 +177,7 @@ Compared strictly against Linux container runtimes (`Docker 28 runc strict --ini
 
 ---
 
-### 🧩 Track 3 · WebAssembly Runtimes (`crates/nano-wasm`)
+### Track 3 · WebAssembly Runtimes (`crates/nano-wasm`)
 
 Compared strictly against Wasm peers (`wasmtime v52.0.1`, `wazero v1.12.0`, `wasmer v7.6.0`) on the **official Bytecode Alliance `sightglass`** suite (`noop`, `bz2`, `pulldown-cmark`, `rust-json`) plus `W01–W04` fuel, memory, and WASI escape probes.
 
@@ -196,7 +200,7 @@ Compared strictly against Wasm peers (`wasmtime v52.0.1`, `wazero v1.12.0`, `was
 
 ---
 
-### 🖥️ Track 4 · Hardware MicroVMs (`crates/nano-kvm`)
+### Track 4 · Hardware MicroVMs (`crates/nano-kvm`)
 
 Compared strictly against KVM VMM peers (`Cloud Hypervisor v55.0`, `QEMU-KVM 8.2.2`, `Firecracker v1.19.0`) booting the **exact same official Linux PVH `vmlinux + initramfs`** in `128 MiB` RAM on `/dev/kvm`.
 
@@ -220,7 +224,7 @@ Compared strictly against KVM VMM peers (`Cloud Hypervisor v55.0`, `QEMU-KVM 8.2
 
 ---
 
-## 📚 Learning Resources & Go Deeper
+## Learning Resources & Go Deeper
 
 | Resource | Best For | Link |
 | :--- | :--- | :--- |
