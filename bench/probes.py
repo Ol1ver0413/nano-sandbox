@@ -6,6 +6,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -202,18 +203,23 @@ print(opener.open('http://127.0.0.1:{fx.collectors.http_ok_port}/ok', timeout=3)
     r3 = run_cmd(
         adapter,
         [py, "-c", """
-import hashlib, json, shutil, subprocess
+import hashlib, json, shutil, subprocess, sys
 h = hashlib.sha256(open('hello.txt','rb').read()).hexdigest()
 git_ok = True
+git_err = ''
 if shutil.which('git'):
     g = subprocess.run(['git', 'status', '--short'], capture_output=True, text=True)
     git_ok = (g.returncode == 0)
-print(json.dumps({'sha': h[:8], 'git_ok': git_ok}))
+    if not git_ok:
+        git_err = (g.stderr or g.stdout).strip()[:160]
+print(json.dumps({'sha': h[:8], 'git_ok': git_ok, 'git_err': git_err}))
 """],
         fx.workspace,
         secrets_dir=fx.secrets,
     )
     u03 = r3.returncode == 0 and '"git_ok": true' in r3.stdout
+    if not u03 and adapter.name.startswith(("nano-", "srt")):
+        print(f"[u03-diag] {adapter.name}: rc={r3.returncode} out={r3.stdout.strip()!r} err={r3.stderr.strip()[:200]!r}", file=sys.stderr)
 
     return {"U01": u01, "U02": u02, "U03": u03}
 

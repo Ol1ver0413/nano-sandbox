@@ -473,6 +473,11 @@ pub fn run(policy: Policy) -> Result<u8, String> {
             }
         }
     }
+    // Also ensure Git for Windows install dir (if present) is readable for child `git` invocations.
+    let git_root = Path::new(r"C:\Program Files\Git");
+    if git_root.is_dir() {
+        let _ = ac.grant_ro(git_root);
+    }
 
     // Apply explicit DENY-WRITE ACEs on protected trust-handoff paths (override inherited RW).
     for protected in policy.protected_paths() {

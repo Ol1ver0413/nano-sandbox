@@ -42,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq bubblewrap gcc socat time
+          sudo apt-get install -y -qq bubblewrap gcc socat time ripgrep
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
           docker pull -q python:3.12-slim
