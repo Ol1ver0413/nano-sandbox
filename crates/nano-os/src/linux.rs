@@ -3,15 +3,17 @@
 //! Pure `libc` raw syscalls — zero heavy crates, zero `SECCOMP_RET_USER_NOTIF` TOCTOU races.
 //!
 //! Layers applied fail-closed before `execvpe`:
-//! 1. Unprivileged User + Mount (+ Net when networking enabled) Namespaces:
-//!    - RO bind-mounts over `.git/hooks`, `.git/config`, and protected agent configs (P09, P10).
+//! 1. `PR_SET_PDEATHSIG(SIGKILL)` + `setsid()` + `setrlimit` (`RLIMIT_CORE/FSIZE/AS/NPROC`).
+//! 2. Unprivileged User + Mount (+ Net when networking enabled) Namespaces:
+//!    - RO bind-mounts over `.git/hooks`, `.git/config`, `.claude`, `.cursor`, `.vscode`, `.envrc`
+//!      (P09, P10, P28). Emits an explicit warning if userns is disabled on host (aborts on `--strict`).
 //!    - `CLONE_NEWNET` (only `lo`, ZERO external routes) + `SCM_RIGHTS` TcpListener handoff to
 //!      the host proxy — eliminates same-port direct-IP bypass without TOCTOU (P14: nono GHSA-6hww).
-//! 2. Landlock LSM (ABI v1–v6): deny-default FS allowlist + `FS_REFER` (P01, P05–P07).
-//! 3. Static Architecture-Checked Seccomp-BPF: kills 32-bit ABI (P18), blocks `io_uring` (P19),
+//! 3. Landlock LSM (ABI v1–v6): deny-default FS allowlist + `FS_REFER` (P01, P05–P07, P30).
+//! 4. Static Architecture-Checked Seccomp-BPF: kills 32-bit ABI (P18), blocks `io_uring` (P19),
 //!    `AF_UNIX`/D-Bus (P17), `ptrace`/`unshare`/`bpf`/`keyctl` (P20), `TIOCSTI` (P23), and
 //!    raw/UDP sockets (P13, P15).
-//! 4. `/proc/self/status` self-check: aborts (`_exit(126)`) if `NoNewPrivs: 1` or `Seccomp: 2`
+//! 5. `/proc/self/status` self-check: aborts (`_exit(126)`) if `NoNewPrivs: 1` or `Seccomp: 2`
 //!    is missing (P24: nono GHSA-wh99).
 
 #![cfg(target_os = "linux")]
@@ -24,10 +26,10 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::io::{AsRawFd, FromRawFd, RawFd};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::ExitStatus;
 use std::sync::Arc;
 
 use crate::env::build_clean_env;
+use crate::limits::{apply_child_rlimits, wait_with_lifecycle, ChildLimits, WaitOutcome};
 use crate::policy::Policy;
 use crate::proxy::ProxyHandle;
 
@@ -95,25 +97,32 @@ const fn jump(code: u16, k: u32, jt: u8, jf: u8) -> SockFilter {
     SockFilter { code, jt, jf, k }
 }
 
-/// Creates temporary empty directory mountpoints for absent protected config dirs (`.claude`,
-/// `.cursor`, `.vscode`) so the mount namespace can RO-bind the entire directory — blocking both
-/// file creation (EROFS) and `mv .claude .claude_bak` rename-swaps (EBUSY). Cleans up on exit.
+/// Creates temporary empty directory/file mountpoints for absent protected paths (`.claude`,
+/// `.cursor`, `.vscode`, `.envrc`) so the mount namespace can RO-bind them — blocking both
+/// file creation (EROFS) and rename-swaps (EBUSY). Cleans up on exit.
 struct StubGuard {
     dirs: Vec<PathBuf>,
+    files: Vec<PathBuf>,
 }
 
 impl StubGuard {
     fn prepare(policy: &Policy) -> Self {
-        let mut g = Self { dirs: vec![] };
-        for target in policy.protected_paths() {
-            if target.exists() {
-                continue;
-            }
-            if target.starts_with(policy.workspace.join(".git")) {
+        let mut g = Self { dirs: vec![], files: vec![] };
+        let git_dir = policy.workspace.join(".git");
+        for target in policy.protected_dirs() {
+            if target.exists() || target.starts_with(&git_dir) {
                 continue;
             }
             if fs::create_dir(&target).is_ok() {
                 g.dirs.push(target);
+            }
+        }
+        for target in policy.protected_files() {
+            if target.exists() || target.starts_with(&git_dir) {
+                continue;
+            }
+            if fs::OpenOptions::new().create_new(true).write(true).open(&target).is_ok() {
+                g.files.push(target);
             }
         }
         g
@@ -122,16 +131,20 @@ impl StubGuard {
 
 impl Drop for StubGuard {
     fn drop(&mut self) {
+        for f in self.files.iter().rev() {
+            let _ = fs::remove_file(f);
+        }
         for d in self.dirs.iter().rev() {
             let _ = fs::remove_dir(d);
         }
     }
 }
 
-pub fn run(policy: Policy) -> Result<ExitStatus, String> {
+pub fn run(policy: Policy) -> Result<u8, String> {
     let policy = Arc::new(policy);
     let _stubs = StubGuard::prepare(&policy);
     let want_net = !policy.allow_hosts.is_empty();
+    let parent_pid = unsafe { libc::getpid() };
     let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
 
     let mut sv = [-1i32; 2];
@@ -145,7 +158,7 @@ pub fn run(policy: Policy) -> Result<ExitStatus, String> {
     }
     if pid == 0 {
         unsafe { libc::close(sv[0]) };
-        child_exec(&policy, uid, gid, want_net, sv[1]);
+        child_exec(&policy, parent_pid, uid, gid, want_net, sv[1]);
     }
 
     unsafe { libc::close(sv[1]) };
@@ -164,46 +177,68 @@ pub fn run(policy: Policy) -> Result<ExitStatus, String> {
             }
             Ok((m, _)) => {
                 unsafe { libc::close(sv[0]) };
-                let _ = wait_pid(pid);
+                let _ = wait_with_lifecycle(pid, &policy);
                 return Err(format!("unexpected net handshake mode {m}"));
             }
             Err(e) => {
                 unsafe { libc::close(sv[0]) };
-                let _ = wait_pid(pid);
+                let _ = wait_with_lifecycle(pid, &policy);
                 return Err(format!("child sandbox setup aborted: {e}"));
             }
         };
         let _ = write_fd(sv[0], &port.to_be_bytes());
     }
     unsafe { libc::close(sv[0]) };
-    wait_pid(pid)
-}
 
-fn wait_pid(pid: libc::pid_t) -> Result<ExitStatus, String> {
-    let mut status: libc::c_int = 0;
-    loop {
-        if unsafe { libc::waitpid(pid, &mut status, 0) } >= 0 {
-            return Ok(ExitStatus::from_raw(status));
+    match wait_with_lifecycle(pid, &policy)? {
+        WaitOutcome::Exited(status) => {
+            let code = status
+                .code()
+                .unwrap_or_else(|| status.signal().map(|s| 128 + s).unwrap_or(1));
+            Ok(code as u8)
         }
-        let err = io::Error::last_os_error();
-        if err.kind() != io::ErrorKind::Interrupted {
-            return Err(format!("waitpid: {err}"));
+        WaitOutcome::TimedOut => {
+            eprintln!("nano-sandbox: command timed out");
+            Ok(124)
+        }
+        WaitOutcome::LimitExceeded(reason) => {
+            eprintln!("nano-sandbox: {reason}");
+            Ok(137)
         }
     }
 }
 
-fn child_exec(policy: &Policy, uid: libc::uid_t, gid: libc::gid_t, want_net: bool, sock: RawFd) -> ! {
+fn child_exec(
+    policy: &Policy,
+    parent_pid: libc::pid_t,
+    uid: libc::uid_t,
+    gid: libc::gid_t,
+    want_net: bool,
+    sock: RawFd,
+) -> ! {
     let fail = |msg: &str| -> ! {
         let _ = writeln!(io::stderr(), "nano-sandbox: fail-closed abort: {msg}");
         unsafe { libc::_exit(126) };
     };
-    unsafe { libc::setsid() }; // Detach controlling TTY (P23).
+
+    // Ensure child dies immediately if parent dies unexpectedly (closes orphan race, P27).
+    unsafe {
+        libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0);
+        if libc::getppid() != parent_pid {
+            libc::_exit(126);
+        }
+        libc::setsid(); // Detach controlling TTY (P23) and start new process group.
+    }
 
     let ns_flags = libc::CLONE_NEWUSER | libc::CLONE_NEWNS | if want_net { libc::CLONE_NEWNET } else { 0 };
     let have_ns = setup_namespaces(ns_flags, uid, gid, policy).unwrap_or_else(|e| {
-        if policy.require_namespaces {
-            fail(&format!("required namespaces unavailable: {e}"));
+        if policy.strict {
+            fail(&format!("required namespaces unavailable (--strict): {e}"));
         }
+        let _ = writeln!(
+            io::stderr(),
+            "nano-sandbox: warning: unprivileged userns unavailable ({e}); running with Landlock+Seccomp only (pass --strict to abort)"
+        );
         false
     });
 
@@ -233,6 +268,9 @@ fn child_exec(policy: &Policy, uid: libc::uid_t, gid: libc::gid_t, want_net: boo
 
     if let Err(e) = std::env::set_current_dir(&policy.workspace) {
         fail(&format!("chdir: {e}"));
+    }
+    if let Err(e) = apply_child_rlimits(&ChildLimits::from(policy)) {
+        fail(&format!("setrlimit: {e}"));
     }
     if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0 {
         fail(&format!("PR_SET_NO_NEW_PRIVS: {}", io::Error::last_os_error()));
@@ -321,6 +359,9 @@ fn apply_landlock(policy: &Policy) -> Result<(), String> {
     }
     ll_add(fd, &policy.workspace, rw_access)?;
     ll_add(fd, &policy.sandbox_tmp, rw_access)?;
+    for extra in &policy.extra_rw_paths {
+        ll_add(fd, extra, rw_access)?;
+    }
     let _ = ll_add(fd, Path::new("/dev/null"), FS_READ | FS_WRITE);
 
     let rc = unsafe { libc::syscall(libc::SYS_landlock_restrict_self, fd, 0u32) };

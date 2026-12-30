@@ -1,18 +1,14 @@
-[package]
-name = "nano-sandbox"
+[workspace]
+resolver = "2"
+members = [
+    "crates/nano-os",
+]
+
+[workspace.package]
 version = "0.0.0"
 edition = "2021"
 license = "MIT"
-description = "The simplest, clearest repository for understanding and building an OS-native AI agent sandbox — from scratch, in ~1,500 lines of pure Rust."
 repository = "https://github.com/Ol1ver0413/nano-sandbox"
-readme = "README.md"
-keywords = ["sandbox", "ai-agent", "security", "landlock", "seatbelt"]
-categories = ["command-line-utilities", "os"]
-
-[dependencies]
-# Intentionally minimal — readable from top to bottom.
-# Zero heavy frameworks; OS primitives & stdlib first.
-libc = "0.2"
 
 [profile.release]
 lto = "thin"

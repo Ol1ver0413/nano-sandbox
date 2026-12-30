@@ -1,0 +1,28 @@
+[package]
+name = "nano-os"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Minimal, production-grade 3-OS native AI agent sandbox (Linux Landlock+Seccomp+NS, macOS Seatbelt, Windows AppContainer+Job Objects)."
+
+[[bin]]
+name = "nano-sandbox"
+path = "src/main.rs"
+
+[target.'cfg(unix)'.dependencies]
+# Single OS FFI dependency on Linux and macOS — readable from top to bottom.
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# Header-only Win32 FFI declarations (the Windows counterpart of `libc`).
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_JobObjects",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+] }

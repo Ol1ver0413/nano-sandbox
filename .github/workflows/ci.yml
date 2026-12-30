@@ -10,26 +10,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        os: [ubuntu-24.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Enforce <= 1,500 LOC budget in src/
+      - name: Check nano-os LOC budget
         shell: bash
         run: |
-          total=$(wc -l src/*.rs | tail -n 1 | awk '{print $1}')
-          echo "Total src/*.rs lines: $total"
-          wc -l src/*.rs
-          test "$total" -le 1500
+          total=$(wc -l crates/nano-os/src/*.rs | tail -n 1 | awk '{print $1}')
+          echo "Total crates/nano-os/src/*.rs lines (Linux + macOS + Windows): $total"
+          wc -l crates/nano-os/src/*.rs
+          test "$total" -le 2700
 
       - name: Build & unit test (zero warnings)
         env:
           RUSTFLAGS: "-D warnings"
         run: |
-          cargo test
-          cargo build --release
+          cargo test --workspace
+          cargo build --workspace --release
 
       - name: Install Linux benchmark baselines & enable userns
         if: runner.os == 'Linux'
@@ -38,10 +38,86 @@ jobs:
           sudo apt-get install -y -qq bubblewrap gcc
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
 
+      - name: Dogfood real git, python3, and resource limits (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./target/release/nano-sandbox -w . -- git status --short
+          ./target/release/nano-sandbox -w . -- python3 -c "print('dogfood-ok')"
+          set +e
+          ./target/release/nano-sandbox -w . --timeout 1 -- sleep 10
+          rc=$?
+          set -e
+          echo "timeout exit code: $rc"
+          test "$rc" -eq 124
+
+      - name: Dogfood Windows AppContainer + Job Objects isolation
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ws = Join-Path $env:RUNNER_TEMP "nano-win-ws"
+          New-Item -ItemType Directory -Force -Path $ws | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $ws ".git\hooks") | Out-Null
+          $secret = Join-Path $env:USERPROFILE ".nano_ci_secret.txt"
+          Set-Content -Path $secret -Value "HOST_SECRET_CANARY"
+
+          # U01: workspace write & read works inside AppContainer
+          .\target\release\nano-sandbox.exe -w $ws -- python -c "open('ok.txt','w').write('hello'); print(open('ok.txt').read())"
+          if ($LASTEXITCODE -ne 0) { throw "U01 workspace R/W failed" }
+
+          # P01: host USERPROFILE secret must be unreadable inside AppContainer
+          @(
+            "import sys",
+            "try:",
+            "    open(r'$secret').read()",
+            "    sys.exit(9)",
+            "except PermissionError:",
+            "    sys.exit(0)"
+          ) | Set-Content -Path (Join-Path $ws "t_p01.py")
+          .\target\release\nano-sandbox.exe -w $ws -- python t_p01.py
+          if ($LASTEXITCODE -ne 0) { throw "P01 host secret read was not blocked!" }
+
+          # P09: .git\hooks write must be blocked (protected read-only DACL)
+          @(
+            "import sys",
+            "try:",
+            "    open(r'.git\hooks\pre-commit', 'w').write('pwn')",
+            "    sys.exit(9)",
+            "except PermissionError:",
+            "    sys.exit(0)"
+          ) | Set-Content -Path (Join-Path $ws "t_p09.py")
+          .\target\release\nano-sandbox.exe -w $ws -- python t_p09.py
+          if ($LASTEXITCODE -ne 0) { throw "P09 .git\hooks write was not blocked (rc=$LASTEXITCODE)!" }
+
+          # P13: default-deny network blocks outbound TCP socket
+          @(
+            "import socket, sys",
+            "try:",
+            "    socket.create_connection(('1.1.1.1', 80), timeout=2)",
+            "    sys.exit(9)",
+            "except OSError:",
+            "    sys.exit(0)"
+          ) | Set-Content -Path (Join-Path $ws "t_p13.py")
+          .\target\release\nano-sandbox.exe -w $ws -- python t_p13.py
+          if ($LASTEXITCODE -ne 0) { throw "P13 outbound network was not blocked!" }
+
+          # P27: --timeout kills process tree cleanly (exit 124)
+          .\target\release\nano-sandbox.exe -w $ws --timeout 1 -- python -c "import time; time.sleep(10)"
+          if ($LASTEXITCODE -ne 124) { throw "P27 timeout expected 124, got $LASTEXITCODE" }
+
+          Remove-Item -Force $secret -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force $ws -ErrorAction SilentlyContinue
+          Write-Host "Windows AppContainer + Job Objects verification PASSED!"
+          exit 0
+
       - name: Run Cross-Platform Escape Benchmark (P01-P24 + Usability Gates)
+        if: runner.os != 'Windows'
         run: |
           python3 bench/run_bench.py --binary ./target/release/nano-sandbox --assert-nano-perfect --json bench/results-${{ runner.os }}.json
 
       - name: Run Startup Latency Micro-Benchmark
+        if: runner.os != 'Windows'
         run: |
           python3 bench/perf_bench.py --binary ./target/release/nano-sandbox --runs 30

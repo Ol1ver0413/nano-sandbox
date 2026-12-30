@@ -7,12 +7,13 @@
 //! - P15: Checks host allowlist BEFORE DNS resolution (nono GHSA-gcpc-cqvp-h5c8).
 //! - P16: Strict host canonicalization rejects `\0`, trailing/double dots, and obfuscated IPs
 //!   (Aonan Guan SOCKS5 null-byte bypass, nono GHSA-7q3j, srt#937).
-//! - SSRF: Blocks loopback, RFC1918 private, link-local (169.254.169.254), and IPv4-mapped IPv6
+//! - P29: Blocks loopback, RFC1918 private, link-local (169.254.169.254), and IPv4-mapped IPv6
 //!   unless `allow_private_net` is explicitly set for local CI testing.
+//! - DoS: Enforces `MAX_CONCURRENT_CONNS` atomic cap so a sandboxed child cannot exhaust host threads.
 
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -21,33 +22,54 @@ use crate::policy::{normalize_request_host, Policy};
 
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_HEADER_BYTES: usize = 16 * 1024;
+const MAX_CONCURRENT_CONNS: usize = 128;
 const SOCKS5_DENIED: &[u8] = &[0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0];
 
 pub struct ProxyHandle {
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub port: u16,
     stop: Arc<AtomicBool>,
 }
 
+struct ConnGuard(Arc<AtomicUsize>);
+impl Drop for ConnGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 impl ProxyHandle {
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn start_loopback(policy: Arc<Policy>) -> io::Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let port = listener.local_addr()?.port();
         Self::spawn_on_listener(listener, port, policy)
     }
 
-    /// Spawn proxy on an existing `TcpListener` (on Linux, handed over from `CLONE_NEWNET` via `SCM_RIGHTS`).
-    /// Uses blocking `accept()` for zero idle CPU and sub-millisecond first-byte latency.
+    /// Spawn proxy on an existing `TcpListener` (on Linux, handed over from `CLONE_NEWNET` via
+    /// `SCM_RIGHTS`; on macOS, bound pre-fork while single-threaded). Uses blocking `accept()`
+    /// for zero idle CPU and sub-millisecond first-byte latency.
     pub fn spawn_on_listener(listener: TcpListener, port: u16, policy: Arc<Policy>) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let stop_flag = Arc::clone(&stop);
+        let active = Arc::new(AtomicUsize::new(0));
         thread::spawn(move || {
             for incoming in listener.incoming() {
                 if stop_flag.load(Ordering::Relaxed) {
                     break;
                 }
                 if let Ok(stream) = incoming {
+                    if active.fetch_add(1, Ordering::AcqRel) >= MAX_CONCURRENT_CONNS {
+                        active.fetch_sub(1, Ordering::AcqRel);
+                        drop(stream);
+                        continue;
+                    }
+                    let guard = ConnGuard(Arc::clone(&active));
                     let pol = Arc::clone(&policy);
-                    thread::spawn(move || { let _ = handle_client(stream, &pol); });
+                    thread::spawn(move || {
+                        let _g = guard;
+                        let _ = handle_client(stream, &pol);
+                    });
                 }
             }
         });
@@ -193,7 +215,7 @@ pub fn connect_authorized(raw_host: &str, port: u16, policy: &Policy) -> io::Res
     if !policy.is_host_allowed(&canonical) {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, format!("host '{canonical}' denied")));
     }
-    // Step 2: Resolve DNS only for authorized hosts and validate every resolved IP.
+    // Step 2: Resolve DNS only for authorized hosts and validate every resolved IP (P29).
     let addrs: Vec<SocketAddr> = (canonical.as_str(), port).to_socket_addrs()?.collect();
     for addr in addrs {
         if !policy.allow_private_net && is_forbidden_ip(addr.ip()) {
