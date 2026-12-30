@@ -10,15 +10,14 @@ use std::fs;
 use std::path::PathBuf;
 
 /// Workspace paths that host tools execute unsandboxed later (P09: agent-safehouse#206,
-/// nono GHSA-222m; P10: CVE-2026-25725, srt#961). Always protected from agent writes.
+/// nono GHSA-222m; P10: CVE-2026-25725, srt#961). Protecting whole config directories
+/// (`.claude`, `.cursor`, `.vscode`) also defeats `mv .claude .claude_bak` rename-swap attacks.
 pub const PROTECTED_WORKSPACE_SUBPATHS: &[&str] = &[
     ".git/hooks",
     ".git/config",
-    ".claude/settings.json",
-    ".claude/settings.local.json",
-    ".cursor/mcp.json",
-    ".vscode/tasks.json",
-    ".vscode/settings.json",
+    ".claude",
+    ".cursor",
+    ".vscode",
 ];
 
 #[derive(Debug, Clone)]

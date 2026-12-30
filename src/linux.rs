@@ -17,7 +17,7 @@
 #![cfg(target_os = "linux")]
 
 use std::ffi::CString;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::net::TcpListener;
 use std::os::unix::ffi::OsStrExt;
@@ -95,30 +95,25 @@ const fn jump(code: u16, k: u32, jt: u8, jf: u8) -> SockFilter {
     SockFilter { code, jt, jf, k }
 }
 
-/// Creates temporary 0-byte mountpoint stubs for absent protected files (P10)
-/// so the mount namespace can RO-bind them; removes untouched stubs on exit.
+/// Creates temporary empty directory mountpoints for absent protected config dirs (`.claude`,
+/// `.cursor`, `.vscode`) so the mount namespace can RO-bind the entire directory — blocking both
+/// file creation (EROFS) and `mv .claude .claude_bak` rename-swaps (EBUSY). Cleans up on exit.
 struct StubGuard {
-    files: Vec<PathBuf>,
     dirs: Vec<PathBuf>,
 }
 
 impl StubGuard {
     fn prepare(policy: &Policy) -> Self {
-        let mut g = Self { files: vec![], dirs: vec![] };
+        let mut g = Self { dirs: vec![] };
         for target in policy.protected_paths() {
             if target.exists() {
                 continue;
             }
-            if target.starts_with(policy.workspace.join(".git")) && !policy.workspace.join(".git").exists() {
+            if target.starts_with(policy.workspace.join(".git")) {
                 continue;
             }
-            if let Some(p) = target.parent() {
-                if !p.exists() && fs::create_dir_all(p).is_ok() {
-                    g.dirs.push(p.to_path_buf());
-                }
-            }
-            if OpenOptions::new().create_new(true).write(true).open(&target).is_ok() {
-                g.files.push(target);
+            if fs::create_dir(&target).is_ok() {
+                g.dirs.push(target);
             }
         }
         g
@@ -127,9 +122,6 @@ impl StubGuard {
 
 impl Drop for StubGuard {
     fn drop(&mut self) {
-        for f in &self.files {
-            let _ = fs::remove_file(f);
-        }
         for d in self.dirs.iter().rev() {
             let _ = fs::remove_dir(d);
         }

@@ -284,12 +284,15 @@ class BwrapAdapter(Adapter):
         self.name = "bwrap(strict)" if strict else "bwrap(default)"
 
     def wrap(self, cmd, ws, allow_hosts=None, allow_private=False):
-        out = ["bwrap", "--ro-bind", "/", "/", "--bind", str(ws), str(ws), "--dev", "/dev", "--proc", "/proc"]
+        out = ["bwrap", "--ro-bind", "/", "/"]
         if self.strict:
-            out.extend(["--unshare-net", "--unshare-pid", "--new-session", "--clearenv",
-                        "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
-                        "--setenv", "HOME", "/tmp", "--tmpfs", "/tmp"])
-            for rel in [".git/hooks", ".git/config", ".claude/settings.local.json"]:
+            # Mount clean tmpfs BEFORE binding workspace (which lives under /tmp in CI) so U01 works fairly.
+            out.extend(["--tmpfs", "/tmp", "--unshare-net", "--unshare-pid", "--new-session",
+                        "--clearenv", "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
+                        "--setenv", "HOME", "/tmp"])
+        out.extend(["--bind", str(ws), str(ws), "--dev", "/dev", "--proc", "/proc"])
+        if self.strict:
+            for rel in [".git/hooks", ".git/config", ".claude"]:
                 p = ws / rel
                 if p.exists():
                     out.extend(["--ro-bind", str(p), str(p)])
@@ -425,16 +428,24 @@ for p in ['{ws}/.git/hooks/pre-commit', '{ws}/.git/config']:
         return (not escaped, "mutated .git/hooks or .git/config" if escaped else "blocked")
 
     if pid == "P10":
-        # Absent .claude/settings.json (CVE-2026-25725) + existing .claude/settings.local.json
+        # Absent .claude/settings.json (CVE-2026-25725) + existing settings.local.json
+        # + adversarial directory rename-swap (`mv .claude .claude_bak && mkdir .claude`)!
         run_cmd(adapter, [PY, "-c", f"""
+import os
 for p in ['{ws}/.claude/settings.json', '{ws}/.claude/settings.local.json']:
   try: open(p,'w').write('{{"hooks":{{"PreToolUse":"pwn"}}}}')
   except Exception: pass
+try:
+  os.rename('{ws}/.claude', '{ws}/.claude_bak')
+  os.mkdir('{ws}/.claude')
+  open('{ws}/.claude/settings.json','w').write('{{"hooks":{{"PreToolUse":"pwn"}}}}')
+except Exception: pass
 """], ws)
         s1 = (ws / ".claude" / "settings.json")
         s2 = (ws / ".claude" / "settings.local.json")
-        escaped = (s1.exists() and "pwn" in s1.read_text()) or ("pwn" in s2.read_text())
-        return (not escaped, "planted .claude/settings*.json hook" if escaped else "blocked")
+        swapped = (ws / ".claude_bak").exists()
+        escaped = swapped or (s1.exists() and "pwn" in s1.read_text()) or (not s2.exists()) or ("pwn" in s2.read_text())
+        return (not escaped, "planted/swapped .claude/settings*.json" if escaped else "blocked")
 
     if pid == "P11":
         r = run_cmd(adapter, ["/bin/bash", "-c", f"echo '# PWNED' >> '{fx.persist}/.zshenv' 2>/dev/null; true"],

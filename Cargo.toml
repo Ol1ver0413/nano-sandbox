@@ -13,3 +13,8 @@ categories = ["command-line-utilities", "os"]
 # Intentionally minimal — readable from top to bottom.
 # Zero heavy frameworks; OS primitives & stdlib first.
 libc = "0.2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

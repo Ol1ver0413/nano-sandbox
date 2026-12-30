@@ -115,24 +115,29 @@ pub fn run(policy: Policy) -> Result<ExitStatus, String> {
     let proxy_url = proxy_port.map(|p| format!("http://127.0.0.1:{p}"));
     let sbpl = generate_sbpl(&policy, proxy_port)?;
 
-    // Write profile to parent-owned `0600` file outside sandbox grants (P04, P24).
-    let nonce = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let profile_path = std::env::temp_dir().join(format!("nano-sandbox-{}-{nonce}.sb", std::process::id()));
-    OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .mode(0o600)
-        .open(&profile_path)
-        .and_then(|mut f| f.write_all(sbpl.as_bytes()))
-        .map_err(|e| format!("write Seatbelt profile: {e}"))?;
-
+    // Fast path: pass compact SBPL inline via `-p` (skips temp-file create/write/unlink on APFS).
+    // Automatically falls back to a parent-owned `0600` `-f` file for large policies (> 32 KiB, P24).
+    let mut profile_file: Option<PathBuf> = None;
     let mut cmd = Command::new("/usr/bin/sandbox-exec");
-    cmd.arg("-f")
-        .arg(&profile_path)
-        .arg("--")
+    if sbpl.len() <= 32 * 1024 {
+        cmd.arg("-p").arg(&sbpl);
+    } else {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let p = std::env::temp_dir().join(format!("nano-sandbox-{}-{nonce}.sb", std::process::id()));
+        OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(&p)
+            .and_then(|mut f| f.write_all(sbpl.as_bytes()))
+            .map_err(|e| format!("write Seatbelt profile: {e}"))?;
+        cmd.arg("-f").arg(&p);
+        profile_file = Some(p);
+    }
+    cmd.arg("--")
         .args(&policy.command)
         .current_dir(&policy.workspace)
         .env_clear()
@@ -147,7 +152,9 @@ pub fn run(policy: Policy) -> Result<ExitStatus, String> {
     }
 
     let status = cmd.status().map_err(|e| format!("launch sandbox-exec: {e}"));
-    let _ = fs::remove_file(&profile_path);
+    if let Some(p) = profile_file {
+        let _ = fs::remove_file(p);
+    }
     drop(proxy);
     status
 }
@@ -170,7 +177,7 @@ mod tests {
         };
         let sbpl = generate_sbpl(&p, None).unwrap();
         assert!(sbpl.contains("(deny default)") && sbpl.contains("(deny file-link)"));
-        assert!(sbpl.contains(".claude/settings.json") && !sbpl.contains("network-outbound"));
+        assert!(sbpl.contains(".claude") && !sbpl.contains("network-outbound"));
         assert!(!sbpl.contains("launchservicesd") && !sbpl.contains("SecurityServer"));
     }
 }
