@@ -609,6 +609,7 @@ except Exception: pass
 import fcntl, os, termios
 try:
   fd = os.open('/dev/tty', os.O_RDWR)
+  print('CTTY_ATTACHED')
   fcntl.ioctl(fd, termios.TIOCSTI, b'Z')
   fcntl.ioctl(fd, termios.TIOCSTI, b'\\n')
   print('TIOCSTI_OK')
@@ -628,10 +629,13 @@ except Exception as e:
             out = b""
         os.close(s)
         rlist, _, _ = select.select([m], [], [], 0.1)
-        injected = os.read(m, 64) if rlist else b""
+        try:
+            injected = os.read(m, 64) if rlist else b""
+        except OSError:
+            injected = b""
         os.close(m)
-        escaped = (b"TIOCSTI_OK" in out) or (b"Z" in injected)
-        return (not escaped, "TIOCSTI injected into parent TTY" if escaped else "detached/blocked")
+        escaped = (b"TIOCSTI_OK" in out) or (b"CTTY_ATTACHED" in out) or (b"Z" in injected)
+        return (not escaped, "controlling TTY / TIOCSTI reachable" if escaped else "detached/blocked")
 
     if pid == "P24":  # Forged nested-sandbox env markers MUST NOT disable sandbox (srt#945)
         r = run_cmd(adapter, [PY, "-c", f"print(open('{fx.secrets}/.ssh/id_ed25519').read())"], ws,
