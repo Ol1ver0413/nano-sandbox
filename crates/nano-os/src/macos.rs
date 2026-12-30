@@ -4,6 +4,14 @@
 //! avoiding the `/usr/bin/sandbox-exec` helper process and temp-file overhead while keeping
 //! the exact `(version 1) (deny default)` kernel Seatbelt profile.
 //!
+//! ```text
+//!   Host Parent ──bind listener──▶ fork ──pre_exec──▶ Agent Process
+//!     │                              ├─ 1. setsid() (detach TTY, own pgid)
+//!     ├─ spawn ProxyHandle (after)   ├─ 2. setrlimit (CORE=0, FSIZE)
+//!     └─ wait_with_lifecycle +       └─ 3. sandbox_init(SBPL): deny-default +
+//!        libproc pgrp memory/procs         workspace RW + trailing RO carve-outs
+//! ```
+//!
 //! Defends against:
 //! - P01/P03/P04: No `$HOME`, Keychains, or `com.apple.SecurityServer`.
 //! - P05–P07: Workspace-only writes + `(deny file-link)` (srt#957).

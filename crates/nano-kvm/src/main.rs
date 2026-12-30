@@ -12,7 +12,12 @@
 mod guest;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod kvm;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod kvm_uapi;
 mod linux_boot;
+mod uart;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+mod vcpu;
 
 use std::process::ExitCode;
 

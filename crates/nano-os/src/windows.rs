@@ -1,51 +1,39 @@
 //! Chapter 6: Windows Native AppContainer + Job Objects Sandbox Engine.
 //!
-//! Uses only official Win32 kernel isolation primitives (`windows-sys` header-only FFI):
-//! 1. **AppContainer (`SECURITY_CAPABILITIES`)**:
-//!    - Launches the child inside a per-run low-privilege AppContainer SID with ZERO
-//!      capabilities by default (`CapabilityCount = 0`) -> kernel blocks ALL outbound
-//!      network sockets (P13–P15) and ALL host user directories (`%USERPROFILE%`, `.ssh`,
-//!      `.aws`, browser profiles, P01/P03).
-//!    - Grants explicit per-run NTFS ACLs ONLY for `workspace`, `sandbox_tmp`, `--rw`,
-//!      `--ro`, and the executable's install tree; adds explicit **DENY-WRITE ACEs** on
-//!      protected trust-handoff paths (`.git\hooks`, `.git\config`, `.claude`, `.cursor`,
-//!      `.vscode`, `.envrc`, P09/P10/P28), overriding inherited workspace write access.
-//!    - Revokes every temporary ACE and deletes the AppContainer profile on exit.
-//! 2. **Windows Job Objects**:
-//!    - `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`: atomically reaps the entire process tree on
-//!      exit or `--timeout` (zero orphans, P27).
-//!    - `JOB_OBJECT_LIMIT_ACTIVE_PROCESS` (`--max-procs`, P25) and
-//!      `JOB_OBJECT_LIMIT_JOB_MEMORY` (`--max-mem-mb`, P26).
-//!    - `JOB_OBJECT_UILIMIT_*`: blocks clipboard read/write (`P31`), desktop shatter, and
-//!      global atom snooping directly in the Windows kernel.
+//! Uses only official Win32 kernel isolation primitives (`windows-sys` header-only FFI);
+//! low-level DACL and process-creation helpers live in [`crate::win32`].
+//!
+//! ```text
+//!   Step 1: AppContainerGuard  ─▶ Ephemeral SID (0 caps) + minimal NTFS ACLs + RX protected paths
+//!   Step 2: CreateJobObjectW   ─▶ KILL_ON_JOB_CLOSE + ACTIVE_PROCESS + JOB_MEMORY + UILIMIT_*
+//!   Step 3: CreateProcessW     ─▶ CREATE_SUSPENDED inside AppContainer (no instructions run yet)
+//!   Step 4: AssignJob + Resume ─▶ Bind to Job BEFORE ResumeThread (eliminates grandchild race!)
+//! ```
+//!
+//! Why `CREATE_SUSPENDED` matters: if the child ran before `AssignProcessToJobObject`, it could
+//! spawn a grandchild outside the Job Object and survive `--timeout` or normal exit (P27).
+//!
+//! - **AppContainer (`CapabilityCount = 0`)**: kernel blocks all outbound sockets (P13–P15) and
+//!   host user directories (P01/P03); protected trust-handoff paths (`.git\hooks`, `.claude`, etc.,
+//!   P09/P10/P28) get protected RX-only DACLs; all temporary ACEs and the profile are revoked on drop.
+//! - **Job Objects**: enforces `KILL_ON_JOB_CLOSE` (P27), `--max-procs` (P25), `--max-mem-mb` (P26),
+//!   and `JOB_OBJECT_UILIMIT_*` (clipboard isolation P31 and desktop shatter defense).
 
 #![cfg(windows)]
 
-use std::collections::BTreeMap;
-use std::ffi::OsStr;
 use std::fs;
-use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use windows_sys::Win32::Foundation::{
-    CloseHandle, LocalFree, ERROR_SUCCESS, HANDLE, HLOCAL, INVALID_HANDLE_VALUE, WAIT_TIMEOUT,
-};
-use windows_sys::Win32::Security::Authorization::{
-    ConvertSidToStringSidW, ConvertStringSidToSidW, GetNamedSecurityInfoW, SetEntriesInAclW,
-    SetNamedSecurityInfoW, EXPLICIT_ACCESS_W, GRANT_ACCESS, REVOKE_ACCESS, SE_FILE_OBJECT,
-    TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
-};
+use windows_sys::Win32::Foundation::WAIT_TIMEOUT;
+use windows_sys::Win32::Security::Authorization::{GRANT_ACCESS, REVOKE_ACCESS};
 use windows_sys::Win32::Security::Isolation::{
     CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
 };
-use windows_sys::Win32::Security::{
-    FreeSid, ACL, CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION, OBJECT_INHERIT_ACE, PSID,
-    SECURITY_CAPABILITIES, SID_AND_ATTRIBUTES,
-};
+use windows_sys::Win32::Security::{FreeSid, DACL_SECURITY_INFORMATION, PSID};
 use windows_sys::Win32::Storage::FileSystem::{
     DELETE, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
 };
@@ -61,36 +49,102 @@ use windows_sys::Win32::System::JobObjects::{
     JOB_OBJECT_UILIMIT_WRITECLIPBOARD,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateProcessW, DeleteProcThreadAttributeList, GetExitCodeProcess,
-    InitializeProcThreadAttributeList, ResumeThread, UpdateProcThreadAttribute,
-    WaitForSingleObject, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT,
-    EXTENDED_STARTUPINFO_PRESENT, INFINITE, LPPROC_THREAD_ATTRIBUTE_LIST,
-    PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, STARTUPINFOEXW,
+    GetExitCodeProcess, ResumeThread, WaitForSingleObject, INFINITE,
 };
-
-const SE_GROUP_ENABLED: u32 = 0x0000_0004;
-const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
-const UNPROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x2000_0000;
 
 use crate::env::build_clean_env;
 use crate::policy::Policy;
 use crate::proxy::ProxyHandle;
+use crate::win32::{
+    self, resolve_command_on_path, sid_string, spawn_in_appcontainer, to_wide_str, HandleGuard,
+    PROTECTED_DACL_SECURITY_INFORMATION, UNPROTECTED_DACL_SECURITY_INFORMATION,
+};
 
-fn to_wide(s: &OsStr) -> Vec<u16> {
-    s.encode_wide().chain(std::iter::once(0)).collect()
-}
+/// Launches the command inside an ephemeral Windows AppContainer and Job Object.
+///
+/// Args:
+///   policy: Validated sandbox [`Policy`] specifying paths, egress allowlist, and limits.
+///
+/// Returns:
+///   Child exit code (`124` on `--timeout`), after revoking all temporary ACLs and profile state.
+pub fn run(policy: Policy) -> Result<u8, String> {
+    let policy = Arc::new(policy);
+    let mut ac = AppContainerGuard::create(&policy)?;
 
-fn to_wide_str(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
-}
+    // Start host allowlist proxy ONLY when `--allow-host` is explicitly configured.
+    let _proxy = if !policy.allow_hosts.is_empty() {
+        let h = ProxyHandle::start_loopback(Arc::clone(&policy))
+            .map_err(|e| format!("proxy start: {e}"))?;
+        ac.enable_loopback_exempt();
+        Some(h)
+    } else {
+        None
+    };
+    let proxy_url = _proxy.as_ref().map(|p| format!("http://127.0.0.1:{}", p.port));
+    let clean_env = build_clean_env(&policy, proxy_url.as_deref());
 
-struct HandleGuard(HANDLE);
-impl Drop for HandleGuard {
-    fn drop(&mut self) {
-        if !self.0.is_null() && self.0 != INVALID_HANDLE_VALUE {
-            unsafe { CloseHandle(self.0) };
+    // Grant minimal NTFS ACLs to our ephemeral AppContainer SID.
+    ac.grant_rw(&policy.workspace)?;
+    ac.grant_rw(&policy.sandbox_tmp)?;
+    for p in &policy.extra_rw_paths {
+        ac.grant_rw(p)?;
+    }
+    for p in &policy.extra_ro_paths {
+        ac.grant_ro(p)?;
+    }
+
+    // Resolve command binary and grant RO on its install directory if outside C:\Windows.
+    let clean_path = clean_env.get("PATH").map(String::as_str).unwrap_or("");
+    let resolved_exe = resolve_command_on_path(&policy.command[0], clean_path);
+    if let Some(ref exe_path) = resolved_exe {
+        if let Some(parent) = exe_path.parent() {
+            let lower = parent.to_string_lossy().to_ascii_lowercase();
+            if !lower.starts_with(r"c:\windows") {
+                let _ = ac.grant_ro(parent);
+            }
         }
     }
+
+    // Lock protected trust-handoff paths read-only (overrides inherited workspace RW).
+    for protected in policy.protected_paths() {
+        if protected.exists() {
+            ac.deny_write(&protected)?;
+        }
+    }
+
+    let job = create_job_object(&policy)?;
+    let (proc_guard, thread_guard) = spawn_in_appcontainer(
+        ac.sid,
+        _proxy.is_some(),
+        &policy.command,
+        resolved_exe.as_deref(),
+        &policy.workspace,
+        &clean_env,
+    )?;
+
+    if unsafe { AssignProcessToJobObject(job.0, proc_guard.0) } == 0 {
+        unsafe { TerminateJobObject(job.0, 126) };
+        return Err("AssignProcessToJobObject failed".into());
+    }
+    unsafe { ResumeThread(thread_guard.0) };
+
+    let timeout_ms = policy
+        .timeout_secs
+        .map(|s| s.saturating_mul(1000).min(u32::MAX as u64 - 1) as u32)
+        .unwrap_or(INFINITE);
+
+    let wait_rc = unsafe { WaitForSingleObject(proc_guard.0, timeout_ms) };
+    if wait_rc == WAIT_TIMEOUT {
+        unsafe { TerminateJobObject(job.0, 124) };
+        eprintln!("nano-sandbox: command timed out");
+        return Ok(124);
+    }
+
+    let mut exit_code: u32 = 1;
+    unsafe { GetExitCodeProcess(proc_guard.0, &mut exit_code) };
+    // Dropping `job` here triggers `KILL_ON_JOB_CLOSE`, atomically reaping any grandchildren.
+    drop(job);
+    Ok((exit_code & 0xff) as u8)
 }
 
 /// Manages per-run AppContainer profile, temporary ACLs, loopback exemption, and stub paths.
@@ -142,7 +196,7 @@ impl AppContainerGuard {
             loopback_sid_str: None,
         };
 
-        // Create temporary empty stubs for absent protected paths so DENY ACEs block creation.
+        // Create temporary empty stubs for absent protected paths so protected DACLs block creation.
         let git_dir = policy.workspace.join(".git");
         for d in policy.protected_dirs() {
             if !d.exists() && !d.starts_with(&git_dir) && fs::create_dir(&d).is_ok() {
@@ -160,20 +214,6 @@ impl AppContainerGuard {
         Ok(guard)
     }
 
-    fn sid_string(&self) -> Option<String> {
-        let mut ptr: *mut u16 = null_mut();
-        if unsafe { ConvertSidToStringSidW(self.sid, &mut ptr) } == 0 || ptr.is_null() {
-            return None;
-        }
-        let mut len = 0usize;
-        while unsafe { *ptr.add(len) } != 0 {
-            len += 1;
-        }
-        let s = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(ptr, len) });
-        unsafe { LocalFree(ptr as HLOCAL) };
-        Some(s)
-    }
-
     fn grant_rw(&mut self, path: &Path) -> Result<(), String> {
         let perms = FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | DELETE;
         self.apply_ace(path, GRANT_ACCESS, perms, DACL_SECURITY_INFORMATION)
@@ -184,7 +224,7 @@ impl AppContainerGuard {
         self.apply_ace(path, GRANT_ACCESS, perms, DACL_SECURITY_INFORMATION)
     }
 
-    /// Make a protected trust-handoff path strictly read-only for our AppContainer SID:
+    /// Makes a protected trust-handoff path strictly read-only for our AppContainer SID:
     /// 1. Break inheritance (`PROTECTED_DACL`) so the workspace's inherited RW ACE becomes explicit.
     /// 2. Revoke the now-explicit RW ACE for `self.sid` completely.
     /// 3. Grant ONLY read/execute (`RX`) to `self.sid` — zero write bits remain in the DACL.
@@ -202,69 +242,7 @@ impl AppContainerGuard {
     }
 
     fn apply_ace(&mut self, path: &Path, mode: i32, perms: u32, sec_info: u32) -> Result<(), String> {
-        let wpath = to_wide(path.as_os_str());
-        let mut old_dacl: *mut ACL = null_mut();
-        let mut sd: *mut core::ffi::c_void = null_mut();
-        let rc = unsafe {
-            GetNamedSecurityInfoW(
-                wpath.as_ptr(),
-                SE_FILE_OBJECT,
-                DACL_SECURITY_INFORMATION,
-                null_mut(),
-                null_mut(),
-                &mut old_dacl,
-                null_mut(),
-                &mut sd,
-            )
-        };
-        if rc != ERROR_SUCCESS {
-            return Err(format!("GetNamedSecurityInfoW('{}') failed: {rc}", path.display()));
-        }
-
-        let ea = EXPLICIT_ACCESS_W {
-            grfAccessPermissions: perms,
-            grfAccessMode: mode,
-            grfInheritance: CONTAINER_INHERIT_ACE | OBJECT_INHERIT_ACE,
-            Trustee: TRUSTEE_W {
-                pMultipleTrustee: null_mut(),
-                MultipleTrusteeOperation: 0,
-                TrusteeForm: TRUSTEE_IS_SID,
-                TrusteeType: TRUSTEE_IS_UNKNOWN,
-                ptstrName: self.sid as *mut u16,
-            },
-        };
-
-        let mut new_dacl: *mut ACL = null_mut();
-        let rc2 = unsafe { SetEntriesInAclW(1, &ea, old_dacl, &mut new_dacl) };
-        if rc2 != ERROR_SUCCESS {
-            if !sd.is_null() {
-                unsafe { LocalFree(sd as HLOCAL) };
-            }
-            return Err(format!("SetEntriesInAclW('{}') failed: {rc2}", path.display()));
-        }
-
-        let rc3 = unsafe {
-            SetNamedSecurityInfoW(
-                wpath.as_ptr() as *mut u16,
-                SE_FILE_OBJECT,
-                sec_info,
-                null_mut(),
-                null_mut(),
-                new_dacl,
-                null_mut(),
-            )
-        };
-        unsafe {
-            if !new_dacl.is_null() {
-                LocalFree(new_dacl as HLOCAL);
-            }
-            if !sd.is_null() {
-                LocalFree(sd as HLOCAL);
-            }
-        }
-        if rc3 != ERROR_SUCCESS {
-            return Err(format!("SetNamedSecurityInfoW('{}') failed: {rc3}", path.display()));
-        }
+        win32::apply_ace(self.sid, path, mode, perms, sec_info)?;
         if !self.touched_paths.iter().any(|p| p == path) {
             self.touched_paths.push(path.to_path_buf());
         }
@@ -272,7 +250,7 @@ impl AppContainerGuard {
     }
 
     fn enable_loopback_exempt(&mut self) {
-        if let Some(sid_str) = self.sid_string() {
+        if let Some(sid_str) = sid_string(self.sid) {
             let _ = Command::new("CheckNetIsolation")
                 .args(["LoopbackExempt", "-a", &format!("-p={sid_str}")])
                 .output();
@@ -320,6 +298,7 @@ impl Drop for AppContainerGuard {
     }
 }
 
+/// Creates a Windows Job Object enforcing process-tree kill, memory/process caps, and UI limits.
 fn create_job_object(policy: &Policy) -> Result<HandleGuard, String> {
     let job = unsafe { CreateJobObjectW(null(), null()) };
     if job.is_null() {
@@ -373,248 +352,4 @@ fn create_job_object(policy: &Policy) -> Result<HandleGuard, String> {
     }
 
     Ok(guard)
-}
-
-fn resolve_command_on_path(cmd: &str, clean_path: &str) -> Option<PathBuf> {
-    let p = Path::new(cmd);
-    if p.is_absolute() || cmd.contains('\\') || cmd.contains('/') {
-        return fs::canonicalize(p).ok();
-    }
-    let exts = ["", ".exe", ".cmd", ".bat", ".com"];
-    for dir in clean_path.split(';').filter(|s| !s.is_empty()) {
-        for ext in exts {
-            let candidate = Path::new(dir).join(format!("{cmd}{ext}"));
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
-    }
-    None
-}
-
-fn quote_windows_arg(arg: &str) -> String {
-    if !arg.is_empty() && !arg.bytes().any(|b| b == b' ' || b == b'\t' || b == b'"') {
-        return arg.to_string();
-    }
-    let mut out = String::from('"');
-    let mut backslashes = 0usize;
-    for ch in arg.chars() {
-        match ch {
-            '\\' => backslashes += 1,
-            '"' => {
-                for _ in 0..(backslashes * 2 + 1) {
-                    out.push('\\');
-                }
-                out.push('"');
-                backslashes = 0;
-            }
-            _ => {
-                for _ in 0..backslashes {
-                    out.push('\\');
-                }
-                backslashes = 0;
-                out.push(ch);
-            }
-        }
-    }
-    for _ in 0..(backslashes * 2) {
-        out.push('\\');
-    }
-    out.push('"');
-    out
-}
-
-fn build_env_block(env_map: &BTreeMap<String, String>) -> Vec<u16> {
-    let mut block = Vec::new();
-    for (k, v) in env_map {
-        block.extend(k.encode_utf16());
-        block.push(b'=' as u16);
-        block.extend(v.encode_utf16());
-        block.push(0);
-    }
-    block.push(0);
-    block
-}
-
-pub fn run(policy: Policy) -> Result<u8, String> {
-    let policy = Arc::new(policy);
-    let mut ac = AppContainerGuard::create(&policy)?;
-
-    // Start host allowlist proxy ONLY when `--allow-host` is explicitly configured.
-    let _proxy = if !policy.allow_hosts.is_empty() {
-        let h = ProxyHandle::start_loopback(Arc::clone(&policy))
-            .map_err(|e| format!("proxy start: {e}"))?;
-        ac.enable_loopback_exempt();
-        Some(h)
-    } else {
-        None
-    };
-    let proxy_url = _proxy.as_ref().map(|p| format!("http://127.0.0.1:{}", p.port));
-    let clean_env = build_clean_env(&policy, proxy_url.as_deref());
-
-    // Grant minimal NTFS ACLs to our ephemeral AppContainer SID.
-    ac.grant_rw(&policy.workspace)?;
-    ac.grant_rw(&policy.sandbox_tmp)?;
-    for p in &policy.extra_rw_paths {
-        ac.grant_rw(p)?;
-    }
-    for p in &policy.extra_ro_paths {
-        ac.grant_ro(p)?;
-    }
-
-    // Resolve command binary and grant RO on its install directory if outside C:\Windows.
-    let clean_path = clean_env.get("PATH").map(String::as_str).unwrap_or("");
-    let resolved_exe = resolve_command_on_path(&policy.command[0], clean_path);
-    if let Some(ref exe_path) = resolved_exe {
-        if let Some(parent) = exe_path.parent() {
-            let lower = parent.to_string_lossy().to_ascii_lowercase();
-            if !lower.starts_with(r"c:\windows") {
-                let _ = ac.grant_ro(parent);
-            }
-        }
-    }
-
-    // Apply explicit DENY-WRITE ACEs on protected trust-handoff paths (override inherited RW).
-    for protected in policy.protected_paths() {
-        if protected.exists() {
-            ac.deny_write(&protected)?;
-        }
-    }
-
-    let job = create_job_object(&policy)?;
-
-    // Build capability list: empty (ZERO network) by default; `privateNetworkClientServer`
-    // only when loopback proxy is active.
-    let mut cap_sid: PSID = null_mut();
-    let mut cap_attr = SID_AND_ATTRIBUTES {
-        Sid: null_mut(),
-        Attributes: SE_GROUP_ENABLED,
-    };
-    let mut sec_caps = SECURITY_CAPABILITIES {
-        AppContainerSid: ac.sid,
-        Capabilities: null_mut(),
-        CapabilityCount: 0,
-        Reserved: 0,
-    };
-    if _proxy.is_some() {
-        let cap_str = to_wide_str("S-1-15-3-3"); // privateNetworkClientServer (for localhost proxy)
-        if unsafe { ConvertStringSidToSidW(cap_str.as_ptr(), &mut cap_sid) } != 0 && !cap_sid.is_null() {
-            cap_attr.Sid = cap_sid;
-            sec_caps.Capabilities = &mut cap_attr;
-            sec_caps.CapabilityCount = 1;
-        }
-    }
-
-    // Initialize StartupInfoEx with PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES.
-    let mut attr_size: usize = 0;
-    unsafe { InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut attr_size) };
-    let mut attr_buf = vec![0u8; attr_size];
-    let attr_list = attr_buf.as_mut_ptr() as LPPROC_THREAD_ATTRIBUTE_LIST;
-    if unsafe { InitializeProcThreadAttributeList(attr_list, 1, 0, &mut attr_size) } == 0 {
-        if !cap_sid.is_null() {
-            unsafe { LocalFree(cap_sid as HLOCAL) };
-        }
-        return Err("InitializeProcThreadAttributeList failed".into());
-    }
-
-    let upd = unsafe {
-        UpdateProcThreadAttribute(
-            attr_list,
-            0,
-            PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES as usize,
-            &mut sec_caps as *mut _ as *mut _,
-            std::mem::size_of::<SECURITY_CAPABILITIES>(),
-            null_mut(),
-            null_mut(),
-        )
-    };
-    if upd == 0 {
-        unsafe {
-            DeleteProcThreadAttributeList(attr_list);
-            if !cap_sid.is_null() {
-                LocalFree(cap_sid as HLOCAL);
-            }
-        }
-        return Err("UpdateProcThreadAttribute(SECURITY_CAPABILITIES) failed".into());
-    }
-
-    let mut si: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
-    si.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
-    si.lpAttributeList = attr_list;
-
-    let cmdline_str = policy
-        .command
-        .iter()
-        .enumerate()
-        .map(|(idx, arg)| {
-            if idx == 0 {
-                if let Some(ref exe) = resolved_exe {
-                    return quote_windows_arg(&exe.to_string_lossy());
-                }
-            }
-            quote_windows_arg(arg)
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
-    let mut cmdline_w = to_wide_str(&cmdline_str);
-    let cwd_w = to_wide(policy.workspace.as_os_str());
-    let mut env_block = build_env_block(&clean_env);
-    let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
-
-    let ok = unsafe {
-        CreateProcessW(
-            null(),
-            cmdline_w.as_mut_ptr(),
-            null(),
-            null(),
-            1, // inherit stdin/stdout/stderr handles
-            CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
-            env_block.as_mut_ptr() as *const _,
-            cwd_w.as_ptr(),
-            &si.StartupInfo,
-            &mut pi,
-        )
-    };
-
-    unsafe {
-        DeleteProcThreadAttributeList(attr_list);
-        if !cap_sid.is_null() {
-            LocalFree(cap_sid as HLOCAL);
-        }
-    }
-
-    if ok == 0 {
-        return Err(format!(
-            "CreateProcessW('{}') failed: {}",
-            policy.command[0],
-            std::io::Error::last_os_error()
-        ));
-    }
-
-    let proc_guard = HandleGuard(pi.hProcess);
-    let thread_guard = HandleGuard(pi.hThread);
-
-    if unsafe { AssignProcessToJobObject(job.0, proc_guard.0) } == 0 {
-        unsafe { TerminateJobObject(job.0, 126) };
-        return Err("AssignProcessToJobObject failed".into());
-    }
-    unsafe { ResumeThread(thread_guard.0) };
-
-    let timeout_ms = policy
-        .timeout_secs
-        .map(|s| s.saturating_mul(1000).min(u32::MAX as u64 - 1) as u32)
-        .unwrap_or(INFINITE);
-
-    let wait_rc = unsafe { WaitForSingleObject(proc_guard.0, timeout_ms) };
-    if wait_rc == WAIT_TIMEOUT {
-        unsafe { TerminateJobObject(job.0, 124) };
-        eprintln!("nano-sandbox: command timed out");
-        return Ok(124);
-    }
-
-    let mut exit_code: u32 = 1;
-    unsafe { GetExitCodeProcess(proc_guard.0, &mut exit_code) };
-    // Dropping `job` here triggers `KILL_ON_JOB_CLOSE`, atomically reaping any grandchildren.
-    drop(job);
-    Ok((exit_code & 0xff) as u8)
 }

@@ -1,20 +1,21 @@
 //! Chapter 5: Linux Landlock + Architecture-Checked Seccomp-BPF + Namespace Engine.
 //!
 //! Pure `libc` raw syscalls — zero heavy crates, zero `SECCOMP_RET_USER_NOTIF` TOCTOU races.
+//! UAPI wire structs, constants, and `SCM_RIGHTS` IPC live in [`crate::linux_uapi`].
 //!
-//! Layers applied fail-closed before `execvpe`:
-//! 1. `PR_SET_PDEATHSIG(SIGKILL)` + `setsid()` + `setrlimit` (`RLIMIT_CORE/FSIZE/AS/NPROC`).
-//! 2. Unprivileged User + Mount (+ Net when networking enabled) Namespaces:
-//!    - RO bind-mounts over `.git/hooks`, `.git/config`, `.claude`, `.cursor`, `.vscode`, `.envrc`
-//!      (P09, P10, P28). Emits an explicit warning if userns is disabled on host (aborts on `--strict`).
-//!    - `CLONE_NEWNET` (only `lo`, ZERO external routes) + `SCM_RIGHTS` TcpListener handoff to
-//!      the host proxy — eliminates same-port direct-IP bypass without TOCTOU (P14: nono GHSA-6hww).
-//! 3. Landlock LSM (ABI v1–v6): deny-default FS allowlist + `FS_REFER` (P01, P05–P07, P30).
-//! 4. Static Architecture-Checked Seccomp-BPF: kills 32-bit ABI (P18), blocks `io_uring` (P19),
-//!    `AF_UNIX`/D-Bus (P17), `ptrace`/`unshare`/`bpf`/`keyctl` (P20), `TIOCSTI` (P23), and
-//!    raw/UDP sockets (P13, P15).
-//! 5. `/proc/self/status` self-check: aborts (`_exit(126)`) if `NoNewPrivs: 1` or `Seccomp: 2`
-//!    is missing (P24: nono GHSA-wh99).
+//! ```text
+//!   Host Parent ───fork───▶ Child Sandbox Setup ───execvpe───▶ Agent Process
+//!     │                       ├─ 1. PDEATHSIG + setsid (process-group leader)
+//!     │◀─ SCM_RIGHTS fd ──────├─ 2. unshare(USER|MOUNT|NET) + RO binds (P09/P10) + lo up
+//!     ├─ spawn ProxyHandle    ├─ 3. chdir + setrlimit + NO_NEW_PRIVS + Landlock LSM (v1–v6)
+//!     └─ wait_with_lifecycle  ├─ 4. Seccomp-BPF (native arch P18, io_uring P19, TIOCSTI P23)
+//!                             └─ 5. /proc/self/status check (NoNewPrivs=1, Seccomp=2, P24)
+//! ```
+//!
+//! When networking is enabled (`--allow-host`), the child creates an isolated `CLONE_NEWNET`
+//! (only `lo`, zero external routes) and transfers a loopback `TcpListener` to the host proxy
+//! via `SCM_RIGHTS` — eliminating same-port direct-IP bypass without TOCTOU (P14: nono GHSA-6hww).
+//! If unprivileged userns is disabled on the host, emits a warning (or aborts under `--strict`).
 
 #![cfg(target_os = "linux")]
 
@@ -23,26 +24,21 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::net::TcpListener;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::io::{AsRawFd, FromRawFd, RawFd};
+use std::os::unix::io::{AsRawFd, RawFd};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::env::build_clean_env;
 use crate::limits::{apply_child_rlimits, wait_with_lifecycle, ChildLimits};
+use crate::linux_uapi::{
+    bring_up_lo, jump, read_u16, recv_handshake, send_handshake, stmt, write_fd, LandlockAttr,
+    LandlockPathAttr, SockFilter, SockFprog, BPF_ALU_AND_K, BPF_JMP_JEQ_K, BPF_LD_W_ABS,
+    BPF_RET_K, FS_ALL_V1, FS_EXEC, FS_READ, FS_REFER, FS_RO, FS_RW_V1, FS_TRUNC, FS_WRITE,
+    LANDLOCK_SCOPE_ALL, LL_RULE_PATH, LL_VERSION, NATIVE_ARCH, RET_ALLOW, RET_EPERM, RET_KILL,
+    SECCOMP_DATA_ARCH, SECCOMP_DATA_ARG0, SECCOMP_DATA_ARG1, SECCOMP_DATA_NR, TIOCLINUX, TIOCSTI,
+};
 use crate::policy::Policy;
 use crate::proxy::ProxyHandle;
-
-const LL_VERSION: u32 = 1;
-const LL_RULE_PATH: u32 = 1;
-const FS_EXEC: u64 = 1 << 0;
-const FS_WRITE: u64 = 1 << 1;
-const FS_READ: u64 = 1 << 2;
-const FS_READ_DIR: u64 = 1 << 3;
-const FS_REFER: u64 = 1 << 13;
-const FS_TRUNC: u64 = 1 << 14;
-const FS_ALL_V1: u64 = (1 << 13) - 1;
-const FS_RO: u64 = FS_EXEC | FS_READ | FS_READ_DIR;
-const FS_RW_V1: u64 = FS_RO | FS_WRITE | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 12);
 
 const LINUX_SYSTEM_RO: &[&str] = &[
     "/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc/ld.so.cache", "/etc/ld.so.conf",
@@ -51,94 +47,13 @@ const LINUX_SYSTEM_RO: &[&str] = &[
     "/dev/urandom", "/dev/random", "/proc/self",
 ];
 
-#[repr(C)]
-struct LandlockAttr {
-    handled_access_fs: u64,
-    handled_access_net: u64,
-    scoped: u64,
-}
-#[repr(C, packed)]
-struct LandlockPathAttr {
-    allowed_access: u64,
-    parent_fd: i32,
-}
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct SockFilter {
-    code: u16,
-    jt: u8,
-    jf: u8,
-    k: u32,
-}
-#[repr(C)]
-struct SockFprog {
-    len: u16,
-    filter: *const SockFilter,
-}
-
-const BPF_LD_W_ABS: u16 = 0x20;
-const BPF_ALU_AND_K: u16 = 0x54;
-const BPF_JMP_JEQ_K: u16 = 0x15;
-const BPF_RET_K: u16 = 0x06;
-const RET_KILL: u32 = 0x8000_0000;
-const RET_EPERM: u32 = 0x0005_0000 | (libc::EPERM as u32);
-const RET_ALLOW: u32 = 0x7fff_0000;
-
-#[cfg(target_arch = "x86_64")]
-const NATIVE_ARCH: u32 = 0xC000_003E;
-#[cfg(target_arch = "aarch64")]
-const NATIVE_ARCH: u32 = 0xC000_00B7;
-
-const fn stmt(code: u16, k: u32) -> SockFilter {
-    SockFilter { code, jt: 0, jf: 0, k }
-}
-const fn jump(code: u16, k: u32, jt: u8, jf: u8) -> SockFilter {
-    SockFilter { code, jt, jf, k }
-}
-
-/// Creates temporary empty directory/file mountpoints for absent protected paths (`.claude`,
-/// `.cursor`, `.vscode`, `.envrc`) so the mount namespace can RO-bind them — blocking both
-/// file creation (EROFS) and rename-swaps (EBUSY). Cleans up on exit.
-struct StubGuard {
-    dirs: Vec<PathBuf>,
-    files: Vec<PathBuf>,
-}
-
-impl StubGuard {
-    fn prepare(policy: &Policy) -> Self {
-        let mut g = Self { dirs: vec![], files: vec![] };
-        let git_dir = policy.workspace.join(".git");
-        for target in policy.protected_dirs() {
-            if target.exists() || target.starts_with(&git_dir) {
-                continue;
-            }
-            if fs::create_dir(&target).is_ok() {
-                g.dirs.push(target);
-            }
-        }
-        for target in policy.protected_files() {
-            if target.exists() || target.starts_with(&git_dir) {
-                continue;
-            }
-            if fs::OpenOptions::new().create_new(true).write(true).open(&target).is_ok() {
-                g.files.push(target);
-            }
-        }
-        g
-    }
-}
-
-impl Drop for StubGuard {
-    fn drop(&mut self) {
-        for f in self.files.iter().rev() {
-            let _ = fs::remove_file(f);
-        }
-        for d in self.dirs.iter().rev() {
-            let _ = fs::remove_dir(d);
-        }
-    }
-}
-
+/// Launches the command inside Linux namespaces, Landlock LSM, and Seccomp-BPF.
+///
+/// Args:
+///   policy: Validated sandbox [`Policy`] specifying paths, egress allowlist, and limits.
+///
+/// Returns:
+///   Child exit code (`124` on timeout, `137` on limit breach, `126`/`127` on exec abort).
 pub fn run(policy: Policy) -> Result<u8, String> {
     let policy = Arc::new(policy);
     let _stubs = StubGuard::prepare(&policy);
@@ -192,6 +107,7 @@ pub fn run(policy: Policy) -> Result<u8, String> {
     Ok(wait_with_lifecycle(pid, &policy)?.into_exit_code())
 }
 
+/// Applies all five isolation layers in the forked child before calling `execvpe`.
 fn child_exec(
     policy: &Policy,
     parent_pid: libc::pid_t,
@@ -282,6 +198,7 @@ fn child_exec(
     unsafe { libc::_exit(127) };
 }
 
+/// Creates unprivileged user/mount/(net) namespaces and RO-binds protected workspace paths.
 fn setup_namespaces(flags: libc::c_int, uid: libc::uid_t, gid: libc::gid_t, policy: &Policy) -> Result<bool, String> {
     if unsafe { libc::unshare(flags) } != 0 {
         return Err(io::Error::last_os_error().to_string());
@@ -306,25 +223,7 @@ fn setup_namespaces(flags: libc::c_int, uid: libc::uid_t, gid: libc::gid_t, poli
     Ok(true)
 }
 
-#[repr(C)]
-struct IfReq {
-    name: [u8; libc::IFNAMSIZ],
-    flags: libc::c_short,
-    _pad: [u8; 22],
-}
-
-fn bring_up_lo() -> io::Result<()> {
-    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let mut req = IfReq { name: [0; libc::IFNAMSIZ], flags: (libc::IFF_UP | libc::IFF_LOOPBACK | libc::IFF_RUNNING) as i16, _pad: [0; 22] };
-    req.name[..2].copy_from_slice(b"lo");
-    let rc = unsafe { libc::ioctl(fd, libc::SIOCSIFFLAGS as _, &req) };
-    unsafe { libc::close(fd) };
-    if rc != 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
-}
-
+/// Builds and activates a deny-default Landlock LSM ruleset negotiated to the host kernel ABI.
 fn apply_landlock(policy: &Policy) -> Result<(), String> {
     let abi = unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, std::ptr::null::<LandlockAttr>(), 0usize, LL_VERSION) };
     if abi < 1 {
@@ -332,7 +231,11 @@ fn apply_landlock(policy: &Policy) -> Result<(), String> {
     }
     let handled_fs = FS_ALL_V1 | if abi >= 2 { FS_REFER } else { 0 } | if abi >= 3 { FS_TRUNC } else { 0 };
     let rw_access = FS_RW_V1 | if abi >= 3 { FS_TRUNC } else { 0 };
-    let attr = LandlockAttr { handled_access_fs: handled_fs, handled_access_net: 0, scoped: if abi >= 6 { 3 } else { 0 } };
+    let attr = LandlockAttr {
+        handled_access_fs: handled_fs,
+        handled_access_net: 0,
+        scoped: if abi >= 6 { LANDLOCK_SCOPE_ALL } else { 0 },
+    };
     let size = if abi >= 6 { 24usize } else if abi >= 4 { 16 } else { 8 };
     let fd = unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, &attr as *const _, size, 0u32) } as RawFd;
     if fd < 0 {
@@ -358,6 +261,7 @@ fn apply_landlock(policy: &Policy) -> Result<(), String> {
     if rc != 0 { Err(format!("restrict_self: {}", io::Error::last_os_error())) } else { Ok(()) }
 }
 
+/// Attaches a single Landlock path-beneath rule, masking directory-only bits for regular files.
 fn ll_add(ruleset: RawFd, path: &Path, mut access: u64) -> Result<(), String> {
     let cp = CString::new(path.as_os_str().as_bytes()).map_err(|e| e.to_string())?;
     let pfd = unsafe { libc::open(cp.as_ptr(), libc::O_PATH | libc::O_CLOEXEC) };
@@ -373,14 +277,15 @@ fn ll_add(ruleset: RawFd, path: &Path, mut access: u64) -> Result<(), String> {
     if rc != 0 { Err(format!("add_rule('{}'): {}", path.display(), io::Error::last_os_error())) } else { Ok(()) }
 }
 
+/// Assembles the static architecture-checked Seccomp-BPF filter program.
 fn build_seccomp_bpf(allow_proxy_tcp: bool) -> Vec<SockFilter> {
     let mut f = Vec::with_capacity(64);
     // 1. P18 (nono GHSA-vhq2): kill any non-native syscall architecture (32-bit int 0x80 / x32).
-    f.push(stmt(BPF_LD_W_ABS, 4));
+    f.push(stmt(BPF_LD_W_ABS, SECCOMP_DATA_ARCH));
     f.push(jump(BPF_JMP_JEQ_K, NATIVE_ARCH, 1, 0));
     f.push(stmt(BPF_RET_K, RET_KILL));
     // 2. Load syscall nr (`seccomp_data.nr`, offset 0).
-    f.push(stmt(BPF_LD_W_ABS, 0));
+    f.push(stmt(BPF_LD_W_ABS, SECCOMP_DATA_NR));
 
     // 3. Unconditionally blocked syscalls: io_uring (P19), debug/namespace/kernel (P20),
     //    and `setsid` (prevents grandchild processes from escaping our process group, P27).
@@ -398,9 +303,9 @@ fn build_seccomp_bpf(allow_proxy_tcp: bool) -> Vec<SockFilter> {
 
     // 4. Block `ioctl(fd, TIOCSTI | TIOCLINUX)` (P23: srt#968).
     f.push(jump(BPF_JMP_JEQ_K, libc::SYS_ioctl as u32, 0, 5));
-    f.push(stmt(BPF_LD_W_ABS, 24));
-    f.push(jump(BPF_JMP_JEQ_K, 0x5412, 1, 0)); // TIOCSTI
-    f.push(jump(BPF_JMP_JEQ_K, 0x541C, 0, 1)); // TIOCLINUX
+    f.push(stmt(BPF_LD_W_ABS, SECCOMP_DATA_ARG1));
+    f.push(jump(BPF_JMP_JEQ_K, TIOCSTI, 1, 0));
+    f.push(jump(BPF_JMP_JEQ_K, TIOCLINUX, 0, 1));
     f.push(stmt(BPF_RET_K, RET_EPERM));
     f.push(stmt(BPF_RET_K, RET_ALLOW));
 
@@ -413,10 +318,10 @@ fn build_seccomp_bpf(allow_proxy_tcp: bool) -> Vec<SockFilter> {
     } else {
         // Jump over 8 instructions (k+1..=k+8) if syscall != SYS_socket, landing on final RET_ALLOW.
         f.push(jump(BPF_JMP_JEQ_K, libc::SYS_socket as u32, 0, 8));
-        f.push(stmt(BPF_LD_W_ABS, 16)); // args[0] = domain
+        f.push(stmt(BPF_LD_W_ABS, SECCOMP_DATA_ARG0)); // args[0] = domain
         f.push(jump(BPF_JMP_JEQ_K, libc::AF_INET as u32, 1, 0));
         f.push(jump(BPF_JMP_JEQ_K, libc::AF_INET6 as u32, 0, 4)); // -> RET_EPERM
-        f.push(stmt(BPF_LD_W_ABS, 24)); // args[1] = type
+        f.push(stmt(BPF_LD_W_ABS, SECCOMP_DATA_ARG1)); // args[1] = type
         f.push(stmt(BPF_ALU_AND_K, 0x0F)); // mask SOCK_NONBLOCK/CLOEXEC
         f.push(jump(BPF_JMP_JEQ_K, libc::SOCK_STREAM as u32, 0, 1)); // -> RET_EPERM
         f.push(stmt(BPF_RET_K, RET_ALLOW));
@@ -427,6 +332,7 @@ fn build_seccomp_bpf(allow_proxy_tcp: bool) -> Vec<SockFilter> {
     f
 }
 
+/// Installs the compiled Seccomp-BPF filter onto the current process via `prctl`.
 fn apply_seccomp(allow_proxy_tcp: bool) -> Result<(), String> {
     let filter = build_seccomp_bpf(allow_proxy_tcp);
     let prog = SockFprog { len: filter.len() as u16, filter: filter.as_ptr() };
@@ -436,6 +342,7 @@ fn apply_seccomp(allow_proxy_tcp: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Verifies via `/proc/self/status` that both `NoNewPrivs: 1` and `Seccomp: 2` are active.
 fn verify_status() -> Result<(), String> {
     let mut s = String::new();
     File::open("/proc/self/status").and_then(|mut f| f.read_to_string(&mut s)).map_err(|e| e.to_string())?;
@@ -447,114 +354,52 @@ fn verify_status() -> Result<(), String> {
     Ok(())
 }
 
-/// 8-byte aligned control-message buffer for `SCM_RIGHTS` FD passing.
-#[repr(C, align(8))]
-struct CmsgBuf([u8; 64]);
+/// Creates temporary empty directory/file mountpoints for absent protected paths (`.claude`,
+/// `.cursor`, `.vscode`, `.envrc`) so the mount namespace can RO-bind them — blocking both
+/// file creation (EROFS) and rename-swaps (EBUSY). Cleans up on exit.
+struct StubGuard {
+    dirs: Vec<PathBuf>,
+    files: Vec<PathBuf>,
+}
 
-/// Sends sandbox network mode and optional proxy listener FD across `AF_UNIX`.
-///
-/// Args:
-///   sock: Connected `AF_UNIX` `SOCK_STREAM` socketpair descriptor.
-///   mode: Handshake mode byte (`0` = isolated netns, `1` = host fallback).
-///   listener: Optional `(fd, port)` transferred via `SCM_RIGHTS`.
-///
-/// Returns:
-///   `Ok(())` on complete transmission, or `Err(io::Error)` on failure.
-fn send_handshake(sock: RawFd, mode: u8, listener: Option<(RawFd, u16)>) -> io::Result<()> {
-    let port = listener.map(|(_, p)| p).unwrap_or(0);
-    let mut buf = [mode, (port >> 8) as u8, (port & 0xff) as u8];
-    let mut iov = libc::iovec { iov_base: buf.as_mut_ptr() as *mut _, iov_len: 3 };
-    let mut cbuf = CmsgBuf([0u8; 64]);
-    let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
-    msg.msg_iov = &mut iov;
-    msg.msg_iovlen = 1;
-    if let Some((fd, _)) = listener {
-        msg.msg_control = cbuf.0.as_mut_ptr() as *mut _;
-        msg.msg_controllen = unsafe { libc::CMSG_SPACE(std::mem::size_of::<RawFd>() as u32) as _ };
-        // SAFETY: `cbuf` is 8-byte aligned and sized >= CMSG_SPACE(sizeof(RawFd)).
-        unsafe {
-            let c = libc::CMSG_FIRSTHDR(&msg);
-            if c.is_null() {
-                return Err(io::Error::new(io::ErrorKind::InvalidInput, "CMSG_FIRSTHDR null"));
+impl StubGuard {
+    fn prepare(policy: &Policy) -> Self {
+        let mut g = Self { dirs: vec![], files: vec![] };
+        let git_dir = policy.workspace.join(".git");
+        for target in policy.protected_dirs() {
+            if target.exists() || target.starts_with(&git_dir) {
+                continue;
             }
-            (*c).cmsg_level = libc::SOL_SOCKET;
-            (*c).cmsg_type = libc::SCM_RIGHTS;
-            (*c).cmsg_len = libc::CMSG_LEN(std::mem::size_of::<RawFd>() as u32) as _;
-            std::ptr::copy_nonoverlapping(
-                &fd as *const RawFd as *const u8,
-                libc::CMSG_DATA(c),
-                std::mem::size_of::<RawFd>(),
-            );
+            if fs::create_dir(&target).is_ok() {
+                g.dirs.push(target);
+            }
+        }
+        for target in policy.protected_files() {
+            if target.exists() || target.starts_with(&git_dir) {
+                continue;
+            }
+            if fs::OpenOptions::new().create_new(true).write(true).open(&target).is_ok() {
+                g.files.push(target);
+            }
+        }
+        g
+    }
+}
+
+impl Drop for StubGuard {
+    fn drop(&mut self) {
+        for f in self.files.iter().rev() {
+            let _ = fs::remove_file(f);
+        }
+        for d in self.dirs.iter().rev() {
+            let _ = fs::remove_dir(d);
         }
     }
-    if unsafe { libc::sendmsg(sock, &msg, 0) } < 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
-}
-
-/// Receives sandbox network mode and optional `SCM_RIGHTS` listener from child.
-fn recv_handshake(sock: RawFd) -> io::Result<(u8, Option<(TcpListener, u16)>)> {
-    let mut buf = [0u8; 3];
-    let mut iov = libc::iovec { iov_base: buf.as_mut_ptr() as *mut _, iov_len: 3 };
-    let mut cbuf = CmsgBuf([0u8; 64]);
-    let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
-    msg.msg_iov = &mut iov;
-    msg.msg_iovlen = 1;
-    msg.msg_control = cbuf.0.as_mut_ptr() as *mut _;
-    msg.msg_controllen = cbuf.0.len() as _;
-    if unsafe { libc::recvmsg(sock, &mut msg, 0) } <= 0 {
-        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "child exited early"));
-    }
-    let mut fd_out = None;
-    // SAFETY: `cbuf` is 8-byte aligned and populated by the kernel via `recvmsg`.
-    unsafe {
-        let mut c = libc::CMSG_FIRSTHDR(&msg);
-        while !c.is_null() {
-            if (*c).cmsg_level == libc::SOL_SOCKET && (*c).cmsg_type == libc::SCM_RIGHTS {
-                let mut fd: RawFd = -1;
-                std::ptr::copy_nonoverlapping(
-                    libc::CMSG_DATA(c),
-                    &mut fd as *mut RawFd as *mut u8,
-                    std::mem::size_of::<RawFd>(),
-                );
-                fd_out = Some(fd);
-                break;
-            }
-            c = libc::CMSG_NXTHDR(&msg, c);
-        }
-    }
-    let port = u16::from_be_bytes([buf[1], buf[2]]);
-    Ok((buf[0], fd_out.map(|fd| (unsafe { TcpListener::from_raw_fd(fd) }, port))))
-}
-
-fn write_fd(fd: RawFd, buf: &[u8]) -> io::Result<()> {
-    if unsafe { libc::write(fd, buf.as_ptr() as *const _, buf.len()) } as usize != buf.len() {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
-}
-
-fn read_u16(fd: RawFd) -> io::Result<u16> {
-    let mut b = [0u8; 2];
-    if unsafe { libc::read(fd, b.as_mut_ptr() as *mut _, 2) } != 2 {
-        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "short read"));
-    }
-    Ok(u16::from_be_bytes(b))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn linux_uapi_struct_sizes_match_kernel() {
-        assert_eq!(std::mem::size_of::<LandlockAttr>(), 24);
-        assert_eq!(std::mem::size_of::<LandlockPathAttr>(), 12);
-        assert_eq!(std::mem::size_of::<IfReq>(), 40);
-    }
 
     #[test]
     fn bpf_jump_targets_are_valid() {

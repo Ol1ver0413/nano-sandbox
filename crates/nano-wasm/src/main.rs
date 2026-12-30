@@ -8,6 +8,8 @@
 
 mod runtime;
 mod wasi;
+mod wasi_abi;
+mod wasi_fd;
 
 use std::fs;
 use std::path::PathBuf;
@@ -29,7 +31,7 @@ OPTIONS:
       --fuel <N>         Maximum Wasm instructions (0 disables metering; default: 1000000)
       --max-mem-mb <MB>  Maximum linear memory in MiB (default: 64)
       --report-bench     Print Sightglass bench.start..bench.end timing to stderr
-      --self-test        Run built-in compute, infinite-loop fuel, memory-cap & path probes
+      --self-test        Run built-in noop compute, infinite-loop fuel & memory-bomb probes
   -h, --help             Show this help message
 ";
 

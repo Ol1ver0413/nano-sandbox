@@ -18,8 +18,12 @@ mod proxy;
 mod limits;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+mod linux_uapi;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(windows)]
+mod win32;
 #[cfg(windows)]
 mod windows;
 

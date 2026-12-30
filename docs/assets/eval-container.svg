@@ -73,7 +73,7 @@
   <text x="724.0" y="204.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">Docker (runc)</text>
   <rect x="734.0" y="193.0" width="208.3" height="15.0" rx="3" fill="#334155" stroke="none" stroke-width="1.0"/>
   <text x="950.3" y="204.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="500" fill="#475569" text-anchor="start">8,227 IOPS</text>
-  <text x="734.0" y="227.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.6" font-weight="400" fill="#92400E" text-anchor="start">gVisor note: Gofer ignores O_DIRECT (RAM-cached); real 10k scan is 5.1× slower.</text>
+  <text x="626.0" y="227.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.5" font-weight="400" fill="#92400E" text-anchor="start">gVisor note: Gofer ignores O_DIRECT (RAM-cached); real 10k scan is 5.1× slower.</text>
   <line x1="626.0" y1="246.0" x2="1070.0" y2="246.0" stroke="#E2E8F0" stroke-width="1"/>
   <text x="626.0" y="268.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#475569" text-anchor="start">sysbench cpu (--cpu-max-prime=20000 · events/sec)</text>
   <text x="724.0" y="294.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">bare host</text>
@@ -90,6 +90,6 @@
   <text x="956.7" y="366.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="500" fill="#475569" text-anchor="start">1,414 ev/s</text>
   <rect x="626.0" y="400.0" width="444.0" height="60.0" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
   <text x="636.0" y="422.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.8" font-weight="700" fill="#0F172A" text-anchor="start">Container Architectural Trade-off:</text>
-  <text x="636.0" y="438.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="400" fill="#475569" text-anchor="start">• nano-container cuts startup 37× vs Docker (no daemon/OCI layer) &amp; git 21× vs gVisor.</text>
-  <text x="636.0" y="454.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="400" fill="#475569" text-anchor="start">• gVisor pays Sentry VFS tax in exchange for defending unknown host-kernel 0-days.</text>
+  <text x="636.0" y="438.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.8" font-weight="400" fill="#475569" text-anchor="start">• Cuts startup 37× vs Docker (no daemon) &amp; 10k git 21× vs gVisor.</text>
+  <text x="636.0" y="454.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.8" font-weight="400" fill="#475569" text-anchor="start">• gVisor pays Sentry VFS tax to defend unknown host-kernel 0-days.</text>
 </svg>
