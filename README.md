@@ -228,7 +228,7 @@ Compared strictly against KVM VMM peers (`Cloud Hypervisor v55.0`, `QEMU-KVM 8.2
 
 | Resource | Best For | Link |
 | :--- | :--- | :--- |
-| <img src="docs/assets/feishu-logo.svg" width="16" height="16" align="absmiddle" alt="Feishu" /> **飞书中文手把手教程** | 从零理解原理 → 逐模块手搓组装 → 课后破防作业 + 12 道面试真题（含 7 张实景图解） | [**打开飞书云文档 →**](https://icnuvcafo3b9.feishu.cn/docx/T7dDdzuugoaYKQx1L7pcO7d3n6f) |
+| **飞书中文手把手教程** | 从零理解原理 → 逐模块手搓组装 → 课后破防作业 + 12 道面试真题（含 7 张实景图解） | [**打开飞书云文档 →**](https://icnuvcafo3b9.feishu.cn/docx/T7dDdzuugoaYKQx1L7pcO7d3n6f) |
 | **Study Guide (EN)** | Layer-0 mental models, 14-term glossary, 3-day code roadmap & 12 Staff interview Q&As | [`docs/STUDY_GUIDE.md`](docs/STUDY_GUIDE.md) |
 | **4 Break-it Labs** | Sabotage 1 line of defense, witness the live escape or 600 ms cliff, revert cleanly | [`docs/LABS.md`](docs/LABS.md) |
 | **Vulnerability Catalog & Raw Data** | Real 2025–2026 CVEs mapped to probes `P01–P32` + raw 3-OS CI JSON telemetry | [`catalog/VULNERABILITY_CATALOG.md`](catalog/VULNERABILITY_CATALOG.md) · [`bench/data/`](bench/data/) |
