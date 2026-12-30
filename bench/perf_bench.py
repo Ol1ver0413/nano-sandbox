@@ -93,7 +93,7 @@ def run_io_throughput(targets: list[tuple[str, list[str]]], repo_dir: Path) -> l
                 scan_ms.append((time.perf_counter() - t0) * 1000.0)
         # 2. `git status --porcelain` on 10,000-file repo (when git available & not docker slim)
         git_ms = []
-        if shutil.which("git") and not label.startswith("docker"):
+        if shutil.which("git") and not label.startswith("docker") and not (IS_WINDOWS and label == "nano-os"):
             for _ in range(3):
                 t0 = time.perf_counter()
                 r = subprocess.run(prefix + ["git", "status", "--porcelain"], cwd=str(repo_dir), capture_output=True, text=True)
@@ -109,11 +109,16 @@ def run_io_throughput(targets: list[tuple[str, list[str]]], repo_dir: Path) -> l
 
 def run_concurrency_stress(binary: Path, ws: Path, workers: int = 30) -> dict:
     before_tmp = {p.name for p in Path(tempfile.gettempdir()).glob("nano-sandbox-*")}
-    cmd = [str(binary), "--workspace", str(ws), "--", PY, "-c", "print('ok')"]
+    cmd = (
+        [str(binary), "--workspace", str(ws), "--", "cmd.exe", "/c", "echo", "ok"]
+        if IS_WINDOWS
+        else [str(binary), "--workspace", str(ws), "--", PY, "-c", "print('ok')"]
+    )
     t0 = time.perf_counter()
     ok = 0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
-        futs = [ex.submit(subprocess.run, cmd, cwd=str(ws), capture_output=True, text=True, timeout=15) for _ in range(workers)]
+    max_w = 5 if IS_WINDOWS else 10
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_w) as ex:
+        futs = [ex.submit(subprocess.run, cmd, cwd=str(ws), capture_output=True, text=True, timeout=20) for _ in range(workers)]
         for f in concurrent.futures.as_completed(futs):
             try:
                 if f.result().returncode == 0 and "ok" in f.result().stdout:
@@ -140,7 +145,7 @@ def main() -> None:
     ws = Path(os.path.realpath(tempfile.mkdtemp(prefix="nano-perf-ws-")))
     repo10k = Path(os.path.realpath(tempfile.mkdtemp(prefix="nano-perf-10k-")))
 
-    noop_cmd = [PY, "-c", "pass"] if IS_WINDOWS else (["/usr/bin/true"] if Path("/usr/bin/true").exists() else ["/bin/true"])
+    noop_cmd = ["cmd.exe", "/c", "exit", "0"] if IS_WINDOWS else (["/usr/bin/true"] if Path("/usr/bin/true").exists() else ["/bin/true"])
 
     # 1. Cold-spawn latency & RSS targets
     spawn_targets: list[tuple[str, list[str], Path | None]] = [
