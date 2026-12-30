@@ -1,0 +1,43 @@
+{
+  "os": "linux",
+  "arch": "x86_64",
+  "runs": 8,
+  "nano_kvm_details": {
+    "warm_setup_ms": 0.648,
+    "vmexit_avg_ns": 5996.8,
+    "escape_traps_passed": 2,
+    "escape_traps_total": 2
+  },
+  "vmms": [
+    {
+      "name": "nano-kvm",
+      "version": "0.0.0 (libc)",
+      "guest_type": "bare-metal 64-bit payload",
+      "p50_ms": 6.61,
+      "p95_ms": 10.01,
+      "mean_ms": 6.8,
+      "peak_rss_kb": 2192.0,
+      "binary_kb": 365.8
+    },
+    {
+      "name": "Firecracker",
+      "version": "Firecracker v1.19.0",
+      "guest_type": "Linux vmlinux + initramfs",
+      "p50_ms": 184.21,
+      "p95_ms": 187.36,
+      "mean_ms": 184.1,
+      "peak_rss_kb": 61072.0,
+      "binary_kb": 3937.9
+    },
+    {
+      "name": "QEMU-KVM",
+      "version": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+      "guest_type": "Linux vmlinux + initramfs",
+      "p50_ms": 175.81,
+      "p95_ms": 180.89,
+      "mean_ms": 175.21,
+      "peak_rss_kb": 150360.0,
+      "binary_kb": 25800.5
+    }
+  ]
+}

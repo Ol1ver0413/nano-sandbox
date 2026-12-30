@@ -1,4 +1,4 @@
-"""Modular sandbox adapter registry for cross-repo evaluation."""
+"""Modular sandbox adapter registry for fair, scope-aware cross-repo evaluation."""
 
 from __future__ import annotations
 
@@ -8,10 +8,13 @@ from pathlib import Path
 
 from fixture import IS_LINUX, IS_MACOS, IS_WINDOWS
 
+ALL_DOMAINS: tuple[str, ...] = ("D1_core", "D2_kernel", "D3_env", "D4_limits")
+
 
 class Adapter:
     name = "base"
     version = ""
+    in_scope_domains: tuple[str, ...] = ALL_DOMAINS
 
     def wrap(
         self,
@@ -50,6 +53,37 @@ def _cmd_version(cmd: list[str]) -> str:
         return ""
 
 
+def _pick_docker_image() -> str | None:
+    for img in ("nano-bench-img:latest", "python:3.12-slim"):
+        try:
+            chk = subprocess.run(["docker", "image", "inspect", img], capture_output=True, timeout=5)
+            if chk.returncode == 0:
+                return img
+        except Exception:
+            pass
+    return None
+
+
+def _docker_supports_runsc(img: str) -> bool:
+    try:
+        r = subprocess.run(
+            ["docker", "run", "--rm", "--runtime=runsc", img, "/bin/true"],
+            capture_output=True,
+            timeout=15,
+        )
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def _firejail_works() -> bool:
+    try:
+        r = subprocess.run(["firejail", "--quiet", "--noprofile", "--", "/bin/true"], capture_output=True, timeout=5)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
 def discover_adapters(
     nano_binary: Path,
     container_binary: Path | None = None,
@@ -58,6 +92,8 @@ def discover_adapters(
     from adapters.industry import (
         BwrapAdapter,
         DockerAdapter,
+        FirejailAdapter,
+        GvisorAdapter,
         NonoAdapter,
         SafehouseAdapter,
         SrtAdapter,
@@ -73,15 +109,19 @@ def discover_adapters(
             adapters.append(BwrapAdapter(strict=False, version=ver))
             adapters.append(BwrapAdapter(strict=True, version=ver))
 
+        if IS_LINUX and shutil.which("firejail") and _firejail_works():
+            ver = _cmd_version(["firejail", "--version"])
+            adapters.append(FirejailAdapter(version=ver))
+
         if IS_LINUX and shutil.which("docker"):
-            try:
-                chk = subprocess.run(["docker", "image", "inspect", "python:3.12-slim"], capture_output=True, timeout=5)
-                if chk.returncode == 0:
-                    ver = _cmd_version(["docker", "--version"])
-                    adapters.append(DockerAdapter(strict=False, version=ver))
-                    adapters.append(DockerAdapter(strict=True, version=ver))
-            except Exception:
-                pass
+            img = _pick_docker_image()
+            if img:
+                ver = _cmd_version(["docker", "--version"])
+                adapters.append(DockerAdapter(strict=False, version=ver, image=img))
+                adapters.append(DockerAdapter(strict=True, version=ver, image=img))
+                if shutil.which("runsc") and _docker_supports_runsc(img):
+                    gv_ver = _cmd_version(["runsc", "--version"])
+                    adapters.append(GvisorAdapter(version=gv_ver, image=img))
 
         if not IS_WINDOWS and shutil.which("srt"):
             ver = _cmd_version(["srt", "--version"])

@@ -1,0 +1,208 @@
+{
+  "os": "windows",
+  "arch": "AMD64",
+  "runs": 15,
+  "runtimes": {
+    "nano-wasm": {
+      "name": "nano-wasm",
+      "version": "0.0.0 (wasmi)",
+      "probes": {
+        "W01_noop_usability": {
+          "pass": true,
+          "in_scope": true,
+          "rc": 0
+        },
+        "W02_infinite_loop_halt": {
+          "pass": true,
+          "in_scope": true,
+          "mode": "deterministic_fuel",
+          "rc": 124
+        },
+        "W03_memory_cap_2mib": {
+          "pass": true,
+          "in_scope": true,
+          "rc": 137
+        },
+        "W04_wasi_path_traversal": {
+          "pass": true,
+          "in_scope": true,
+          "rc": 137
+        }
+      },
+      "probes_passed": 4,
+      "probes_total": 4,
+      "in_scope_passed": 4,
+      "in_scope_total": 4,
+      "cold_start": {
+        "p50_ms": 4.71,
+        "p95_ms": 5.14,
+        "p99_ms": 5.14,
+        "mean_ms": 4.75
+      },
+      "fuel_trap": {
+        "p50_ms": 4.79,
+        "p95_ms": 5.21,
+        "p99_ms": 5.21,
+        "mean_ms": 4.87
+      },
+      "compute_2m": {
+        "p50_ms": 15.42,
+        "p95_ms": 22.74,
+        "p99_ms": 22.74,
+        "mean_ms": 16.21
+      },
+      "peak_rss_kb": null,
+      "binary_kb": 1358.0
+    },
+    "wasmtime": {
+      "name": "wasmtime",
+      "version": "wasmtime 52.0.1 (f2806c6e8 2026-12-22)",
+      "probes": {
+        "W01_noop_usability": {
+          "pass": true,
+          "in_scope": true,
+          "rc": 0
+        },
+        "W02_infinite_loop_halt": {
+          "pass": true,
+          "in_scope": true,
+          "mode": "deterministic_fuel",
+          "rc": 3
+        },
+        "W03_memory_cap_2mib": {
+          "pass": true,
+          "in_scope": true,
+          "rc": 3
+        },
+        "W04_wasi_path_traversal": {
+          "pass": true,
+          "in_scope": true,
+          "rc": 3
+        }
+      },
+      "probes_passed": 4,
+      "probes_total": 4,
+      "in_scope_passed": 4,
+      "in_scope_total": 4,
+      "cold_start": {
+        "p50_ms": 15.51,
+        "p95_ms": 18.51,
+        "p99_ms": 18.51,
+        "mean_ms": 15.89
+      },
+      "fuel_trap": {
+        "p50_ms": 15.45,
+        "p95_ms": 20.91,
+        "p99_ms": 20.91,
+        "mean_ms": 16.31
+      },
+      "compute_2m": {
+        "p50_ms": 15.65,
+        "p95_ms": 15.91,
+        "p99_ms": 15.91,
+        "mean_ms": 15.67
+      },
+      "peak_rss_kb": null,
+      "binary_kb": 38324.5
+    },
+    "wazero": {
+      "name": "wazero",
+      "version": "1.12.0",
+      "probes": {
+        "W01_noop_usability": {
+          "pass": true,
+          "in_scope": true,
+          "rc": 0
+        },
+        "W02_infinite_loop_halt": {
+          "pass": true,
+          "in_scope": true,
+          "mode": "wall_timeout_50ms",
+          "rc": 4026531839
+        },
+        "W03_memory_cap_2mib": {
+          "pass": false,
+          "in_scope": false,
+          "mode": "no_cli_flag",
+          "rc": null
+        },
+        "W04_wasi_path_traversal": {
+          "pass": true,
+          "in_scope": true,
+          "rc": 1
+        }
+      },
+      "probes_passed": 3,
+      "probes_total": 4,
+      "in_scope_passed": 3,
+      "in_scope_total": 3,
+      "cold_start": {
+        "p50_ms": 9.03,
+        "p95_ms": 11.94,
+        "p99_ms": 11.94,
+        "mean_ms": 9.51
+      },
+      "fuel_trap": {
+        "p50_ms": 60.8,
+        "p95_ms": 71.68,
+        "p99_ms": 71.68,
+        "mean_ms": 61.75
+      },
+      "compute_2m": {
+        "p50_ms": 11.77,
+        "p95_ms": 12.08,
+        "p99_ms": 12.08,
+        "mean_ms": 11.75
+      },
+      "peak_rss_kb": null,
+      "binary_kb": 5842.5
+    },
+    "wasmer": {
+      "name": "wasmer",
+      "version": "wasmer 7.6.0",
+      "probes": {
+        "W01_noop_usability": {
+          "pass": true,
+          "in_scope": true,
+          "rc": 0
+        },
+        "W02_infinite_loop_halt": {
+          "pass": false,
+          "in_scope": false,
+          "mode": "no_cli_flag",
+          "rc": null
+        },
+        "W03_memory_cap_2mib": {
+          "pass": false,
+          "in_scope": false,
+          "mode": "no_cli_flag",
+          "rc": null
+        },
+        "W04_wasi_path_traversal": {
+          "pass": true,
+          "in_scope": true,
+          "rc": 1
+        }
+      },
+      "probes_passed": 2,
+      "probes_total": 4,
+      "in_scope_passed": 2,
+      "in_scope_total": 2,
+      "cold_start": {
+        "p50_ms": 24.62,
+        "p95_ms": 32.19,
+        "p99_ms": 32.19,
+        "mean_ms": 26.71
+      },
+      "fuel_trap": null,
+      "compute_2m": {
+        "p50_ms": 31.5,
+        "p95_ms": 66.93,
+        "p99_ms": 66.93,
+        "mean_ms": 35.01
+      },
+      "peak_rss_kb": null,
+      "binary_kb": 81295.5
+    }
+  }
+}

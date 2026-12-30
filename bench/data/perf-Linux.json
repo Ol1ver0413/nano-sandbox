@@ -5,132 +5,247 @@
   "spawn": [
     {
       "target": "bare exec",
-      "p50_ms": 0.62,
-      "p95_ms": 0.67,
-      "p99_ms": 0.68,
-      "mean_ms": 0.62,
-      "peak_rss_kb": 1196.0,
+      "category": "baseline",
+      "p50_ms": 0.51,
+      "p95_ms": 0.55,
+      "p99_ms": 0.55,
+      "mean_ms": 0.51,
+      "peak_rss_kb": 1324.0,
       "binary_kb": null
     },
     {
       "target": "nano-os (no-net)",
-      "p50_ms": 2.27,
-      "p95_ms": 2.37,
-      "p99_ms": 2.38,
-      "mean_ms": 2.28,
-      "peak_rss_kb": 2216.0,
+      "category": "os_sandbox",
+      "p50_ms": 1.9,
+      "p95_ms": 2.87,
+      "p99_ms": 3.15,
+      "mean_ms": 2.04,
+      "peak_rss_kb": 2344.0,
       "binary_kb": 478.9
     },
     {
       "target": "nano-os (proxy)",
-      "p50_ms": 3.43,
-      "p95_ms": 4.1,
-      "p99_ms": 4.29,
-      "mean_ms": 3.47,
-      "peak_rss_kb": 2280.0,
+      "category": "os_sandbox",
+      "p50_ms": 2.66,
+      "p95_ms": 3.14,
+      "p99_ms": 3.21,
+      "mean_ms": 2.74,
+      "peak_rss_kb": 2408.0,
       "binary_kb": 478.9
     },
     {
       "target": "nano-wasm (self-test)",
-      "p50_ms": 1.13,
-      "p95_ms": 1.29,
-      "p99_ms": 1.37,
-      "mean_ms": 1.15,
-      "peak_rss_kb": 3268.0,
+      "category": "wasm",
+      "p50_ms": 0.95,
+      "p95_ms": 1.21,
+      "p99_ms": 2.41,
+      "mean_ms": 1.02,
+      "peak_rss_kb": 3440.0,
       "binary_kb": 1541.3
     },
     {
       "target": "nano-container",
-      "p50_ms": 3.95,
-      "p95_ms": 4.33,
-      "p99_ms": 5.06,
-      "mean_ms": 3.99,
-      "peak_rss_kb": 2160.0,
+      "category": "container",
+      "p50_ms": 3.13,
+      "p95_ms": 3.43,
+      "p99_ms": 3.61,
+      "mean_ms": 3.15,
+      "peak_rss_kb": 2256.0,
       "binary_kb": 409.9
     },
     {
       "target": "nano-kvm (64b VM boot)",
+      "category": "microvm",
       "p50_ms": 6.0,
-      "p95_ms": 6.01,
-      "p99_ms": 6.02,
-      "mean_ms": 6.0,
-      "peak_rss_kb": 2124.0,
+      "p95_ms": 8.01,
+      "p99_ms": 10.96,
+      "mean_ms": 6.4,
+      "peak_rss_kb": 2320.0,
       "binary_kb": 365.8
     },
     {
       "target": "bwrap (strict)",
-      "p50_ms": 5.6,
-      "p95_ms": 6.79,
-      "p99_ms": 7.43,
-      "mean_ms": 5.59,
-      "peak_rss_kb": 2192.0,
+      "category": "os_sandbox",
+      "p50_ms": 5.25,
+      "p95_ms": 5.58,
+      "p99_ms": 5.59,
+      "mean_ms": 5.24,
+      "peak_rss_kb": 2228.0,
       "binary_kb": 70.5
     },
     {
+      "target": "firejail (strict)",
+      "category": "os_sandbox",
+      "p50_ms": 36.95,
+      "p95_ms": 37.07,
+      "p99_ms": 37.3,
+      "mean_ms": 36.96,
+      "peak_rss_kb": 3572.0,
+      "binary_kb": 463.9
+    },
+    {
       "target": "nono (strict)",
-      "p50_ms": 28.28,
-      "p95_ms": 38.07,
-      "p99_ms": 38.2,
-      "mean_ms": 28.97,
-      "peak_rss_kb": 19668.0,
+      "category": "os_sandbox",
+      "p50_ms": 21.81,
+      "p95_ms": 23.2,
+      "p99_ms": 23.95,
+      "mean_ms": 21.89,
+      "peak_rss_kb": 20008.0,
       "binary_kb": 36554.6
     },
     {
       "target": "srt (default)",
-      "p50_ms": 313.55,
-      "p95_ms": 382.39,
-      "p99_ms": 382.39,
-      "mean_ms": 321.89,
-      "peak_rss_kb": 82876.0,
+      "category": "os_sandbox",
+      "p50_ms": 232.41,
+      "p95_ms": 308.87,
+      "p99_ms": 308.87,
+      "mean_ms": 246.36,
+      "peak_rss_kb": 83260.0,
       "binary_kb": null
     },
     {
       "target": "docker (strict)",
-      "p50_ms": 155.84,
-      "p95_ms": 165.09,
-      "p99_ms": 165.09,
-      "mean_ms": 155.74,
-      "peak_rss_kb": 27172.0,
+      "category": "container",
+      "p50_ms": 142.1,
+      "p95_ms": 161.55,
+      "p99_ms": 161.55,
+      "mean_ms": 142.0,
+      "peak_rss_kb": 27348.0,
       "binary_kb": null
+    },
+    {
+      "target": "gvisor (runsc)",
+      "category": "container",
+      "p50_ms": 165.25,
+      "p95_ms": 183.97,
+      "p99_ms": 183.97,
+      "mean_ms": 165.86,
+      "peak_rss_kb": 27216.0,
+      "binary_kb": 19379.7
     }
   ],
   "io_10k": [
     {
       "target": "bare host",
-      "scan_10k_ms": 321.9,
-      "git_status_10k_ms": 34.3
+      "scan_10k_ms": 190.9,
+      "git_status_10k_ms": 23.5
     },
     {
       "target": "nano-os",
-      "scan_10k_ms": 176.3,
-      "git_status_10k_ms": 24.3
+      "scan_10k_ms": 144.5,
+      "git_status_10k_ms": 19.3
     },
     {
       "target": "nano-container",
-      "scan_10k_ms": 165.7,
-      "git_status_10k_ms": 26.3
+      "scan_10k_ms": 143.4,
+      "git_status_10k_ms": 20.5
     },
     {
       "target": "bwrap (strict)",
-      "scan_10k_ms": 159.5,
-      "git_status_10k_ms": 27.9
+      "scan_10k_ms": 137.8,
+      "git_status_10k_ms": 23.0
+    },
+    {
+      "target": "firejail (strict)",
+      "scan_10k_ms": 156.8,
+      "git_status_10k_ms": 37.1
     },
     {
       "target": "nono (strict)",
-      "scan_10k_ms": 208.2,
+      "scan_10k_ms": 185.9,
       "git_status_10k_ms": null
     },
     {
       "target": "docker (strict)",
-      "scan_10k_ms": 375.8,
-      "git_status_10k_ms": null
+      "scan_10k_ms": 330.5,
+      "git_status_10k_ms": 166.3
+    },
+    {
+      "target": "gvisor (runsc)",
+      "scan_10k_ms": 952.9,
+      "git_status_10k_ms": 408.8
     }
   ],
-  "kvm_vmexit_ns": 8829.1,
+  "fio": [
+    {
+      "target": "bare host",
+      "rand4k_iops": 8297.0,
+      "seq128k_write_mb_s": 127.6
+    },
+    {
+      "target": "nano-os",
+      "rand4k_iops": 8895.0,
+      "seq128k_write_mb_s": 132.6
+    },
+    {
+      "target": "nano-container",
+      "rand4k_iops": 8287.0,
+      "seq128k_write_mb_s": 131.9
+    },
+    {
+      "target": "bwrap (strict)",
+      "rand4k_iops": 8070.0,
+      "seq128k_write_mb_s": 130.3
+    },
+    {
+      "target": "firejail (strict)",
+      "rand4k_iops": 8369.0,
+      "seq128k_write_mb_s": 132.9
+    },
+    {
+      "target": "docker (strict)",
+      "rand4k_iops": 8487.0,
+      "seq128k_write_mb_s": 124.5
+    },
+    {
+      "target": "gvisor (runsc)",
+      "rand4k_iops": 139203.0,
+      "seq128k_write_mb_s": 8251.1
+    }
+  ],
+  "sysbench_cpu": [
+    {
+      "target": "bare host",
+      "cpu_events_per_sec": 1667.4
+    },
+    {
+      "target": "nano-os",
+      "cpu_events_per_sec": 1669.4
+    },
+    {
+      "target": "nano-container",
+      "cpu_events_per_sec": 1668.7
+    },
+    {
+      "target": "bwrap (strict)",
+      "cpu_events_per_sec": 1666.9
+    },
+    {
+      "target": "firejail (strict)",
+      "cpu_events_per_sec": 1668.2
+    },
+    {
+      "target": "docker (strict)",
+      "cpu_events_per_sec": 1670.2
+    },
+    {
+      "target": "gvisor (runsc)",
+      "cpu_events_per_sec": 1627.0
+    }
+  ],
+  "kvm_vmexit_ns": 6217.2,
+  "kvm": {
+    "vmexit_avg_ns": 6217.2,
+    "warm_setup_ms": 0.587,
+    "self_test_ok": true,
+    "escape_traps_passed": 2,
+    "escape_traps_total": 2,
+    "binary_kb": 365.8
+  },
   "concurrency": {
     "workers": 30,
     "succeeded": 30,
-    "elapsed_ms": 417.7,
+    "elapsed_ms": 359.7,
     "leaked_tmp_dirs": 0
   }
 }
