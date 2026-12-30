@@ -36,19 +36,18 @@ impl ProxyHandle {
     }
 
     /// Spawn proxy on an existing `TcpListener` (on Linux, handed over from `CLONE_NEWNET` via `SCM_RIGHTS`).
+    /// Uses blocking `accept()` for zero idle CPU and sub-millisecond first-byte latency.
     pub fn spawn_on_listener(listener: TcpListener, port: u16, policy: Arc<Policy>) -> io::Result<Self> {
-        listener.set_nonblocking(true)?;
         let stop = Arc::new(AtomicBool::new(false));
         let stop_flag = Arc::clone(&stop);
         thread::spawn(move || {
-            while !stop_flag.load(Ordering::Relaxed) {
-                match listener.accept() {
-                    Ok((stream, _)) => {
-                        let pol = Arc::clone(&policy);
-                        thread::spawn(move || { let _ = handle_client(stream, &pol); });
-                    }
-                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(5)),
-                    Err(_) => break,
+            for incoming in listener.incoming() {
+                if stop_flag.load(Ordering::Relaxed) {
+                    break;
+                }
+                if let Ok(stream) = incoming {
+                    let pol = Arc::clone(&policy);
+                    thread::spawn(move || { let _ = handle_client(stream, &pol); });
                 }
             }
         });
