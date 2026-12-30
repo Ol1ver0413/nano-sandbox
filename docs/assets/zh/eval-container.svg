@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 500" width="1120" height="500">
+  <rect x="0" y="0" width="1120" height="500" fill="#FFFFFF"/>
+  <text x="32.0" y="36.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="19.5" font-weight="700" fill="#0F172A" text-anchor="start">赛道二 · Linux 容器运行时同类横评：启动/仓库耗时柱状图 + 安全折线 + 标准压测</text>
+  <text x="32.0" y="58.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#475569" text-anchor="start">仅对比 Linux 容器运行时（不混入 OS 沙箱）：nano-container vs Docker 28 (runc 严格模式) vs Google gVisor (runsc)。</text>
+  <rect x="32.0" y="78.0" width="560.0" height="396.0" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="50.0" y="104.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">冷启动与万文件 git status（柱）+ 职责内安全率（折线）</text>
+  <rect x="50.0" y="115.0" width="10.0" height="10.0" rx="2" fill="#2563EB" stroke="none" stroke-width="1.0"/>
+  <text x="64.0" y="124.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="400" fill="#475569" text-anchor="start">冷启动 (ms)</text>
+  <rect x="168.0" y="115.0" width="10.0" height="10.0" rx="2" fill="#334155" stroke="none" stroke-width="1.0"/>
+  <text x="182.0" y="124.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="400" fill="#475569" text-anchor="start">万文件 git status (ms)</text>
+  <line x1="324.0" y1="120.0" x2="342.0" y2="120.0" stroke="#16A34A" stroke-width="2.4"/>
+  <circle cx="333.0" cy="120.0" r="3.5" fill="#16A34A"/>
+  <text x="348.0" y="124.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="400" fill="#475569" text-anchor="start">安全率 (%)</text>
+  <line x1="88.0" y1="400.0" x2="540.0" y2="400.0" stroke="#F1F5F9" stroke-width="1"/>
+  <text x="548.0" y="403.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" font-weight="400" fill="#166534" text-anchor="start">0%</text>
+  <line x1="88.0" y1="340.5" x2="540.0" y2="340.5" stroke="#F1F5F9" stroke-width="1"/>
+  <text x="548.0" y="344.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" font-weight="400" fill="#166534" text-anchor="start">25%</text>
+  <line x1="88.0" y1="281.0" x2="540.0" y2="281.0" stroke="#F1F5F9" stroke-width="1"/>
+  <text x="548.0" y="284.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" font-weight="400" fill="#166534" text-anchor="start">50%</text>
+  <line x1="88.0" y1="221.5" x2="540.0" y2="221.5" stroke="#F1F5F9" stroke-width="1"/>
+  <text x="548.0" y="225.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" font-weight="400" fill="#166534" text-anchor="start">75%</text>
+  <line x1="88.0" y1="162.0" x2="540.0" y2="162.0" stroke="#F1F5F9" stroke-width="1"/>
+  <text x="548.0" y="165.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" font-weight="400" fill="#166534" text-anchor="start">100%</text>
+  <line x1="88.0" y1="162.0" x2="88.0" y2="400.0" stroke="#E2E8F0" stroke-width="1.2"/>
+  <line x1="88.0" y1="400.0" x2="540.0" y2="400.0" stroke="#E2E8F0" stroke-width="1.2"/>
+  <line x1="84.0" y1="400.0" x2="88.0" y2="400.0" stroke="#E2E8F0" stroke-width="1.2"/>
+  <text x="80.0" y="403.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="end">0</text>
+  <line x1="84.0" y1="346.4" x2="88.0" y2="346.4" stroke="#E2E8F0" stroke-width="1.2"/>
+  <text x="80.0" y="349.9" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="end">150</text>
+  <line x1="84.0" y1="292.7" x2="88.0" y2="292.7" stroke="#E2E8F0" stroke-width="1.2"/>
+  <text x="80.0" y="296.2" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="end">300</text>
+  <line x1="84.0" y1="239.1" x2="88.0" y2="239.1" stroke="#E2E8F0" stroke-width="1.2"/>
+  <text x="80.0" y="242.6" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" font-weight="400" fill="#64748B" text-anchor="end">450</text>
+  <text x="80.0" y="152.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="end">ms</text>
+  <rect x="124.3" y="396.0" width="36.0" height="4.0" rx="3" fill="#2563EB" stroke="none" stroke-width="1.0"/>
+  <rect x="166.3" y="391.5" width="36.0" height="8.5" rx="3" fill="#1E40AF" stroke="none" stroke-width="1.0"/>
+  <text x="142.3" y="391.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#1D4ED8" text-anchor="middle">4.3</text>
+  <text x="184.3" y="386.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#0F172A" text-anchor="middle">24</text>
+  <text x="163.3" y="417.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#1D4ED8" text-anchor="middle">nano-container</text>
+  <text x="163.3" y="431.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="middle">6 NS + pivot_root</text>
+  <rect x="275.0" y="342.9" width="36.0" height="57.1" rx="3" fill="#93C5FD" stroke="none" stroke-width="1.0"/>
+  <rect x="317.0" y="337.1" width="36.0" height="62.9" rx="3" fill="#334155" stroke="none" stroke-width="1.0"/>
+  <text x="293.0" y="357.9" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#0F172A" text-anchor="middle">160</text>
+  <text x="335.0" y="352.1" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle">176</text>
+  <text x="314.0" y="417.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" fill="#0F172A" text-anchor="middle">Docker (runc)</text>
+  <text x="314.0" y="431.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="middle">strict + --init</text>
+  <rect x="425.7" y="330.3" width="36.0" height="69.7" rx="3" fill="#93C5FD" stroke="none" stroke-width="1.0"/>
+  <rect x="467.7" y="223.4" width="36.0" height="176.6" rx="3" fill="#334155" stroke="none" stroke-width="1.0"/>
+  <text x="443.7" y="345.3" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#0F172A" text-anchor="middle">195</text>
+  <text x="485.7" y="238.4" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle">494</text>
+  <text x="464.7" y="417.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="600" fill="#0F172A" text-anchor="middle">gVisor (runsc)</text>
+  <text x="464.7" y="431.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="middle">Sentry user kernel</text>
+  <line x1="163.3" y1="162.0" x2="314.0" y2="178.9" stroke="#16A34A" stroke-width="2.4"/>
+  <line x1="314.0" y1="178.9" x2="464.7" y2="170.6" stroke="#16A34A" stroke-width="2.4"/>
+  <circle cx="163.3" cy="162.0" r="5.5" fill="#FFFFFF" stroke="#16A34A" stroke-width="2.5"/>
+  <rect x="142.3" y="141.0" width="42.0" height="13.0" rx="3" fill="#FFFFFF" stroke="none" stroke-width="1.0"/>
+  <text x="163.3" y="151.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#166534" text-anchor="middle">100%</text>
+  <circle cx="314.0" cy="178.9" r="4.5" fill="#FFFFFF" stroke="#16A34A" stroke-width="2.5"/>
+  <rect x="293.0" y="157.9" width="42.0" height="13.0" rx="3" fill="#FFFFFF" stroke="none" stroke-width="1.0"/>
+  <text x="314.0" y="167.9" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#166534" text-anchor="middle">93%</text>
+  <circle cx="464.7" cy="170.6" r="4.5" fill="#FFFFFF" stroke="#16A34A" stroke-width="2.5"/>
+  <rect x="443.7" y="149.6" width="42.0" height="13.0" rx="3" fill="#FFFFFF" stroke="none" stroke-width="1.0"/>
+  <text x="464.7" y="159.6" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="700" fill="#166534" text-anchor="middle">96%</text>
+  <rect x="608.0" y="78.0" width="480.0" height="396.0" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="626.0" y="104.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">业界标准压测：fio 随机 IOPS 与 sysbench CPU 算力</text>
+  <text x="626.0" y="128.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#475569" text-anchor="start">fio 4KB 随机读写 IOPS（--direct=1 · 越高越好）</text>
+  <text x="724.0" y="154.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">bare host</text>
+  <rect x="734.0" y="143.0" width="206.2" height="15.0" rx="3" fill="#94A3B8" stroke="none" stroke-width="1.0"/>
+  <text x="948.2" y="154.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="500" fill="#475569" text-anchor="start">8,144 IOPS</text>
+  <text x="724.0" y="179.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#1D4ED8" text-anchor="end">nano-container</text>
+  <rect x="734.0" y="168.0" width="212.5" height="15.0" rx="3" fill="#2563EB" stroke="none" stroke-width="1.0"/>
+  <text x="954.5" y="179.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#1D4ED8" text-anchor="start">8,396 IOPS</text>
+  <text x="724.0" y="204.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">Docker (runc)</text>
+  <rect x="734.0" y="193.0" width="208.3" height="15.0" rx="3" fill="#334155" stroke="none" stroke-width="1.0"/>
+  <text x="950.3" y="204.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="500" fill="#475569" text-anchor="start">8,227 IOPS</text>
+  <text x="734.0" y="227.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.6" font-weight="400" fill="#92400E" text-anchor="start">gVisor 注：Gofer 忽略 O_DIRECT（走内存缓存）；真实万文件扫描慢 5.1×。</text>
+  <line x1="626.0" y1="246.0" x2="1070.0" y2="246.0" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="626.0" y="268.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#475569" text-anchor="start">sysbench cpu 纯算力吞吐（events/sec · 越高越好）</text>
+  <text x="724.0" y="294.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">bare host</text>
+  <rect x="734.0" y="283.0" width="218.9" height="14.0" rx="3" fill="#94A3B8" stroke="none" stroke-width="1.0"/>
+  <text x="960.9" y="294.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="500" fill="#475569" text-anchor="start">1,441 ev/s</text>
+  <text x="724.0" y="318.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#1D4ED8" text-anchor="end">nano-container</text>
+  <rect x="734.0" y="307.0" width="218.3" height="14.0" rx="3" fill="#2563EB" stroke="none" stroke-width="1.0"/>
+  <text x="960.3" y="318.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#1D4ED8" text-anchor="start">1,438 ev/s</text>
+  <text x="724.0" y="342.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">Docker (runc)</text>
+  <rect x="734.0" y="331.0" width="218.7" height="14.0" rx="3" fill="#334155" stroke="none" stroke-width="1.0"/>
+  <text x="960.7" y="342.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="500" fill="#475569" text-anchor="start">1,440 ev/s</text>
+  <text x="724.0" y="366.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">gVisor (runsc)</text>
+  <rect x="734.0" y="355.0" width="214.7" height="14.0" rx="3" fill="#334155" stroke="none" stroke-width="1.0"/>
+  <text x="956.7" y="366.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="500" fill="#475569" text-anchor="start">1,414 ev/s</text>
+  <rect x="626.0" y="400.0" width="444.0" height="60.0" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="636.0" y="422.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.8" font-weight="700" fill="#0F172A" text-anchor="start">容器赛道诚实架构权衡：</text>
+  <text x="636.0" y="438.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="400" fill="#475569" text-anchor="start">• nano-container 去掉 daemon 较 Docker 快 37×，万文件 git 较 gVisor 快 21×。</text>
+  <text x="636.0" y="454.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="400" fill="#475569" text-anchor="start">• gVisor 的元数据代价换来的是用户态内核防未知宿主内核 0-day 能力。</text>
+</svg>

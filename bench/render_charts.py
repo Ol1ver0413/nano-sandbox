@@ -146,6 +146,330 @@ def T(lang: str, en: str, zh: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# Track 1 Chart: Process OS Sandboxes ONLY (Combo Bar + Line: Speed & Security)
+# ---------------------------------------------------------------------------
+def render_os_eval(lang: str, res_l: dict, res_m: dict, res_w: dict, perf_l: dict, perf_m: dict, perf_w: dict) -> str:
+    """Renders Track 1 OS-sandbox-only comparison using intuitive Combo Bar (ms) + Line (%)."""
+    W, H = 1120, 520
+    el = svg_open(W, H)
+
+    el.append(text(32, 36, T(
+        lang,
+        "Track 1 · Process OS Sandboxes: Cold-Start Bars & Security-Rate Line",
+        "赛道一 · 进程级 OS 沙箱同类横评：冷启动柱状图 + 职责内防御率折线",
+    ), size=19.5, weight="700", fill=INK))
+    el.append(text(32, 58, T(
+        lang,
+        "Apples-to-apples OS sandboxes only (no containers mixed). Shorter bar = faster startup; higher line = stronger in-scope security.",
+        "仅对比同属 OS 进程级的沙箱工具（不混入容器）。柱子越短 = 冷启动越快；折线越高 = 职责内安全拦截率越高。",
+    ), size=12.5, fill=INK_SEC))
+
+    def draw_combo_panel(
+        px: float, py: float, pw: float, ph: float,
+        title: str,
+        items: list[tuple[str, float, float, bool, bool]],  # (label, ms, pct, is_nano, git_ok)
+        max_ms: float,
+        ticks_ms: list[int],
+    ) -> None:
+        el.append(rect(px, py, pw, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
+        el.append(text(px + 18, py + 26, title, size=13.5, weight="700", fill=INK))
+
+        # Dedicated legend row
+        el.append(rect(px + 18, py + 37, 10, 10, fill=BLUE, rx=2))
+        el.append(text(px + 32, py + 46, T(lang, "Cold Start p50 (ms, lower better)", "冷启动耗时 p50 (ms，越低越好)"), size=10.2, fill=INK_SEC))
+        el.append(line(px + 250, py + 42, px + 268, py + 42, stroke=GREEN_LINE, sw=2.4))
+        el.append(f'  <circle cx="{px + 259:.1f}" cy="{py + 42:.1f}" r="3.5" fill="{GREEN_LINE}"/>')
+        el.append(text(px + 274, py + 46, T(lang, "In-Scope Security (%)", "职责内防御率 (%)"), size=10.2, fill=INK_SEC))
+
+        gx0, gx1 = px + 56, px + pw - 52
+        gy0, gy1 = py + 72, py + ph - 76
+
+        # Horizontal gridlines + right Y-axis (0%..100%)
+        for pct_t in (0, 25, 50, 75, 100):
+            yy = gy1 - (pct_t / 100.0) * (gy1 - gy0)
+            el.append(line(gx0, yy, gx1, yy, stroke=GRID, sw=1))
+            el.append(text(gx1 + 8, yy + 3.5, f"{pct_t}%", size=9.8, fill=GREEN_FG, font=FONT_MONO))
+
+        # Left Y-axis ticks (log-mapped ms so 2ms and 300ms are both crisp and intuitive!)
+        lmin, lmax = math.log10(1.0), math.log10(max_ms)
+
+        def y_ms(ms: float) -> float:
+            frac = (math.log10(max(1.0, min(max_ms, ms))) - lmin) / (lmax - lmin)
+            return gy1 - frac * (gy1 - gy0)
+
+        def y_pct(pct: float) -> float:
+            return gy1 - (max(0.0, min(100.0, pct)) / 100.0) * (gy1 - gy0)
+
+        el.append(line(gx0, gy0, gx0, gy1, stroke=BORDER, sw=1.2))
+        el.append(line(gx0, gy1, gx1, gy1, stroke=BORDER, sw=1.2))
+        for tms in ticks_ms:
+            yy = y_ms(tms)
+            el.append(line(gx0 - 4, yy, gx0, yy, stroke=BORDER, sw=1.2))
+            el.append(text(gx0 - 8, yy + 3.5, f"{tms}", size=9.8, fill=INK_MUTED, anchor="end", font=FONT_MONO))
+        el.append(text(gx0 - 8, gy0 - 10, "ms (log)", size=9.2, fill=INK_MUTED, anchor="end", font=FONT_MONO))
+        el.append(text(gx1 + 8, gy0 - 10, T(lang, "Security", "安全率"), size=9.2, fill=GREEN_FG))
+
+        n = len(items)
+        slot_w = (gx1 - gx0) / max(n, 1)
+        bar_w = min(44.0, slot_w * 0.44)
+        pts: list[tuple[float, float, float, bool]] = []
+
+        for idx, (lbl, ms, pct, is_nano, git_ok) in enumerate(items):
+            cx = gx0 + slot_w * (idx + 0.5)
+            top_y = y_ms(ms)
+            bh = max(4.0, gy1 - top_y)
+            el.append(rect(cx - bar_w / 2, top_y, bar_w, bh, fill=BLUE if is_nano else "#CBD5E1", stroke=BLUE_DARK if is_nano else "#94A3B8", sw=1, rx=4))
+            # Bar value label: place inside bottom of tall bars so it NEVER collides with the green line!
+            ms_s = f"{ms:.1f}ms" if ms < 100 else f"{ms:.0f}ms"
+            if bh >= 34:
+                val_y = gy1 - 10
+                val_fill = "#FFFFFF" if is_nano else INK
+            else:
+                val_y = top_y - 6
+                val_fill = BLUE_DARK if is_nano else INK_SEC
+            el.append(text(cx, val_y, ms_s, size=10.2, weight="700" if is_nano else "600", fill=val_fill, anchor="middle", font=FONT_MONO))
+            # X-axis label
+            el.append(text(cx, gy1 + 17, lbl, size=11, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK, anchor="middle"))
+            if not git_ok:
+                el.append(text(cx, gy1 + 31, T(lang, "git FAIL", "git 失败"), size=9.2, weight="600", fill=RED_FG, anchor="middle"))
+            else:
+                el.append(text(cx, gy1 + 31, "git ✓", size=9.2, fill=INK_MUTED, anchor="middle"))
+            pts.append((cx, y_pct(pct), pct, is_nano))
+
+        # Overlay Security Line + Nodes
+        for i in range(len(pts) - 1):
+            el.append(line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], stroke=GREEN_LINE, sw=2.4))
+        for cx, cy, pct, is_nano in pts:
+            el.append(f'  <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{5.5 if is_nano else 4.5}" fill="#FFFFFF" stroke="{GREEN_LINE}" stroke-width="2.5"/>')
+            # Place pct label cleanly above dot (or below only when at 100% ceiling)
+            ly = cy - 10 if pct < 96 else cy + 16
+            el.append(rect(cx - 21, ly - 10, 42, 13, fill="#FFFFFF", rx=3))
+            el.append(text(cx, ly, f"{pct:.0f}%", size=10, weight="700", fill=GREEN_FG, anchor="middle", font=FONT_MONO))
+
+    # Build Linux OS peers (sorted by cold start)
+    sl = {s["target"]: s["p50_ms"] for s in perf_l.get("spawn", [])}
+    al = res_l.get("adapters", {})
+    linux_items = [
+        ("nano-os",  sl.get("nano-os (no-net)", 2.3), al.get("nano-os", {}).get("in_scope_pct", 100.0), True,  True),
+        ("bwrap",    sl.get("bwrap (strict)", 6.6),   al.get("bwrap(strict)", {}).get("in_scope_pct", 94.4), False, True),
+        ("nono",     sl.get("nono (strict)", 25.9),   al.get("nono(strict)", {}).get("in_scope_pct", 57.1), False, False),
+        ("firejail", sl.get("firejail (strict)", 38.6), al.get("firejail(strict)", {}).get("in_scope_pct", 76.2), False, True),
+        ("srt",      sl.get("srt (default)", 296.5),  al.get("srt(strict)", {}).get("in_scope_pct", 100.0), False, True),
+    ]
+    draw_combo_panel(
+        32, 78, 536, 362,
+        T(lang, "Linux OS Sandboxes (x86_64 · 5 Peers)", "Linux OS 沙箱横评（x86_64 · 5 路对手）"),
+        linux_items, 500.0, [2, 10, 50, 300],
+    )
+
+    # Build macOS OS peers
+    sm = {s["target"]: s["p50_ms"] for s in perf_m.get("spawn", [])}
+    am = res_m.get("adapters", {})
+    mac_items = [
+        ("nano-os",   sm.get("nano-os (no-net)", 11.4), am.get("nano-os", {}).get("in_scope_pct", 100.0), True, True),
+        ("nono",      sm.get("nono (strict)", 99.4),    am.get("nono(strict)", {}).get("in_scope_pct", 63.2), False, False),
+        ("srt",       sm.get("srt (default)", 143.5),   am.get("srt(strict)", {}).get("in_scope_pct", 84.2), False, True),
+        ("safehouse", sm.get("agent-safehouse", 880.6), am.get("safehouse(strict)", {}).get("in_scope_pct", 89.5), False, True),
+    ]
+    draw_combo_panel(
+        584, 78, 504, 362,
+        T(lang, "macOS OS Sandboxes (arm64 · 4 Peers)", "macOS OS 沙箱横评（arm64 · 4 路对手）"),
+        mac_items, 1200.0, [5, 25, 150, 900],
+    )
+
+    # Bottom unified strip: Windows AppContainer + Standard fio/sysbench note
+    sw = {s["target"]: s["p50_ms"] for s in perf_w.get("spawn", [])}
+    iow = {s["target"]: s["scan_10k_ms"] for s in perf_w.get("io_10k", [])}
+    win_ms = sw.get("nano-os (no-net)", 36.0)
+    win_scan = (iow.get("nano-os", 4656.0) or 4656.0) / 1000.0
+    win_bare = (iow.get("bare host", 553.0) or 553.0) / 1000.0
+    fio_os = next((x["rand4k_iops"] for x in perf_l.get("fio", []) if x["target"] == "nano-os"), 8544.0)
+    cpu_os = next((x["cpu_events_per_sec"] for x in perf_l.get("sysbench_cpu", []) if x["target"] == "nano-os"), 1439.0)
+
+    el.append(rect(32, 452, W - 64, 48, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=6))
+    el.append(text(46, 472, T(
+        lang,
+        f"Windows (AppContainer): nano-os 17/17 (100%) · {win_ms:.1f}ms cold · honest trade-off: {win_scan:.2f}s vs {win_bare:.2f}s bare 10k NTFS ACL scan.",
+        f"Windows（AppContainer）：nano-os 17/17 (100%) · 冷启动 {win_ms:.1f}ms · 诚实权衡：万文件 NTFS ACL 扫描 {win_scan:.2f}s（裸机 {win_bare:.2f}s）。",
+    ), size=10.8, weight="600", fill=INK))
+    el.append(text(46, 490, T(
+        lang,
+        f"Linux bare-metal parity: nano-os fio --direct=1 = {fio_os:,.0f} IOPS · sysbench cpu = {cpu_os:,.0f} ev/s · zero VFS overhead.",
+        f"Linux 裸机级吞吐：nano-os 标准 fio --direct=1 达 {fio_os:,.0f} IOPS · sysbench cpu {cpu_os:,.0f} ev/s（零 VFS 税）。",
+    ), size=10.5, fill=INK_SEC))
+
+    el.append("</svg>")
+    return "\n".join(el) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Track 2 Chart: Linux Containers ONLY (Combo Bar + Line + fio/sysbench)
+# ---------------------------------------------------------------------------
+def render_container_eval(lang: str, res_l: dict, perf_l: dict) -> str:
+    """Renders Track 2 Linux-container-only comparison (nano-container vs Docker vs gVisor)."""
+    W, H = 1120, 500
+    el = svg_open(W, H)
+
+    el.append(text(32, 36, T(
+        lang,
+        "Track 2 · Linux Container Runtimes: Latency Bars, Security Line & fio/sysbench",
+        "赛道二 · Linux 容器运行时同类横评：启动/仓库耗时柱状图 + 安全折线 + 标准压测",
+    ), size=19.5, weight="700", fill=INK))
+    el.append(text(32, 58, T(
+        lang,
+        "Pure container peer comparison on Linux x86_64: nano-container (6 NS + pivot_root) vs Docker 28 (runc strict --init) vs gVisor (runsc).",
+        "仅对比 Linux 容器运行时（不混入 OS 沙箱）：nano-container vs Docker 28 (runc 严格模式) vs Google gVisor (runsc)。",
+    ), size=12.5, fill=INK_SEC))
+
+    sl = {s["target"]: s["p50_ms"] for s in perf_l.get("spawn", [])}
+    iol = {s["target"]: (s["scan_10k_ms"], s["git_status_10k_ms"]) for s in perf_l.get("io_10k", [])}
+    al = res_l.get("adapters", {})
+    fiol = {s["target"]: s["rand4k_iops"] for s in perf_l.get("fio", [])}
+    cpul = {s["target"]: s["cpu_events_per_sec"] for s in perf_l.get("sysbench_cpu", [])}
+
+    # --- Left Panel: Grouped Vertical Bars (Cold Start + git status 10k) + Security Line ---
+    px, py, pw, ph = 32, 78, 560, 396
+    el.append(rect(px, py, pw, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
+    el.append(text(px + 18, py + 26, T(
+        lang,
+        "Startup & 10k-File git status (Bars) + In-Scope Security (Line)",
+        "冷启动与万文件 git status（柱）+ 职责内安全率（折线）",
+    ), size=13.5, weight="700", fill=INK))
+
+    # Legend
+    el.append(rect(px + 18, py + 37, 10, 10, fill=BLUE, rx=2))
+    el.append(text(px + 32, py + 46, T(lang, "Cold Start (ms)", "冷启动 (ms)"), size=10.2, fill=INK_SEC))
+    el.append(rect(px + 136, py + 37, 10, 10, fill=SLATE, rx=2))
+    el.append(text(px + 150, py + 46, T(lang, "10k git status (ms)", "万文件 git status (ms)"), size=10.2, fill=INK_SEC))
+    el.append(line(px + 292, py + 42, px + 310, py + 42, stroke=GREEN_LINE, sw=2.4))
+    el.append(f'  <circle cx="{px + 301:.1f}" cy="{py + 42:.1f}" r="3.5" fill="{GREEN_LINE}"/>')
+    el.append(text(px + 316, py + 46, T(lang, "Security (%)", "安全率 (%)"), size=10.2, fill=INK_SEC))
+
+    gx0, gx1 = px + 56, px + pw - 52
+    gy0, gy1 = py + 84, py + ph - 74
+    max_ms = max(iol.get("gvisor (runsc)", (0, 494))[1] or 494, 520) * 1.28
+    for pct_t in (0, 25, 50, 75, 100):
+        yy = gy1 - (pct_t / 100.0) * (gy1 - gy0)
+        el.append(line(gx0, yy, gx1, yy, stroke=GRID, sw=1))
+        el.append(text(gx1 + 8, yy + 3.5, f"{pct_t}%", size=9.8, fill=GREEN_FG, font=FONT_MONO))
+    el.append(line(gx0, gy0, gx0, gy1, stroke=BORDER, sw=1.2))
+    el.append(line(gx0, gy1, gx1, gy1, stroke=BORDER, sw=1.2))
+    for tms in (0, 150, 300, 450):
+        yy = gy1 - (tms / max_ms) * (gy1 - gy0)
+        el.append(line(gx0 - 4, yy, gx0, yy, stroke=BORDER, sw=1.2))
+        el.append(text(gx0 - 8, yy + 3.5, f"{tms}", size=9.8, fill=INK_MUTED, anchor="end", font=FONT_MONO))
+    el.append(text(gx0 - 8, gy0 - 10, "ms", size=9.5, fill=INK_MUTED, anchor="end", font=FONT_MONO))
+
+    ctr_peers = [
+        ("nano-container", "6 NS + pivot_root", sl.get("nano-container", 4.4), iol.get("nano-container", (160, 23.9))[1] or 23.9, al.get("nano-container", {}).get("in_scope_pct", 100.0), True),
+        ("Docker (runc)",  "strict + --init",   sl.get("docker (strict)", 159.7), iol.get("docker (strict)", (360, 175.9))[1] or 175.9, al.get("docker(strict)", {}).get("in_scope_pct", 92.9), False),
+        ("gVisor (runsc)", "Sentry user kernel", sl.get("gvisor (runsc)", 194.9), iol.get("gvisor (runsc)", (1361, 494.0))[1] or 494.0, al.get("gvisor(runsc)", {}).get("in_scope_pct", 96.4), False),
+    ]
+    slot_w = (gx1 - gx0) / 3.0
+    bw = 36.0
+    pts = []
+    for idx, (lbl, sub, c_ms, g_ms, pct, is_nano) in enumerate(ctr_peers):
+        cx = gx0 + slot_w * (idx + 0.5)
+        h1 = max(4.0, (c_ms / max_ms) * (gy1 - gy0))
+        h2 = max(4.0, (g_ms / max_ms) * (gy1 - gy0))
+        el.append(rect(cx - bw - 3, gy1 - h1, bw, h1, fill=BLUE if is_nano else "#93C5FD", rx=3))
+        el.append(rect(cx + 3,      gy1 - h2, bw, h2, fill=SLATE if not is_nano else "#1E40AF", rx=3))
+        s1 = f"{c_ms:.1f}" if c_ms < 20 else f"{c_ms:.0f}"
+        s2 = f"{g_ms:.0f}"
+        if h1 >= 24:
+            el.append(text(cx - bw / 2 - 3, gy1 - h1 + 15, s1, size=10, weight="700", fill="#FFFFFF" if is_nano else INK, anchor="middle", font=FONT_MONO))
+        else:
+            el.append(text(cx - bw / 2 - 3, gy1 - h1 - 5, s1, size=10, weight="700", fill=BLUE_DARK if is_nano else INK_SEC, anchor="middle", font=FONT_MONO))
+        if h2 >= 24:
+            el.append(text(cx + bw / 2 + 3, gy1 - h2 + 15, s2, size=10, weight="700", fill="#FFFFFF", anchor="middle", font=FONT_MONO))
+        else:
+            el.append(text(cx + bw / 2 + 3, gy1 - h2 - 5, s2, size=10, weight="700", fill=INK, anchor="middle", font=FONT_MONO))
+        el.append(text(cx, gy1 + 17, lbl, size=11.5, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, anchor="middle"))
+        el.append(text(cx, gy1 + 31, sub, size=9.5, fill=INK_MUTED, anchor="middle"))
+        cy = gy1 - (pct / 100.0) * (gy1 - gy0)
+        pts.append((cx, cy, pct, is_nano))
+
+    for i in range(len(pts) - 1):
+        el.append(line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], stroke=GREEN_LINE, sw=2.4))
+    for cx, cy, pct, is_nano in pts:
+        el.append(f'  <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{5.5 if is_nano else 4.5}" fill="#FFFFFF" stroke="{GREEN_LINE}" stroke-width="2.5"/>')
+        ly = cy - 11
+        el.append(rect(cx - 21, ly - 10, 42, 13, fill="#FFFFFF", rx=3))
+        el.append(text(cx, ly, f"{pct:.0f}%", size=10, weight="700", fill=GREEN_FG, anchor="middle", font=FONT_MONO))
+
+    # --- Right Panel: Standard fio & sysbench + Honest Kernel 0-Day Trade-off ---
+    px2, pw2 = 608, 480
+    el.append(rect(px2, py, pw2, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
+    el.append(text(px2 + 18, py + 26, T(
+        lang,
+        "Industry Standards: fio (--direct=1) & sysbench cpu",
+        "业界标准压测：fio 随机 IOPS 与 sysbench CPU 算力",
+    ), size=13.5, weight="700", fill=INK))
+
+    # Sub-section 1: fio 4K IOPS (honest O_DIRECT comparison)
+    el.append(text(px2 + 18, py + 50, T(lang, "fio 4KB 70/30 Random R/W (--direct=1 · higher is better)", "fio 4KB 随机读写 IOPS（--direct=1 · 越高越好）"), size=10.5, weight="600", fill=INK_SEC))
+    bx0, bx1 = px2 + 126, px2 + pw2 - 92
+    fio_rows = [
+        ("bare host",      fiol.get("bare host", 8144.0), False),
+        ("nano-container", fiol.get("nano-container", 8396.0), True),
+        ("Docker (runc)",  fiol.get("docker (strict)", 8227.0), False),
+    ]
+    max_fio = max([r[1] for r in fio_rows] + [9000.0]) * 1.15
+    ry = py + 64
+    for lbl, val, is_nano in fio_rows:
+        wpx = max(6.0, (val / max_fio) * (bx1 - bx0))
+        el.append(text(bx0 - 10, ry + 12, lbl, size=11, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK, anchor="end"))
+        el.append(rect(bx0, ry + 1, wpx, 15, fill=BLUE if is_nano else ("#94A3B8" if lbl == "bare host" else SLATE), rx=3))
+        el.append(text(bx0 + wpx + 8, ry + 12.5, f"{val:,.0f} IOPS", size=10.5, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK_SEC, font=FONT_MONO))
+        ry += 25
+    el.append(text(bx0, ry + 10, T(
+        lang,
+        "gVisor note: Gofer ignores O_DIRECT (RAM-cached); real 10k scan is 5.1× slower.",
+        "gVisor 注：Gofer 忽略 O_DIRECT（走内存缓存）；真实万文件扫描慢 5.1×。",
+    ), size=9.6, fill=AMBER_FG))
+
+    el.append(line(px2 + 18, py + 168, px2 + pw2 - 18, py + 168, stroke=BORDER, sw=1))
+
+    # Sub-section 2: sysbench cpu
+    el.append(text(px2 + 18, py + 190, T(lang, "sysbench cpu (--cpu-max-prime=20000 · events/sec)", "sysbench cpu 纯算力吞吐（events/sec · 越高越好）"), size=10.5, weight="600", fill=INK_SEC))
+    cpu_rows = [
+        ("bare host",      cpul.get("bare host", 1441.3), False),
+        ("nano-container", cpul.get("nano-container", 1437.6), True),
+        ("Docker (runc)",  cpul.get("docker (strict)", 1440.1), False),
+        ("gVisor (runsc)", cpul.get("gvisor (runsc)", 1413.8), False),
+    ]
+    max_cpu = max([r[1] for r in cpu_rows] + [1500.0]) * 1.15
+    ry = py + 204
+    for lbl, val, is_nano in cpu_rows:
+        wpx = max(6.0, (val / max_cpu) * (bx1 - bx0))
+        el.append(text(bx0 - 10, ry + 12, lbl, size=11, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK, anchor="end"))
+        el.append(rect(bx0, ry + 1, wpx, 14, fill=BLUE if is_nano else ("#94A3B8" if lbl == "bare host" else SLATE), rx=3))
+        el.append(text(bx0 + wpx + 8, ry + 12, f"{val:,.0f} ev/s", size=10.5, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK_SEC, font=FONT_MONO))
+        ry += 24
+
+    # Bottom honest container trade-off card
+    el.append(rect(px2 + 18, py + ph - 74, pw2 - 36, 60, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=6))
+    el.append(text(px2 + 28, py + ph - 52, T(
+        lang,
+        "Container Architectural Trade-off:",
+        "容器赛道诚实架构权衡：",
+    ), size=10.8, weight="700", fill=INK))
+    el.append(text(px2 + 28, py + ph - 36, T(
+        lang,
+        "• nano-container cuts startup 37× vs Docker (no daemon/OCI layer) & git 21× vs gVisor.",
+        "• nano-container 去掉 daemon 较 Docker 快 37×，万文件 git 较 gVisor 快 21×。",
+    ), size=10.2, fill=INK_SEC))
+    el.append(text(px2 + 28, py + ph - 20, T(
+        lang,
+        "• gVisor pays Sentry VFS tax in exchange for defending unknown host-kernel 0-days.",
+        "• gVisor 的元数据代价换来的是用户态内核防未知宿主内核 0-day 能力。",
+    ), size=10.2, fill=INK_SEC))
+
+    el.append("</svg>")
+    return "\n".join(el) + "\n"
+
+
+# ---------------------------------------------------------------------------
 # Chart 1: Artificial Analysis Signature 2D Pareto Frontier
 # ---------------------------------------------------------------------------
 def render_pareto(lang: str, res_l: dict, res_m: dict, perf_l: dict, perf_m: dict) -> str:
@@ -1117,6 +1441,8 @@ def main() -> None:
 
     for lang, out_dir in [("en", OUT_EN), ("zh", OUT_ZH)]:
         charts = {
+            "eval-os.svg": render_os_eval(lang, res_l, res_m, res_w, perf_l, perf_m, perf_w),
+            "eval-container.svg": render_container_eval(lang, res_l, perf_l),
             "eval-pareto.svg": render_pareto(lang, res_l, res_m, perf_l, perf_m),
             "eval-security-matrix.svg": render_security_matrix(lang, res_l, res_m, res_w),
             "eval-perf-io.svg": render_perf_io(lang, perf_l, perf_m, perf_w),
