@@ -2,6 +2,9 @@
 resolver = "2"
 members = [
     "crates/nano-os",
+    "crates/nano-container",
+    "crates/nano-wasm",
+    "crates/nano-kvm",
 ]
 
 [workspace.package]

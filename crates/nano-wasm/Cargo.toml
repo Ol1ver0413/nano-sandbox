@@ -1,0 +1,15 @@
+[package]
+name = "nano-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Minimal, cross-platform WebAssembly + WASI capability sandbox with deterministic fuel metering and byte-granular memory caps."
+
+[[bin]]
+name = "nano-wasm"
+path = "src/main.rs"
+
+[dependencies]
+# Pure-Rust WebAssembly interpreter — tiny, auditable, zero JIT/LLVM attack surface, 3-OS native.
+wasmi = "0.40"

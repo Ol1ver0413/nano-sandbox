@@ -1,0 +1,14 @@
+[package]
+name = "nano-kvm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Minimal x86_64 64-bit Long Mode hardware microVM VMM from scratch (~420 LOC pure Rust + /dev/kvm): page tables, guest RAM bounds, VMExit benchmarking, and MMIO/IO escape traps."
+
+[[bin]]
+name = "nano-kvm"
+path = "src/main.rs"
+
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
+libc = "0.2"
