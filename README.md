@@ -1,18 +1,37 @@
 <div align="center">
 
-# nano-sandbox
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg">
+  <img alt="nano-sandbox — Build all four AI Agent Sandbox paradigms from first principles in pure Rust" src="docs/assets/hero-light.svg" width="760">
+</picture>
 
-**Build all four AI Agent Sandbox paradigms from first principles in pure Rust.**
-Process OS (`nano-os`) · Linux Container (`nano-container`) · WebAssembly (`nano-wasm`) · Hardware MicroVM (`nano-kvm`)
+<br/>
 
-![Rust](https://img.shields.io/badge/Rust-2021-18181B?style=flat-square)
-![Platforms](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%7C%20Windows-18181B?style=flat-square)
-![Paradigms](https://img.shields.io/badge/Isolation-4%20Layers-2563EB?style=flat-square)
-![Zero Heavy Crates](https://img.shields.io/badge/Kernel%20%26%20KVM-Pure%20libc-18181B?style=flat-square)
+[![Rust 2021](https://img.shields.io/badge/Rust-2021-18181B?style=flat-square)](Cargo.toml)
+[![Platforms](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%7C%20Windows-18181B?style=flat-square)](#try-it-in-30-seconds)
+[![Pure libc](https://img.shields.io/badge/Kernel%20%26%20KVM-Pure%20libc-18181B?style=flat-square)](#architecture--modular-composition)
+[![Feishu Coursebook](https://img.shields.io/badge/%E9%A3%9E%E4%B9%A6%E6%95%99%E7%A8%8B-%E4%BB%8E%E9%9B%B6%E6%89%8B%E6%90%93%E6%B2%99%E7%AE%B1-2563EB?style=flat-square)](https://icnuvcafo3b9.feishu.cn/docx/T7dDdzuugoaYKQx1L7pcO7d3n6f)
 
-[Architecture & Modules](#architecture--modular-composition) · [Try in 30s](#try-it-in-30-seconds) · [Per-Track Benchmarks](#per-paradigm-industry-benchmarks) · [Study Guide](docs/STUDY_GUIDE.md) · [4 Break-it Labs](docs/LABS.md)
+<p>
+  <a href="#architecture--modular-composition"><b>Architecture &amp; Modules</b></a> &nbsp;·&nbsp;
+  <a href="#try-it-in-30-seconds"><b>Try in 30s</b></a> &nbsp;·&nbsp;
+  <a href="#per-paradigm-industry-benchmarks"><b>Per-Track Benchmarks</b></a> &nbsp;·&nbsp;
+  <a href="docs/STUDY_GUIDE.md"><b>Study Guide</b></a> &nbsp;·&nbsp;
+  <a href="docs/LABS.md"><b>4 Break-it Labs</b></a> &nbsp;·&nbsp;
+  <a href="https://icnuvcafo3b9.feishu.cn/docx/T7dDdzuugoaYKQx1L7pcO7d3n6f"><b>飞书中文手把手教程</b></a>
+</p>
 
 </div>
+
+---
+
+| Crate | Isolation Wall | Native OS | Cold Start (p50) | Core Engine |
+| :--- | :--- | :--- | ---: | ---: |
+| **[`nano-os`](crates/nano-os/src/)** (`nano-sandbox`) | Landlock · Seatbelt · AppContainer | Linux · macOS · Win | **2.29 ms** / **11.4 ms** | 230–417 LOC |
+| **[`nano-container`](crates/nano-container/src/)** | 6 Namespaces · `pivot_root` · PID 1 | Linux | **4.35 ms** | 332 LOC |
+| **[`nano-wasm`](crates/nano-wasm/src/)** | WASI Capability VM · Fuel · Limiter | Linux · macOS · Win | **1.31 ms** (`sg/noop`) | 307 LOC |
+| **[`nano-kvm`](crates/nano-kvm/src/)** | `/dev/kvm` VT-x / EPT · Linux PVH | Linux x86_64 | **108.96 ms** (real Linux) | 326 LOC |
 
 ---
 
@@ -56,7 +75,7 @@ crates/
 ```
 
 <details>
-<summary><b>Inside the Interception Wall: nano-os Pipeline &amp; nano-kvm VMExit Loop</b></summary>
+<summary><b>Inside the Interception Wall: nano-os 3-OS Pipeline &amp; nano-kvm VMExit Loop</b></summary>
 
 ![nano-os Interception Pipeline and nano-kvm VMExit Loop](docs/assets/arch-defense-kvm.svg)
 
@@ -94,7 +113,7 @@ ANTHROPIC_API_KEY=sk-fake ./target/release/nano-sandbox --workspace . -- env | g
 ./target/release/nano-kvm --mode self-test --iters 10000
 ```
 
-> **Hands-on learning path**: Break 1 line of defense on purpose in **[`docs/LABS.md`](docs/LABS.md)** (Labs 1 & 3 run natively on macOS/Linux/Windows in 10 min), then follow **[`docs/STUDY_GUIDE.md`](docs/STUDY_GUIDE.md)** (Layer-0 models → 3-day assembly roadmap → 12 Staff Agent Sandbox interview Q&As).
+> **Hands-on learning path**: Follow the **[飞书中文从零手搓沙箱教程](https://icnuvcafo3b9.feishu.cn/docx/T7dDdzuugoaYKQx1L7pcO7d3n6f)** (step-by-step diagrams, code walkthroughs & chapter exercises), break 1 line of defense on purpose in **[`docs/LABS.md`](docs/LABS.md)** (Labs 1 & 3 run locally on macOS/Linux/Windows in 10 min), or dive into **[`docs/STUDY_GUIDE.md`](docs/STUDY_GUIDE.md)** (Layer-0 models → 3-day assembly → 12 Staff Agent Sandbox interview Q&As).
 
 ---
 
@@ -201,8 +220,11 @@ Compared strictly against KVM VMM peers (`Cloud Hypervisor v55.0`, `QEMU-KVM 8.2
 
 ---
 
-## Go Deeper
+## Learning Resources & Go Deeper
 
-- **[`docs/STUDY_GUIDE.md`](docs/STUDY_GUIDE.md)** — Layer-0 plain-English mental models, 14-term glossary, 3-day code assembly roadmap, `nano-kvm` `730.9 ms → 109.0 ms` postmortem, and **12 Staff-level Agent Sandbox interview Q&As**.
-- **[`docs/LABS.md`](docs/LABS.md)** — **4 five-minute Break-it Labs** (sabotage 1 line of defense, watch the live escape or 600 ms cliff, revert cleanly).
-- **[`catalog/VULNERABILITY_CATALOG.md`](catalog/VULNERABILITY_CATALOG.md)** — Real 2025–2026 sandbox CVEs mapped to deterministic probes `P01–P32`; raw CI JSONs live in [`bench/data/`](bench/data/).
+| Resource | Best For | Link |
+| :--- | :--- | :--- |
+| **飞书中文手把手教程** | 从零理解原理 → 逐模块手搓组装 → 课后破防作业 + 12 道面试真题（含 7 张实景图解） | [**打开飞书云文档 →**](https://icnuvcafo3b9.feishu.cn/docx/T7dDdzuugoaYKQx1L7pcO7d3n6f) |
+| **Study Guide (EN)** | Layer-0 mental models, 14-term glossary, 3-day code roadmap & 12 Staff interview Q&As | [`docs/STUDY_GUIDE.md`](docs/STUDY_GUIDE.md) |
+| **4 Break-it Labs** | Sabotage 1 line of defense, witness the live escape or 600 ms cliff, revert cleanly | [`docs/LABS.md`](docs/LABS.md) |
+| **Vulnerability Catalog & Raw Data** | Real 2025–2026 CVEs mapped to probes `P01–P32` + raw 3-OS CI JSON telemetry | [`catalog/VULNERABILITY_CATALOG.md`](catalog/VULNERABILITY_CATALOG.md) · [`bench/data/`](bench/data/) |
