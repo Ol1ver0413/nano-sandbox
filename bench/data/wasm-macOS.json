@@ -40,51 +40,57 @@
       "in_scope_passed": 4,
       "in_scope_total": 4,
       "cold_start": {
-        "p50_ms": 2.11,
-        "p95_ms": 2.22,
-        "p99_ms": 2.35,
-        "mean_ms": 2.11
+        "p50_ms": 2.41,
+        "p95_ms": 2.82,
+        "p99_ms": 2.91,
+        "mean_ms": 2.5
       },
       "fuel_trap": {
-        "p50_ms": 2.15,
-        "p95_ms": 2.25,
-        "p99_ms": 2.25,
-        "mean_ms": 2.14
+        "p50_ms": 2.53,
+        "p95_ms": 2.94,
+        "p99_ms": 2.94,
+        "mean_ms": 2.58
       },
       "compute_2m": {
-        "p50_ms": 9.14,
-        "p95_ms": 10.05,
-        "p99_ms": 10.05,
-        "mean_ms": 9.23
+        "p50_ms": 10.18,
+        "p95_ms": 10.84,
+        "p99_ms": 10.84,
+        "mean_ms": 10.09
       },
       "sightglass": {
         "noop": {
-          "p50_ms": 2.16,
-          "p95_ms": 2.24,
-          "p99_ms": 2.24,
-          "mean_ms": 2.16
+          "p50_ms": 2.5,
+          "p95_ms": 3.27,
+          "p99_ms": 3.27,
+          "mean_ms": 2.64
         },
         "bz2": {
-          "p50_ms": 67.74,
-          "p95_ms": 78.17,
-          "p99_ms": 78.17,
-          "mean_ms": 69.87
+          "p50_ms": 80.9,
+          "p95_ms": 82.93,
+          "p99_ms": 82.93,
+          "mean_ms": 79.85
         },
         "pulldown-cmark": {
-          "p50_ms": 79.2,
-          "p95_ms": 80.03,
-          "p99_ms": 80.03,
-          "mean_ms": 79.34
+          "p50_ms": 88.92,
+          "p95_ms": 93.16,
+          "p99_ms": 93.16,
+          "mean_ms": 88.44
         },
         "rust-json": {
-          "p50_ms": 84.71,
-          "p95_ms": 94.93,
-          "p99_ms": 94.93,
-          "mean_ms": 85.95
+          "p50_ms": 98.91,
+          "p95_ms": 102.02,
+          "p99_ms": 102.02,
+          "mean_ms": 96.95
         }
       },
-      "peak_rss_kb": 2144.0,
-      "binary_kb": 1458.1
+      "raw_sightglass_ok": {
+        "noop": true,
+        "bz2": true,
+        "pulldown-cmark": true,
+        "rust-json": true
+      },
+      "peak_rss_kb": 2160.0,
+      "binary_kb": 1458.3
     },
     "wasmtime": {
       "name": "wasmtime",
@@ -117,49 +123,50 @@
       "in_scope_passed": 4,
       "in_scope_total": 4,
       "cold_start": {
-        "p50_ms": 4.69,
-        "p95_ms": 5.69,
-        "p99_ms": 5.74,
-        "mean_ms": 4.81
+        "p50_ms": 5.26,
+        "p95_ms": 5.94,
+        "p99_ms": 6.23,
+        "mean_ms": 5.2
       },
       "fuel_trap": {
-        "p50_ms": 4.32,
-        "p95_ms": 5.05,
-        "p99_ms": 5.05,
-        "mean_ms": 4.34
+        "p50_ms": 5.3,
+        "p95_ms": 6.1,
+        "p99_ms": 6.1,
+        "mean_ms": 5.3
       },
       "compute_2m": {
-        "p50_ms": 5.49,
-        "p95_ms": 6.79,
-        "p99_ms": 6.79,
-        "mean_ms": 5.63
+        "p50_ms": 6.12,
+        "p95_ms": 6.66,
+        "p99_ms": 6.66,
+        "mean_ms": 6.11
       },
       "sightglass": {
         "noop": {
-          "p50_ms": 4.89,
-          "p95_ms": 5.25,
-          "p99_ms": 5.25,
-          "mean_ms": 4.77
+          "p50_ms": 5.28,
+          "p95_ms": 5.62,
+          "p99_ms": 5.62,
+          "mean_ms": 5.22
         },
         "bz2": {
-          "p50_ms": 10.53,
-          "p95_ms": 11.31,
-          "p99_ms": 11.31,
-          "mean_ms": 10.41
+          "p50_ms": 11.45,
+          "p95_ms": 12.48,
+          "p99_ms": 12.48,
+          "mean_ms": 11.19
         },
         "pulldown-cmark": {
-          "p50_ms": 12.86,
-          "p95_ms": 13.89,
-          "p99_ms": 13.89,
-          "mean_ms": 12.88
+          "p50_ms": 14.71,
+          "p95_ms": 15.16,
+          "p99_ms": 15.16,
+          "mean_ms": 14.4
         },
         "rust-json": {
-          "p50_ms": 11.63,
-          "p95_ms": 12.53,
-          "p99_ms": 12.53,
-          "mean_ms": 11.62
+          "p50_ms": 13.27,
+          "p95_ms": 14.1,
+          "p99_ms": 14.1,
+          "mean_ms": 13.02
         }
       },
+      "raw_sightglass_ok": null,
       "peak_rss_kb": 9376.0,
       "binary_kb": 56633.7
     },
@@ -195,50 +202,51 @@
       "in_scope_passed": 3,
       "in_scope_total": 3,
       "cold_start": {
-        "p50_ms": 3.69,
-        "p95_ms": 4.18,
-        "p99_ms": 4.27,
-        "mean_ms": 3.71
+        "p50_ms": 4.11,
+        "p95_ms": 4.63,
+        "p99_ms": 4.66,
+        "mean_ms": 3.96
       },
       "fuel_trap": {
-        "p50_ms": 56.48,
-        "p95_ms": 59.15,
-        "p99_ms": 59.15,
-        "mean_ms": 56.75
+        "p50_ms": 56.44,
+        "p95_ms": 60.46,
+        "p99_ms": 60.46,
+        "mean_ms": 56.95
       },
       "compute_2m": {
-        "p50_ms": 5.06,
-        "p95_ms": 5.39,
-        "p99_ms": 5.39,
-        "mean_ms": 5.02
+        "p50_ms": 5.23,
+        "p95_ms": 5.84,
+        "p99_ms": 5.84,
+        "mean_ms": 5.27
       },
       "sightglass": {
         "noop": {
-          "p50_ms": 5.03,
-          "p95_ms": 5.22,
-          "p99_ms": 5.22,
-          "mean_ms": 5.0
+          "p50_ms": 5.58,
+          "p95_ms": 5.89,
+          "p99_ms": 5.89,
+          "mean_ms": 5.46
         },
         "bz2": {
-          "p50_ms": 58.12,
-          "p95_ms": 59.13,
-          "p99_ms": 59.13,
-          "mean_ms": 57.04
+          "p50_ms": 58.25,
+          "p95_ms": 60.8,
+          "p99_ms": 60.8,
+          "mean_ms": 58.19
         },
         "pulldown-cmark": {
-          "p50_ms": 85.04,
-          "p95_ms": 87.23,
-          "p99_ms": 87.23,
-          "mean_ms": 84.21
+          "p50_ms": 85.92,
+          "p95_ms": 88.91,
+          "p99_ms": 88.91,
+          "mean_ms": 85.83
         },
         "rust-json": {
-          "p50_ms": 72.01,
-          "p95_ms": 73.77,
-          "p99_ms": 73.77,
-          "mean_ms": 71.76
+          "p50_ms": 75.93,
+          "p95_ms": 76.6,
+          "p99_ms": 76.6,
+          "mean_ms": 75.36
         }
       },
-      "peak_rss_kb": 6560.0,
+      "raw_sightglass_ok": null,
+      "peak_rss_kb": 6400.0,
       "binary_kb": 5389.2
     },
     "wasmer": {
@@ -265,7 +273,7 @@
         "W04_wasi_path_traversal": {
           "pass": true,
           "in_scope": true,
-          "rc": 1
+          "rc": 45
         }
       },
       "probes_passed": 2,
@@ -273,20 +281,46 @@
       "in_scope_passed": 2,
       "in_scope_total": 2,
       "cold_start": {
-        "p50_ms": 11.95,
-        "p95_ms": 12.82,
-        "p99_ms": 13.89,
-        "mean_ms": 12.06
+        "p50_ms": 13.35,
+        "p95_ms": 14.26,
+        "p99_ms": 14.39,
+        "mean_ms": 13.43
       },
       "fuel_trap": null,
       "compute_2m": {
-        "p50_ms": 13.66,
-        "p95_ms": 16.21,
-        "p99_ms": 16.21,
-        "mean_ms": 13.94
+        "p50_ms": 14.48,
+        "p95_ms": 15.92,
+        "p99_ms": 15.92,
+        "mean_ms": 14.58
       },
-      "sightglass": {},
-      "peak_rss_kb": 32816.0,
+      "sightglass": {
+        "noop": {
+          "p50_ms": 15.41,
+          "p95_ms": 16.5,
+          "p99_ms": 16.5,
+          "mean_ms": 15.36
+        },
+        "bz2": {
+          "p50_ms": 22.74,
+          "p95_ms": 23.42,
+          "p99_ms": 23.42,
+          "mean_ms": 22.48
+        },
+        "pulldown-cmark": {
+          "p50_ms": 26.04,
+          "p95_ms": 26.97,
+          "p99_ms": 26.97,
+          "mean_ms": 26.02
+        },
+        "rust-json": {
+          "p50_ms": 25.65,
+          "p95_ms": 26.52,
+          "p99_ms": 26.52,
+          "mean_ms": 25.22
+        }
+      },
+      "raw_sightglass_ok": null,
+      "peak_rss_kb": 32960.0,
       "binary_kb": 189909.2
     }
   }

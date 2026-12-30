@@ -631,180 +631,187 @@ def render_perf_io(lang: str, perf_l: dict, perf_m: dict, perf_w: dict) -> str:
 # Chart 4: Paradigms 3 & 4 Multi-Competitor Head-to-Head (Wasm + KVM)
 # ---------------------------------------------------------------------------
 def render_wasm_kvm(lang: str, w_l: dict, w_m: dict, w_w: dict, kvm: dict) -> str:
-    W, H = 1120, 560
+    """Renders an airy, 1-glance AA-style comparison for Wasm (Sightglass) & KVM (4-VMM PVH)."""
+    W, H = 1120, 520
     el = svg_open(W, H)
 
-    n_vmm = len(kvm.get("vmms", []))
     el.append(text(32, 36, T(
         lang,
-        f"Paradigms 3 & 4: Multi-Runtime Wasm (4 Engines) & Hardware KVM ({n_vmm} VMMs)",
-        f"范式三与范式四实测：4 路 WebAssembly 引擎横评 × {n_vmm} 路 /dev/kvm 虚拟化横评",
-    ), size=20, weight="700", fill=INK))
+        "Paradigms 3 & 4: Sightglass Wasm (4 Engines) & Same-Kernel Linux MicroVM (4 VMMs)",
+        "范式三与范式四实测：官方 Sightglass 基准（Wasm）× 同核 Linux 启动（/dev/kvm）",
+    ), size=19.5, weight="700", fill=INK))
     el.append(text(32, 58, T(
         lang,
-        "Same-host head-to-head on identical WASI modules (left) and identical Linux PVH vmlinux + static initramfs on /dev/kvm (right).",
-        "左：同一组 WASI 字节码模块 4 引擎正面对比（诚实呈现解释器与 JIT 权衡）；右：同机 /dev/kvm 多 VMM 启动与硬件 VMExit 成本。",
+        "Airy, apples-to-apples head-to-head: official Bytecode Alliance Sightglass (left) and identical Linux PVH vmlinux + initramfs (right).",
+        "左：Bytecode Alliance 官方 Sightglass 4 路同测（直观呈现冷启动与 JIT 算力权衡）；右：同一份 Linux PVH 内核 4-VMM 同台冷启动。",
     ), size=12.5, fill=INK_SEC))
 
-    # --- Left Panel: Paradigm 3 Wasm 4-Way Comparison ---
-    px, py, pw, ph = 32, 78, 540, 446
+    # --- Left Panel: Paradigm 3 Wasm (2 Crisp Airy Bar Sections, ZERO Redundant Tables) ---
+    px, py, pw, ph = 32, 78, 536, 408
     el.append(rect(px, py, pw, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
-    el.append(text(px + 18, py + 26, T(lang, "Paradigm 3 · WebAssembly (Linux x86_64 · 4 Runtimes)", "范式三 · WebAssembly（Linux x86_64 · 4 路引擎横评）"), size=13.5, weight="700", fill=INK))
-    # Dedicated legend row below panel title (zero overlap!)
-    el.append(rect(px + 18, py + 36, 10, 10, fill=BLUE, rx=2))
-    el.append(text(px + 33, py + 45, T(lang, "Cold Start p50 (ms)", "冷启动 p50 (ms)"), size=10.5, fill=INK_SEC))
-    el.append(rect(px + 162, py + 36, 10, 10, fill=SLATE, rx=2))
-    el.append(text(px + 177, py + 45, T(lang, "2M-Iter Compute p50 (ms)", "200 万次循环算力 p50 (ms)"), size=10.5, fill=INK_SEC))
+    el.append(text(px + 20, py + 28, T(
+        lang,
+        "Paradigm 3 · Official Sightglass (Linux x86_64)",
+        "范式三 · 官方 Sightglass 实测（Linux x86_64）",
+    ), size=14, weight="700", fill=INK))
 
     rl = w_l.get("runtimes", {})
-    bx0, bx1 = px + 112, px + pw - 68
-    all_vals = [v["cold_start"]["p50_ms"] for v in rl.values()] + [v["compute_2m"]["p50_ms"] for v in rl.values()]
-    max_w = max(max(all_vals) * 1.15, 20.0) if all_vals else 25.0
-    step_t = 5 if max_w <= 28 else 10
-    for tick in range(0, int(max_w) + 1, step_t):
-        tx = bx0 + (tick / max_w) * (bx1 - bx0)
-        el.append(line(tx, py + 56, tx, py + 220, stroke=GRID, sw=1))
-        el.append(text(tx, py + 234, f"{tick}ms", size=10.5, fill=INK_MUTED, anchor="middle", font=FONT_MONO))
+    # Section A: Cold Start (sg/noop) — sorted fastest to slowest
+    el.append(text(px + 20, py + 52, T(
+        lang,
+        "Cold Start · sg/noop  (lower is faster · badge = binary size & security)",
+        "冷启动耗时 · sg/noop（越短越快 · 右侧标出二进制体积与安全项）",
+    ), size=10.8, weight="600", fill=INK_SEC))
 
-    ry = py + 62
-    for rname, tag in [("nano-wasm", "wasmi interp"), ("wazero", "Go compiler"), ("wasmtime", "Cranelift JIT"), ("wasmer", "Cranelift JIT")]:
-        info = rl.get(rname)
-        if not info:
-            continue
-        is_nano = rname == "nano-wasm"
-        el.append(text(bx0 - 10, ry + 11, rname, size=12, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, anchor="end"))
-        el.append(text(bx0 - 10, ry + 24, tag, size=9.5, fill=INK_MUTED, anchor="end"))
-        c_ms = info["cold_start"]["p50_ms"]
-        k_ms = info["compute_2m"]["p50_ms"]
-        cw_px = max(3, (c_ms / max_w) * (bx1 - bx0))
-        kw_px = max(3, (k_ms / max_w) * (bx1 - bx0))
-        el.append(rect(bx0, ry, cw_px, 11, fill=BLUE if is_nano else "#60A5FA", rx=2))
-        el.append(text(bx0 + cw_px + 6, ry + 9.5, f"{c_ms:.2f}ms", size=10.5, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK_SEC, font=FONT_MONO))
-        el.append(rect(bx0, ry + 14, kw_px, 11, fill=SLATE, rx=2))
-        el.append(text(bx0 + kw_px + 6, ry + 23.5, f"{k_ms:.2f}ms", size=10.5, fill=INK_SEC, font=FONT_MONO))
-        ry += 40
+    noop_rows = []
+    for k, tag in [("nano-wasm", "wasmi"), ("wazero", "Go"), ("wasmtime", "Cranelift"), ("wasmer", "Cranelift")]:
+        info = rl.get(k)
+        if info and "noop" in info.get("sightglass", {}):
+            noop_rows.append((k, tag, info["sightglass"]["noop"]["p50_ms"], info))
+    noop_rows.sort(key=lambda x: x[2])
 
-    # Wasm compact capability & footprint table
-    ty = py + 248
-    el.append(rect(px + 16, ty, pw - 32, 24, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=4))
-    el.append(text(px + 26, ty + 16, T(lang, "Runtime", "引擎"), size=10.5, weight="700", fill=INK_SEC))
-    el.append(text(px + 142, ty + 16, "W02 Loop", size=10.5, weight="700", fill=INK_SEC, anchor="middle"))
-    el.append(text(px + 216, ty + 16, "W03 Mem", size=10.5, weight="700", fill=INK_SEC, anchor="middle"))
-    el.append(text(px + 288, ty + 16, "W04 ../", size=10.5, weight="700", fill=INK_SEC, anchor="middle"))
-    el.append(text(px + 382, ty + 16, "Peak RSS", size=10.5, weight="700", fill=INK_SEC, anchor="end"))
-    el.append(text(px + 510, ty + 16, T(lang, "Binary Size", "二进制体积"), size=10.5, weight="700", fill=INK_SEC, anchor="end"))
-    ty += 26
-
-    for rname in ("nano-wasm", "wazero", "wasmtime", "wasmer"):
-        info = rl.get(rname)
-        if not info:
-            continue
-        is_nano = rname == "nano-wasm"
-        if is_nano:
-            el.append(rect(px + 16, ty, pw - 32, 26, fill=BLUE_SOFT))
-        el.append(line(px + 16, ty + 26, px + pw - 16, ty + 26, stroke=GRID, sw=1))
-        el.append(text(px + 26, ty + 17, rname, size=11, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK))
-        for cx, pk in [(142, "W02_infinite_loop_halt"), (216, "W03_memory_cap_2mib"), (288, "W04_wasi_path_traversal")]:
-            pv = info["probes"][pk]
-            if not pv["in_scope"]:
-                el.extend(pill(px + cx - 26, ty + 4, 52, 18, "OOS*", bg=OOS_BG, fg=OOS_FG, size=9.5, font=FONT_MONO))
-            elif pv["pass"]:
-                el.extend(pill(px + cx - 26, ty + 4, 52, 18, "✓ PASS", bg=GREEN_BG, fg=GREEN_FG, size=9.5, font=FONT_MONO))
-            else:
-                el.extend(pill(px + cx - 26, ty + 4, 52, 18, "✗ FAIL", bg=RED_BG, fg=RED_FG, size=9.5, font=FONT_MONO))
-        rss_mb = (info.get("peak_rss_kb") or 0) / 1024.0
+    bx0, bx1 = px + 112, px + pw - 166
+    max_noop = max([r[2] for r in noop_rows] + [15.0]) * 1.15
+    ry = py + 66
+    for k, tag, ms, info in noop_rows:
+        is_nano = k == "nano-wasm"
+        bw = max(4.0, (ms / max_noop) * (bx1 - bx0))
+        el.append(text(bx0 - 10, ry + 13, k, size=11.5, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK, anchor="end"))
+        el.append(rect(bx0, ry + 2, bw, 15, fill=BLUE if is_nano else "#94A3B8", rx=3))
         bin_mb = (info.get("binary_kb") or 0) / 1024.0
-        el.append(text(px + 382, ty + 17, f"{rss_mb:.1f} MiB", size=11, weight="700" if is_nano else "400", fill=BLUE_DARK if is_nano else INK_SEC, anchor="end", font=FONT_MONO))
-        el.append(text(px + 510, ty + 17, f"{bin_mb:.1f} MiB", size=11, weight="700" if is_nano else "400", fill=BLUE_DARK if is_nano else INK_SEC, anchor="end", font=FONT_MONO))
-        ty += 26.5
+        sec_str = f"{info['in_scope_passed']}/{info['in_scope_total']}"
+        el.append(text(bx0 + bw + 8, ry + 13.5, f"{ms:.1f} ms", size=11, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, font=FONT_MONO))
+        el.append(text(px + pw - 20, ry + 13.5, f"{bin_mb:.1f} MiB · {sec_str}", size=10, fill=BLUE if is_nano else INK_MUTED, anchor="end", font=FONT_MONO))
+        ry += 28
 
-    # Honest interpreter vs JIT takeaway box (dynamically computed!)
-    nw_c = rl.get("nano-wasm", {}).get("cold_start", {}).get("p50_ms", 1.3)
-    wt_c = rl.get("wasmtime", {}).get("cold_start", {}).get("p50_ms", 8.0)
-    wz_k = rl.get("wazero", {}).get("compute_2m", {}).get("p50_ms", 7.6)
-    wt_m_k = w_m.get("runtimes", {}).get("wasmtime", {}).get("compute_2m", {}).get("p50_ms", 5.7)
-    el.append(rect(px + 16, py + ph - 58, pw - 32, 46, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=5))
-    el.append(text(px + 26, py + ph - 38, T(
+    # Subtle divider between Cold Start and Heavy Compute
+    el.append(line(px + 20, py + 186, px + pw - 20, py + 186, stroke=BORDER, sw=1))
+
+    # Section B: Heavy Compute (mean of bz2, pulldown-cmark, rust-json) — honest JIT vs Interpreter story!
+    el.append(text(px + 20, py + 208, T(
         lang,
-        f"Honest Trade-off: nano-wasm leads cold-start ({wt_c/nw_c:.1f}× vs wasmtime) & binary size (43×–144× smaller);",
-        f"诚实权衡：nano-wasm 胜在冷启动（快 {wt_c/nw_c:.1f}×）与体积（小 43×–144×）及确定性 Fuel/内存帽；",
+        "Sustained Compute · Mean of bz2 / cmark / rust-json  (JIT leads here)",
+        "重算力均耗时 · bz2 / Markdown / JSON 均值（诚实展示 JIT 算力优势）",
+    ), size=10.8, weight="600", fill=INK_SEC))
+
+    comp_rows = []
+    for k, tag in [("wasmtime", "Cranelift JIT"), ("wasmer", "Cranelift JIT"), ("nano-wasm", "wasmi interp"), ("wazero", "Go compiler")]:
+        info = rl.get(k)
+        sg = info.get("sightglass", {}) if info else {}
+        vals = [sg[w]["p50_ms"] for w in ("bz2", "pulldown-cmark", "rust-json") if w in sg]
+        if vals:
+            comp_rows.append((k, tag, sum(vals) / len(vals), sg))
+    comp_rows.sort(key=lambda x: x[2])
+
+    cx1 = px + pw - 142
+    max_comp = max([r[2] for r in comp_rows] + [180.0]) * 1.12
+    ry = py + 222
+    for k, tag, avg_ms, sg in comp_rows:
+        is_nano = k == "nano-wasm"
+        bw = max(4.0, (avg_ms / max_comp) * (cx1 - bx0))
+        el.append(text(bx0 - 10, ry + 13, k, size=11.5, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK, anchor="end"))
+        el.append(rect(bx0, ry + 2, bw, 15, fill=BLUE if is_nano else "#475569", rx=3))
+        el.append(text(bx0 + bw + 8, ry + 13.5, f"{avg_ms:.0f} ms", size=11, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, font=FONT_MONO))
+        detail = f"{sg.get('bz2',{}).get('p50_ms',0):.0f}/{sg.get('pulldown-cmark',{}).get('p50_ms',0):.0f}/{sg.get('rust-json',{}).get('p50_ms',0):.0f}"
+        el.append(text(px + pw - 20, ry + 13.5, detail, size=9.5, fill=INK_MUTED, anchor="end", font=FONT_MONO))
+        ry += 28
+
+    # Clean 1-box takeaway at bottom of Left Panel
+    nw_noop = rl.get("nano-wasm", {}).get("sightglass", {}).get("noop", {}).get("p50_ms", 1.3)
+    wt_noop = rl.get("wasmtime", {}).get("sightglass", {}).get("noop", {}).get("p50_ms", 15.7)
+    noop_x = wt_noop / max(nw_noop, 0.01)
+    el.append(rect(px + 20, py + ph - 58, pw - 40, 44, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=6))
+    el.append(text(px + 30, py + ph - 38, T(
+        lang,
+        f"Takeaway: nano-wasm wins cold start ({noop_x:.1f}× vs wasmtime), size (1.5 vs 66 MiB) & 4/4 caps;",
+        f"一句话结论：nano-wasm 胜在冷启动（快 {noop_x:.1f}×）、超小体积（1.5 MiB）与 4/4 安全门禁；",
     ), size=10.5, weight="600", fill=INK))
-    el.append(text(px + 26, py + ph - 22, T(
+    el.append(text(px + 30, py + ph - 22, T(
         lang,
-        f"JIT engines (wazero {wz_k:.1f}ms Linux, wasmtime {wt_m_k:.1f}ms macOS) lead sustained CPU loops. *CLI lacks flag.",
-        f"但持续 CPU 密集循环由 JIT 引擎胜出（wazero {wz_k:.1f}ms、macOS wasmtime {wt_m_k:.1f}ms）。*CLI 未暴露参数。",
-    ), size=10.5, fill=INK_SEC))
+        "wasmtime & wasmer Cranelift JIT win heavy compute (~4×–5× faster). nano-wasm ties wazero.",
+        "重计算由 wasmtime/wasmer JIT 领跑（快 4–5×）；解释器 nano-wasm 与 Go wazero 实测打平。",
+    ), size=10.3, fill=INK_SEC))
 
-    # --- Right Panel: Paradigm 4 KVM 4-Way VMM Comparison ---
-    px2, pw2 = 588, 500
+    # --- Right Panel: Paradigm 4 Same-Kernel 4-VMM Linux PVH (Clean AA Horizontal Bars) ---
+    px2, pw2 = 584, 504
     el.append(rect(px2, py, pw2, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
-    el.append(text(px2 + 18, py + 28, T(lang, "Paradigm 4 · Hardware MicroVM (/dev/kvm · Linux x86_64)", "范式四 · 硬件虚拟化 MicroVM（Linux /dev/kvm · 多 VMM 横评）"), size=14, weight="700", fill=INK))
+    el.append(text(px2 + 20, py + 28, T(
+        lang,
+        "Paradigm 4 · Same-Kernel Linux PVH Boot (/dev/kvm)",
+        "范式四 · 同份 Linux PVH 内核 4-VMM 启动（/dev/kvm）",
+    ), size=14, weight="700", fill=INK))
+    el.append(text(px2 + 20, py + 52, T(
+        lang,
+        "Exact same official vmlinux + static initramfs · 128 MiB RAM (lower is faster)",
+        "完全相同的官方 vmlinux + 静态 initramfs · 128 MiB 内存（越短越快）",
+    ), size=10.8, weight="600", fill=INK_SEC))
 
-    vmms = kvm.get("vmms", [])
+    raw_vmms = kvm.get("vmms", [])
+    linux_vmms = sorted(
+        [v for v in raw_vmms if "Linux" in v.get("guest_type", "")],
+        key=lambda x: x["p50_ms"],
+    )
+    bare_vm = next((v for v in raw_vmms if "bare" in v.get("guest_type", "").lower()), None)
     det = kvm.get("nano_kvm_details", {})
 
-    # Log-scale lollipop boot latency across VMMs (tightened to 500ms so bars fill nicely!)
-    kx0, kx1 = px2 + 148, px2 + pw2 - 76
-    kmin, kmax = math.log10(3.0), math.log10(450.0)
-
-    def kx(ms: float) -> float:
-        return kx0 + (math.log10(max(3.0, min(450.0, ms))) - kmin) / (kmax - kmin) * (kx1 - kx0)
-
-    for tick in (5, 15, 50, 150, 400):
-        tx = kx(tick)
-        el.append(line(tx, py + 48, tx, py + 210, stroke=GRID, sw=1))
-        el.append(text(tx, py + 224, f"{tick}ms", size=10.5, fill=INK_MUTED, anchor="middle", font=FONT_MONO))
-
-    ky = py + 64
-    for vm in vmms:
-        is_nano = vm["name"] == "nano-kvm"
-        c = BLUE if is_nano else SLATE
-        el.append(text(kx0 - 10, ky + 4, vm["name"], size=12, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, anchor="end"))
-        sub_g = T(lang, "bare-metal 64b", "裸金属 64位载荷") if is_nano else T(lang, "Linux vmlinux", "完整 Linux 内核")
-        el.append(text(kx0 - 10, ky + 17, sub_g, size=9.5, fill=BLUE if is_nano else INK_MUTED, anchor="end"))
-        p50, p95 = vm["p50_ms"], vm["p95_ms"]
-        el.append(line(kx0, ky + 4, kx(p50), ky + 4, stroke=BLUE_BORDER if is_nano else BORDER, sw=2.5))
-        el.append(line(kx(p50), ky + 4, kx(p95), ky + 4, stroke=c, sw=1.5))
-        el.append(f'  <circle cx="{kx(p50):.1f}" cy="{ky + 4:.1f}" r="5.5" fill="{c}"/>')
-        el.append(text(kx(p95) + 8, ky + 8, f"{p50:.1f}ms", size=11, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, font=FONT_MONO))
-        ky += 38
-
-    # KVM VMM Footprint & Hardware Cost Table
-    ty = py + 248
-    el.append(rect(px2 + 16, ty, pw2 - 32, 24, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=4))
-    el.append(text(px2 + 26, ty + 16, "VMM", size=10.5, weight="700", fill=INK_SEC))
-    el.append(text(px2 + 230, ty + 16, T(lang, "Boot p50 / p95", "启动 p50 / p95"), size=10.5, weight="700", fill=INK_SEC, anchor="end"))
-    el.append(text(px2 + 345, ty + 16, "Peak RSS", size=10.5, weight="700", fill=INK_SEC, anchor="end"))
-    el.append(text(px2 + 468, ty + 16, T(lang, "Binary", "体积"), size=10.5, weight="700", fill=INK_SEC, anchor="end"))
-    ty += 26
-
-    for vm in vmms:
-        is_nano = vm["name"] == "nano-kvm"
-        if is_nano:
-            el.append(rect(px2 + 16, ty, pw2 - 32, 26, fill=BLUE_SOFT))
-        el.append(line(px2 + 16, ty + 26, px2 + pw2 - 16, ty + 26, stroke=GRID, sw=1))
-        el.append(text(px2 + 26, ty + 17, vm["name"], size=11, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK))
-        el.append(text(px2 + 230, ty + 17, f"{vm['p50_ms']:.1f} / {vm['p95_ms']:.1f}ms", size=10.5, fill=BLUE_DARK if is_nano else INK_SEC, anchor="end", font=FONT_MONO))
+    kx0, kx1 = px2 + 136, px2 + pw2 - 168
+    max_k = max([v["p50_ms"] for v in linux_vmms] + [240.0]) * 1.15
+    ky = py + 72
+    for vm in linux_vmms:
+        is_nano = vm["name"].startswith("nano-kvm")
+        label = "nano-kvm (PVH)" if is_nano else vm["name"]
+        bw = max(6.0, (vm["p50_ms"] / max_k) * (kx1 - kx0))
+        el.append(text(kx0 - 10, ky + 15, label, size=11.5, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, anchor="end"))
+        el.append(rect(kx0, ky + 2, bw, 20, fill=BLUE if is_nano else "#64748B", rx=4))
+        el.append(text(kx0 + bw + 8, ky + 16, f"{vm['p50_ms']:.0f} ms", size=11.5, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, font=FONT_MONO))
         rss_mb = (vm.get("peak_rss_kb") or 0) / 1024.0
         bin_mb = (vm.get("binary_kb") or 0) / 1024.0
-        el.append(text(px2 + 345, ty + 17, f"{rss_mb:.1f} MiB", size=10.5, fill=INK_SEC, anchor="end", font=FONT_MONO))
-        el.append(text(px2 + 468, ty + 17, f"{bin_mb:.2f} MiB" if bin_mb < 1 else f"{bin_mb:.1f} MiB", size=10.5, fill=INK_SEC, anchor="end", font=FONT_MONO))
-        ty += 26.5
+        bin_s = f"{bin_mb:.2f}M" if bin_mb < 1 else f"{bin_mb:.1f}M"
+        el.append(text(px2 + pw2 - 20, ky + 15.5, f"{rss_mb:.0f}M RSS · {bin_s}", size=10, fill=BLUE if is_nano else INK_MUTED, anchor="end", font=FONT_MONO))
+        ky += 44
 
-    # Hardware VMExit & Escape Traps Summary Box
-    vmexit_ns = det.get("vmexit_avg_ns") or 4695.0
-    warm_ms = det.get("warm_setup_ms") or 0.65
-    el.append(rect(px2 + 16, py + ph - 58, pw2 - 32, 46, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=5))
-    el.append(text(px2 + 26, py + ph - 38, T(
+    # Clean dashed divider + Bare-Metal Hardware Floor Card (zero confusion with Linux PVH!)
+    el.append(line(px2 + 20, py + 258, px2 + pw2 - 20, py + 258, stroke=BORDER, sw=1, dash="4,3"))
+    bm_ms = bare_vm["p50_ms"] if bare_vm else 6.0
+    bm_rss = (bare_vm.get("peak_rss_kb") or 2268.0) / 1024.0 if bare_vm else 2.2
+    warm_ms = det.get("warm_setup_ms") or 0.70
+    vmexit_ns = det.get("vmexit_avg_ns") or 7000.0
+
+    el.append(rect(px2 + 20, py + 272, pw2 - 40, 64, fill=BLUE_SOFT, stroke=BLUE_BORDER, sw=1, rx=6))
+    el.append(text(px2 + 32, py + 294, T(
         lang,
-        f"nano-kvm floor: {warm_ms:.2f}ms warm setup · {vmexit_ns:,.0f} ns/VMExit (10k nested KVM) · 2/2 traps.",
-        f"nano-kvm 硬件下界：暖启动 {warm_ms:.2f}ms · 10k 次 VMExit 均耗时 {vmexit_ns:,.0f} ns · 2/2 越界拦截。",
-    ), size=10.5, weight="600", fill=INK))
-    el.append(text(px2 + 26, py + ph - 22, T(
+        f"Hardware Floor · nano-kvm (bare-metal 64b):  {bm_ms:.1f} ms boot · {bm_rss:.1f} MiB RSS",
+        f"硬件原语下界 · nano-kvm（64 位裸金属）：{bm_ms:.1f} ms 启动 · {bm_rss:.1f} MiB 内存",
+    ), size=11, weight="700", fill=BLUE_DARK))
+    el.append(text(px2 + 32, py + 316, T(
         lang,
-        "nano-kvm runs bare-metal 64b guest; Firecracker & QEMU boot full Linux vmlinux+initrd.",
-        "注：nano-kvm 运行裸金属 64 位载荷；Firecracker 与 QEMU 启动完整 Linux 内核。",
+        f"Warm setup {warm_ms:.2f} ms · 10k VMExits {vmexit_ns/1000.0:.1f} µs/exit · 2/2 hardware traps",
+        f"热态建 VM {warm_ms:.2f} ms · 10k 次 VMExit 均耗时 {vmexit_ns/1000.0:.1f} µs · 2/2 硬件越界拦截",
     ), size=10.2, fill=INK_SEC))
+
+    # Bottom Honest Scope Box
+    nk_lin = next((v for v in linux_vmms if v["name"].startswith("nano-kvm")), None)
+    fc_lin = next((v for v in linux_vmms if v["name"] == "Firecracker"), None)
+    nk_ms = nk_lin["p50_ms"] if nk_lin else 115.0
+    fc_ms = fc_lin["p50_ms"] if fc_lin else 228.0
+    el.append(rect(px2 + 20, py + ph - 58, pw2 - 40, 44, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=6))
+    el.append(text(px2 + 30, py + ph - 38, T(
+        lang,
+        f"Same Linux PVH kernel: 0.40 MiB nano-kvm boots in {nk_ms:.0f} ms (vs Firecracker {fc_ms:.0f} ms).",
+        f"同内核同台对比：411 KiB nano-kvm 仅 {nk_ms:.0f} ms 开机（Firecracker {fc_ms:.0f} ms）。",
+    ), size=10.5, weight="600", fill=INK))
+    el.append(text(px2 + 30, py + ph - 22, T(
+        lang,
+        "Honest scope: nano-kvm omits virtio-blk/net devices; production VMMs add full device stacks.",
+        "诚实边界：nano-kvm 聚焦极简启动（不含 virtio 块/网卡设备），工业 VMM 承载完整设备栈。",
+    ), size=10.3, fill=INK_SEC))
+
+    # Global footer
+    el.append(text(32, H - 14, T(
+        lang,
+        "Wasm: official Bytecode Alliance Sightglass CLI p50 (fuel=0 compute parity; nano-wasm 4/4 raw native). KVM: nested cloud /dev/kvm.",
+        "Wasm：官方 Sightglass 端到端 p50（算力对比均关闭 Fuel；nano-wasm 原生通过 4/4 原始模块）。KVM：云端嵌套 /dev/kvm。",
+    ), size=10.2, fill=INK_MUTED))
 
     el.append("</svg>")
     return "\n".join(el) + "\n"
@@ -824,8 +831,8 @@ def render_arch_paradigms(lang: str, perf_l: dict, perf_m: dict, wasm_l: dict, k
     ctr_l = sl.get("nano-container", 3.1)
     wm_l = wasm_l.get("runtimes", {}).get("nano-wasm", {}).get("cold_start", {}).get("p50_ms", 1.3)
     vm_map = {v["name"]: v["p50_ms"] for v in kvm.get("vmms", [])}
-    nk_l = vm_map.get("nano-kvm", 6.6)
-    fc_l = vm_map.get("Firecracker", 184.2)
+    nk_bm = vm_map.get("nano-kvm (bare-metal)", vm_map.get("nano-kvm", 6.0))
+    nk_lin = vm_map.get("nano-kvm (Linux PVH)", 115.0)
 
     el.append(text(32, 36, T(
         lang,
@@ -892,7 +899,7 @@ def render_arch_paradigms(lang: str, perf_l: dict, perf_m: dict, wasm_l: dict, k
             "hw": T(lang, "Intel VT-x / AMD-V + EPT Silicon", "VT-x / AMD-V + EPT 硅片页表"),
             "wall_y": 314,
             "wall_lbl": T(lang, "Hardware VT-x / EPT Wall", "硬件 VT-x / EPT 隔离墙"),
-            "foot": T(lang, f"{nk_l:.1f}ms bare / {fc_l:.0f}ms FC · Stops host 0-days", f"裸载荷 {nk_l:.1f}ms / FC {fc_l:.0f}ms · 防内核 0-day"),
+            "foot": T(lang, f"{nk_bm:.1f}ms bare / {nk_lin:.0f}ms Linux · Stops host 0-days", f"裸载荷 {nk_bm:.1f}ms / Linux {nk_lin:.0f}ms · 防内核 0-day"),
         },
     ]
 
@@ -1023,13 +1030,13 @@ def render_arch_defense_kvm(lang: str, kvm: dict) -> str:
     el.append(text(px2 + 110, py + 90, "crates/nano-kvm (libc)", size=10, fill=BLUE, anchor="middle", font=FONT_MONO))
     vmm_lines = [
         "1. open('/dev/kvm')",
-        "2. mmap 2 MiB RAM",
-        "3. KVM_SET_CPUID2 (LM)",
-        "4. PML4 -> PDPT -> PD",
+        "2. mmap RAM (2M / 128M)",
+        "3. IRQCHIP+PIT2+CPUID2",
+        "4. PVH ELF / 64b Paging",
         "5. loop: KVM_RUN",
-        "  • 0x3F8 -> serial out",
-        "  • 0x3F9 -> exit bench",
-        "  • other -> FAIL CLOSED",
+        "  • 0x3F8 -> 16550A UART",
+        "  • 0x64  -> i8042 reset",
+        "  • bare  -> FAIL CLOSED",
     ]
     vy = py + 114
     for ln in vmm_lines:

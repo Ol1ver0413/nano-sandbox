@@ -60,13 +60,13 @@
   <text x="698.0" y="152.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#1D4ED8" text-anchor="middle">宿主机用户态 VMM</text>
   <text x="698.0" y="168.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#2563EB" text-anchor="middle">crates/nano-kvm (libc)</text>
   <text x="612.0" y="192.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start">1. open('/dev/kvm')</text>
-  <text x="612.0" y="212.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start">2. mmap 2 MiB RAM</text>
-  <text x="612.0" y="232.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start">3. KVM_SET_CPUID2 (LM)</text>
-  <text x="612.0" y="252.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start">4. PML4 -&gt; PDPT -&gt; PD</text>
+  <text x="612.0" y="212.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start">2. mmap RAM (2M / 128M)</text>
+  <text x="612.0" y="232.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start">3. IRQCHIP+PIT2+CPUID2</text>
+  <text x="612.0" y="252.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start">4. PVH ELF / 64b Paging</text>
   <text x="612.0" y="272.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start">5. loop: KVM_RUN</text>
-  <text x="612.0" y="292.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">  • 0x3F8 -&gt; serial out</text>
-  <text x="612.0" y="312.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">  • 0x3F9 -&gt; exit bench</text>
-  <text x="612.0" y="332.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">  • other -&gt; FAIL CLOSED</text>
+  <text x="612.0" y="292.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">  • 0x3F8 -&gt; 16550A UART</text>
+  <text x="612.0" y="312.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">  • 0x64  -&gt; i8042 reset</text>
+  <text x="612.0" y="332.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">  • bare  -&gt; FAIL CLOSED</text>
   <line x1="838.0" y1="126.0" x2="838.0" y2="370.0" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="5,3"/>
   <rect x="797.0" y="132.0" width="82.0" height="22.0" rx="4" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.0"/>
   <text x="838.0" y="146.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#991B1B" text-anchor="middle">VT-x / EPT</text>
@@ -79,7 +79,7 @@
   <rect x="811.0" y="251.0" width="54.0" height="16.0" rx="3" fill="#FFFFFF" stroke="none" stroke-width="1.0"/>
   <text x="838.0" y="263.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#991B1B" text-anchor="middle">VMExit</text>
   <rect x="808.0" y="280.0" width="60.0" height="16.0" rx="3" fill="#FFFFFF" stroke="none" stroke-width="1.0"/>
-  <text x="838.0" y="292.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">~6.0 µs</text>
+  <text x="838.0" y="292.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">~8.3 µs</text>
   <rect x="884.0" y="130.0" width="186.0" height="232.0" rx="6" fill="#FFFFFF" stroke="#334155" stroke-width="1.5"/>
   <text x="977.0" y="152.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">64 位客户机 (Ring 0)</text>
   <text x="977.0" y="168.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">VMX Non-Root Mode</text>
