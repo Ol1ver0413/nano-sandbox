@@ -94,16 +94,17 @@ pub fn apply_child_rlimits(limits: &ChildLimits) -> io::Result<()> {
     Ok(())
 }
 
-fn set_rlimit(resource: libc::c_int, value: u64) -> io::Result<()> {
+#[cfg(target_os = "linux")]
+type RlimitRes = libc::__rlimit_resource_t;
+#[cfg(not(target_os = "linux"))]
+type RlimitRes = libc::c_int;
+
+fn set_rlimit(resource: RlimitRes, value: u64) -> io::Result<()> {
     let lim = libc::rlimit {
         rlim_cur: value as libc::rlim_t,
         rlim_max: value as libc::rlim_t,
     };
-    #[cfg(target_os = "linux")]
-    let res = resource as libc::__rlimit_resource_t;
-    #[cfg(not(target_os = "linux"))]
-    let res = resource;
-    if unsafe { libc::setrlimit(res, &lim) } != 0 {
+    if unsafe { libc::setrlimit(resource, &lim) } != 0 {
         Err(io::Error::last_os_error())
     } else {
         Ok(())
