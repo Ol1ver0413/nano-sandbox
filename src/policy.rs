@@ -133,6 +133,7 @@ pub fn normalize_request_host(raw: &str) -> Result<String, String> {
     Ok(lower)
 }
 
+#[cfg(target_os = "macos")]
 pub fn ancestor_dirs(path: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut cur = path.parent();
