@@ -105,7 +105,27 @@ pub fn setup_and_pivot(cfg: &ContainerConfig, staging_dir: &Path) -> Result<(), 
         assemble_minimal_tmpfs_root(staging_dir, &cfg.workspace)?
     };
 
-    // 3. `pivot_root(new_root, new_root/.oldroot)` -> `chdir("/")` -> unmount & remove `/.oldroot`.
+    // 3. Mount fresh `/proc` scoped to this container's PID namespace BEFORE `umount2("/.oldroot")`.
+    //    Linux kernel's `fs_fully_visible()` requires an existing unmasked `proc` mount to be
+    //    visible in the current mount namespace when mounting a new `proc` unprivileged (P30).
+    let proc_dst = new_root.join("proc");
+    let _ = fs::create_dir_all(&proc_dst);
+    let c_proc = CString::new("proc").unwrap();
+    let c_proc_dir = cstr(&proc_dst)?;
+    if unsafe {
+        libc::mount(
+            c_proc.as_ptr(),
+            c_proc_dir.as_ptr(),
+            c_proc.as_ptr(),
+            libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC,
+            std::ptr::null(),
+        )
+    } != 0
+    {
+        return Err(format!("mount /proc: {}", io::Error::last_os_error()));
+    }
+
+    // 4. `pivot_root(new_root, new_root/.oldroot)` -> `chdir("/")` -> unmount & remove `/.oldroot`.
     let put_old = new_root.join(".oldroot");
     fs::create_dir_all(&put_old).map_err(|e| format!("mkdir .oldroot: {e}"))?;
 
@@ -122,23 +142,6 @@ pub fn setup_and_pivot(cfg: &ContainerConfig, staging_dir: &Path) -> Result<(), 
         return Err(format!("umount2 /.oldroot: {}", io::Error::last_os_error()));
     }
     let _ = fs::remove_dir("/.oldroot");
-
-    // 4. Mount fresh `/proc` scoped to this container's PID namespace (P30: hides host PIDs).
-    let _ = fs::create_dir_all("/proc");
-    let c_proc = CString::new("proc").unwrap();
-    let c_proc_dir = CString::new("/proc").unwrap();
-    let rc = unsafe {
-        libc::mount(
-            c_proc.as_ptr(),
-            c_proc_dir.as_ptr(),
-            c_proc.as_ptr(),
-            libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC,
-            std::ptr::null(),
-        )
-    };
-    if rc != 0 {
-        return Err(format!("mount /proc: {}", io::Error::last_os_error()));
-    }
 
     Ok(())
 }
