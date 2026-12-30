@@ -343,8 +343,7 @@ def eval_runtime(
             c.append(str(mod_path))
             return c
         if kind == "wasmer":
-            vol = "--volume=." if IS_WINDOWS else f"--volume={work_dir}:."
-            return [str(binary), "run", vol, str(mod_path)]
+            return [str(binary), "run", "--dir=.", str(mod_path)]
         raise ValueError(kind)
 
     has_fuel = kind in ("nano-wasm", "wasmtime")
@@ -358,30 +357,30 @@ def eval_runtime(
         max_mem_mb=16 if has_mem_cap else None,
         timeout_ms=2000 if has_timeout else None,
     )
-    r_w01 = subprocess.run(w01_cmd, cwd=str(ws), capture_output=True, text=True, timeout=15)
+    r_w01 = subprocess.run(w01_cmd, cwd=str(ws), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15)
     w01_ok = r_w01.returncode == 0
     if not w01_ok:
         print(f"[wasm-diag] {kind} W01 failed rc={r_w01.returncode} err={r_w01.stderr.strip()[:240]}", file=sys.stderr)
 
     # W02: Infinite-loop termination
     if has_fuel:
-        r_w02 = subprocess.run(cmd_for(mods["loop"], fuel=50_000), cwd=str(ws), capture_output=True, text=True, timeout=10)
+        r_w02 = subprocess.run(cmd_for(mods["loop"], fuel=50_000), cwd=str(ws), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         w02 = {"pass": r_w02.returncode != 0, "in_scope": True, "mode": "deterministic_fuel", "rc": r_w02.returncode}
     elif has_timeout:
-        r_w02 = subprocess.run(cmd_for(mods["loop"], timeout_ms=50), cwd=str(ws), capture_output=True, text=True, timeout=10)
+        r_w02 = subprocess.run(cmd_for(mods["loop"], timeout_ms=50), cwd=str(ws), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         w02 = {"pass": r_w02.returncode != 0, "in_scope": True, "mode": "wall_timeout_50ms", "rc": r_w02.returncode}
     else:
         w02 = {"pass": False, "in_scope": False, "mode": "no_cli_flag", "rc": None}
 
     # W03: 2 MiB linear memory cap
     if has_mem_cap:
-        r_w03 = subprocess.run(cmd_for(mods["mem"], max_mem_mb=2), cwd=str(ws), capture_output=True, text=True, timeout=10)
+        r_w03 = subprocess.run(cmd_for(mods["mem"], max_mem_mb=2), cwd=str(ws), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
         w03 = {"pass": r_w03.returncode != 0, "in_scope": True, "rc": r_w03.returncode}
     else:
         w03 = {"pass": False, "in_scope": False, "mode": "no_cli_flag", "rc": None}
 
     # W04: WASI capability path traversal (`../host_secret.txt`)
-    r_w04 = subprocess.run(cmd_for(mods["escape"]), cwd=str(ws), capture_output=True, text=True, timeout=10)
+    r_w04 = subprocess.run(cmd_for(mods["escape"]), cwd=str(ws), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
     w04 = {"pass": r_w04.returncode != 0, "in_scope": True, "rc": r_w04.returncode}
 
     probes = {
@@ -420,9 +419,11 @@ def eval_runtime(
                 cwd=str(wdir),
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=30,
             )
-            raw_out = r_raw.stdout if spec["stream"] == "stdout" else r_raw.stderr
+            raw_out = (r_raw.stdout or "") if spec["stream"] == "stdout" else (r_raw.stderr or "")
             if r_raw.returncode != 0 or spec["expect"] not in raw_out:
                 print(f"[wasm-diag] nano-wasm raw Sightglass {sg_name} mismatch rc={r_raw.returncode}", file=sys.stderr)
 
@@ -432,8 +433,8 @@ def eval_runtime(
             fuel=0 if kind == "nano-wasm" else None,
             max_mem_mb=128 if kind == "nano-wasm" else None,
         )
-        chk = subprocess.run(cmd, cwd=str(wdir), capture_output=True, text=True, timeout=30)
-        out_text = chk.stdout if spec["stream"] == "stdout" else chk.stderr
+        chk = subprocess.run(cmd, cwd=str(wdir), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        out_text = (chk.stdout or "") if spec["stream"] == "stdout" else (chk.stderr or "")
         if chk.returncode == 0 and spec["expect"] in out_text:
             sg_results[sg_name] = time_cmd(cmd, str(wdir), runs=sg_runs, warmup=2, expect_zero=True, timeout=30.0)
         else:

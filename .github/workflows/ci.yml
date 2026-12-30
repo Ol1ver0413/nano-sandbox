@@ -60,10 +60,7 @@ jobs:
 
           # OS sandbox baselines: srt + nono
           npm install -g @anthropic-ai/sandbox-runtime@0.0.84
-          mkdir -p /tmp/dl-nono /tmp/dl-wt /tmp/dl-wz /tmp/dl-wm /tmp/dl-bin
-          curl -fsSL https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-arm64-macos.tar.gz | tar -xz -C /tmp/dl-bin
-          dirname "$(find /tmp/dl-bin -name wasm-merge -type f | head -n 1)" >> "$GITHUB_PATH"
-          export PATH="$(dirname "$(find /tmp/dl-bin -name wasm-merge -type f | head -n 1)"):$PATH" /tmp/dl-fc
+          mkdir -p /tmp/dl-nono /tmp/dl-wt /tmp/dl-wz /tmp/dl-wm /tmp/dl-fc /tmp/dl-bin
           curl -fsSL https://github.com/always-further/nono/releases/download/v0.84.0/nono-v0.84.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C /tmp/dl-nono
           sudo install -m 755 "$(find /tmp/dl-nono -name nono -type f | head -n 1)" /usr/local/bin/nono
 
