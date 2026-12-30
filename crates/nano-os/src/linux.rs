@@ -306,13 +306,18 @@ fn setup_namespaces(flags: libc::c_int, uid: libc::uid_t, gid: libc::gid_t, poli
     Ok(true)
 }
 
+#[repr(C)]
+struct IfReq {
+    name: [u8; libc::IFNAMSIZ],
+    flags: libc::c_short,
+    _pad: [u8; 22],
+}
+
 fn bring_up_lo() -> io::Result<()> {
     let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) };
     if fd < 0 {
         return Err(io::Error::last_os_error());
     }
-    #[repr(C)]
-    struct IfReq { name: [u8; libc::IFNAMSIZ], flags: libc::c_short, _pad: [u8; 22] }
     let mut req = IfReq { name: [0; libc::IFNAMSIZ], flags: (libc::IFF_UP | libc::IFF_LOOPBACK | libc::IFF_RUNNING) as i16, _pad: [0; 22] };
     req.name[..2].copy_from_slice(b"lo");
     let rc = unsafe { libc::ioctl(fd, libc::SIOCSIFFLAGS as _, &req) };

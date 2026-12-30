@@ -345,7 +345,7 @@ def eval_runtime(
             c.append(str(mod_path))
             return c
         if kind == "wasmer":
-            return [str(binary), "run", "--volume=.:/home", "--cwd=/home", str(mod_path)]
+            return [str(binary), "run", "--volume=.:/", "--cwd=/", str(mod_path)]
         raise ValueError(kind)
 
     has_fuel = kind in ("nano-wasm", "wasmtime")
