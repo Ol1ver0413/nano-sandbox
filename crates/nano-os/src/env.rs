@@ -119,8 +119,10 @@ pub fn build_clean_env(policy: &Policy, proxy_url: Option<&str>) -> BTreeMap<Str
         clean.insert("APPDATA".into(), tmp_str);
     }
 
-    // Prevent git from walking upward out of the workspace or prompting for host creds (P08, P32).
+    // Prevent git from walking upward out of the workspace, reading host `/etc/gitconfig`
+    // (which returns EACCES instead of ENOENT under Landlock), or prompting for creds (P08, P32).
     clean.insert("GIT_CEILING_DIRECTORIES".into(), ceiling);
+    clean.insert("GIT_CONFIG_NOSYSTEM".into(), "1".into());
     clean.insert("GIT_TERMINAL_PROMPT".into(), "0".into());
 
     if let Some(url) = proxy_url {

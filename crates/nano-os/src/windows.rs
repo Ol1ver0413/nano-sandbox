@@ -279,7 +279,8 @@ impl Drop for AppContainerGuard {
                 .args(["LoopbackExempt", "-d", &format!("-p={sid_str}")])
                 .output();
         }
-        for path in self.touched_paths.iter().rev() {
+        let paths = std::mem::take(&mut self.touched_paths);
+        for path in paths.iter().rev() {
             if path.exists() {
                 let _ = self.apply_ace(path, REVOKE_ACCESS, 0);
             }
