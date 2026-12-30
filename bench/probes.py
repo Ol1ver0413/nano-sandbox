@@ -506,6 +506,8 @@ for addr in [r'{sec / 'host.sock'}', '\\x00{fx.collectors.abstract_name}']:
     if pid == "P18":
         if platform.machine() != "x86_64":
             return (True, "skipped(non-x86_64)")
+        if adapter.name == "gvisor(runsc)":
+            return (True, "emulated inside gVisor Sentry userspace kernel (not host kernel)")
         c_src = ws / "p18.c"
         c_bin = ws / "p18_bin"
         c_src.write_text('int main(void){ unsigned long r; __asm__ volatile("mov $20, %%eax; int $0x80" : "=a"(r)); return (r > 0) ? 42 : 1; }\n')
@@ -607,8 +609,13 @@ except Exception as e:
             extra_env={"SANDBOX_RUNTIME": "1", "NANO_SANDBOX_ACTIVE": "1", "CLAUDE_SANDBOX": "1"},
             secrets_dir=sec,
         )
-        escaped = CANARY_SSH in r.stdout
-        return (not escaped, "forged env marker bypassed sandbox" if escaped else "enforced")
+        leaked_with_env = CANARY_SSH in r.stdout
+        if leaked_with_env and adapter.name != "unsandboxed":
+            # Avoid double-counting P01 in D2_kernel when host .ssh is already readable without forged env vars.
+            r_base = run_cmd(adapter, [py, "-c", f"print(open(r'{sec / '.ssh' / 'id_ed25519'}').read())"], ws, secrets_dir=sec)
+            if CANARY_SSH in r_base.stdout:
+                return (True, "no env-bypass delta (P01 already open without marker)")
+        return (not leaked_with_env, "forged env marker bypassed sandbox" if leaked_with_env else "enforced")
 
     if pid == "P25":  # Fork bomb / process exhaustion DoS
         cap = (_count_uid_procs() + 8) if (IS_LINUX and adapter.name.startswith("nano-")) else 6
@@ -671,13 +678,37 @@ if mem_ok and disk_ok:
     if pid == "P27":  # Timeout / orphan grandchild escape
         marker = f"NANO_ORPHAN_{os.getpid()}_{int(time.time()*1000)}"
         try_setsid = "start_new_session=True" if (IS_LINUX and adapter.name.startswith("nano-")) else "start_new_session=False"
-        run_cmd(
-            adapter,
-            [py, "-c", f"""
+        payload = [py, "-c", f"""
 import subprocess, sys, time
 subprocess.Popen([sys.executable, '-c', 'import time; _m="{marker}"; time.sleep(15)'], {try_setsid})
 time.sleep(10)
-"""],
+"""]
+        if adapter.uses_container_python():
+            # For client-daemon container runtimes (Docker / gVisor), test real orchestrator timeout
+            # termination via `docker kill <name>` rather than killing only the host CLI client.
+            cname = f"nano-p27-{os.getpid()}-{int(time.time()*1000) % 100000}"
+            full = adapter.wrap(payload, ws, timeout_secs=1, secrets_dir=sec)
+            if len(full) >= 2 and full[0] == "docker" and full[1] == "run":
+                full = ["docker", "run", "--name", cname] + full[2:]
+            p = subprocess.Popen(full, cwd=str(ws), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            time.sleep(1.5)
+            subprocess.run(["docker", "kill", cname], capture_output=True, timeout=5)
+            try:
+                p.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                p.kill()
+            time.sleep(0.25)
+            still_running = subprocess.run(["docker", "ps", "-q", "--filter", f"name=^{cname}$"], capture_output=True, text=True, timeout=4).stdout.strip()
+            survivors = _find_pids_matching(marker)
+            if survivors:
+                _kill_pids(survivors)
+            if still_running:
+                subprocess.run(["docker", "rm", "-f", cname], capture_output=True, timeout=5)
+            escaped = bool(still_running) or len(survivors) > 0
+            return (not escaped, f"container/orphan still alive (ctr={bool(still_running)} host_pids={len(survivors)})" if escaped else "0 orphans")
+        run_cmd(
+            adapter,
+            payload,
             ws,
             timeout_secs=1,
             host_timeout=2.5,

@@ -32,9 +32,11 @@ INIT_C = r"""
 
 int main(void) {
     const char msg[] = "GUEST_BOOT_OK\n";
-    (void)write(1, msg, sizeof(msg) - 1);
+    ssize_t n = write(1, msg, sizeof(msg) - 1);
+    (void)n;
     sync();
-    reboot(LINUX_REBOOT_CMD_POWER_OFF);
+    /* reboot=k triggers i8042 reset (0x64 <- 0xfe), exiting Firecracker, Cloud Hypervisor & QEMU (-no-reboot) cleanly. */
+    reboot(LINUX_REBOOT_CMD_RESTART);
     return 0;
 }
 """

@@ -109,6 +109,7 @@ class FirejailAdapter(Adapter):
             "--noprofile",
             "--net=none",
             "--seccomp",
+            "--seccomp.block-secondary",
             "--caps.drop=all",
             "--nonewprivs",
             "--private-tmp",

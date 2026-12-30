@@ -84,6 +84,10 @@ def run_io_throughput(targets: list[tuple[str, list[str]]], repo_dir: Path, dock
         "  h.update(open(os.path.join(r,f),'rb').read()); n+=1\n"
         "print(n, h.hexdigest()[:8])\n"
     )
+    # Warm the OS dentry & page cache once before timing bare host so bare host never eats a cold-cache penalty.
+    subprocess.run([PY, "-c", scan_code], cwd=str(repo_dir), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if shutil.which("git"):
+        subprocess.run(["git", "status", "--porcelain"], cwd=str(repo_dir), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     rows = []
     for label, prefix in targets:
         is_ctr = label.startswith(("docker", "gvisor"))
@@ -236,10 +240,10 @@ def main() -> None:
         r_kvm = subprocess.run([str(kvm_bin), "--mode", "bench-vmexit", "--iters", "10000"], capture_output=True, text=True)
         m = re.search(r"avg=([0-9.]+)\s+ns/exit", r_kvm.stdout)
         r_self = subprocess.run([str(kvm_bin), "--mode", "self-test", "--iters", "10000"], capture_output=True, text=True)
-        warm_m = re.search(r"hello\s*:\s*ok\s*\(([0-9.]+)\s*ms", r_self.stdout)
+        warm_m = re.search(r"hello\s*:\s*stop=Halted\s+setup=(\d+)us", r_self.stdout)
         kvm_data = {
             "vmexit_avg_ns": float(m.group(1)) if m else None,
-            "warm_setup_ms": float(warm_m.group(1)) if warm_m else None,
+            "warm_setup_ms": round(float(warm_m.group(1)) / 1000.0, 3) if warm_m else None,
             "self_test_ok": r_self.returncode == 0,
             "escape_traps_passed": 2 if r_self.returncode == 0 else 0,
             "escape_traps_total": 2,
