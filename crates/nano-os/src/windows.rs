@@ -48,6 +48,9 @@ use windows_sys::Win32::Security::{
 };
 
 const SE_GROUP_ENABLED: u32 = 0x0000_0004;
+const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
+const UNPROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x2000_0000;
+const FILE_DELETE_CHILD: u32 = 0x0000_0040;
 use windows_sys::Win32::Storage::FileSystem::{
     DELETE, FILE_APPEND_DATA, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
     FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA, FILE_WRITE_EA, WRITE_DAC, WRITE_OWNER,
@@ -97,6 +100,7 @@ struct AppContainerGuard {
     profile_name: Vec<u16>,
     sid: PSID,
     touched_paths: Vec<PathBuf>,
+    protected_dacl_paths: Vec<PathBuf>,
     stub_dirs: Vec<PathBuf>,
     stub_files: Vec<PathBuf>,
     loopback_sid_str: Option<String>,
@@ -134,6 +138,7 @@ impl AppContainerGuard {
             profile_name,
             sid,
             touched_paths: Vec::new(),
+            protected_dacl_paths: Vec::new(),
             stub_dirs: Vec::new(),
             stub_files: Vec::new(),
             loopback_sid_str: None,
@@ -173,26 +178,38 @@ impl AppContainerGuard {
 
     fn grant_rw(&mut self, path: &Path) -> Result<(), String> {
         let perms = FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | DELETE;
-        self.apply_ace(path, GRANT_ACCESS, perms)
+        self.apply_ace(path, GRANT_ACCESS, perms, DACL_SECURITY_INFORMATION)
     }
 
     fn grant_ro(&mut self, path: &Path) -> Result<(), String> {
         let perms = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
-        self.apply_ace(path, GRANT_ACCESS, perms)
+        self.apply_ace(path, GRANT_ACCESS, perms, DACL_SECURITY_INFORMATION)
     }
 
+    /// Block writes on a protected trust-handoff path by breaking workspace RW inheritance
+    /// (`PROTECTED_DACL_SECURITY_INFORMATION`), revoking any inherited `appcontainer_sid` RW ACE,
+    /// granting read-only, and placing an explicit `DENY_ACCESS` ACE for all write/delete bits.
     fn deny_write(&mut self, path: &Path) -> Result<(), String> {
-        let perms = FILE_WRITE_DATA
+        let write_perms = FILE_GENERIC_WRITE
+            | FILE_WRITE_DATA
             | FILE_APPEND_DATA
             | FILE_WRITE_EA
             | FILE_WRITE_ATTRIBUTES
+            | FILE_DELETE_CHILD
             | DELETE
             | WRITE_DAC
             | WRITE_OWNER;
-        self.apply_ace(path, DENY_ACCESS, perms)
+        let sec_info = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
+        self.apply_ace(path, REVOKE_ACCESS, 0, sec_info)?;
+        self.apply_ace(path, GRANT_ACCESS, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, sec_info)?;
+        self.apply_ace(path, DENY_ACCESS, write_perms, sec_info)?;
+        if !self.protected_dacl_paths.iter().any(|p| p == path) {
+            self.protected_dacl_paths.push(path.to_path_buf());
+        }
+        Ok(())
     }
 
-    fn apply_ace(&mut self, path: &Path, mode: i32, perms: u32) -> Result<(), String> {
+    fn apply_ace(&mut self, path: &Path, mode: i32, perms: u32, sec_info: u32) -> Result<(), String> {
         let wpath = to_wide(path.as_os_str());
         let mut old_dacl: *mut ACL = null_mut();
         let mut sd: *mut core::ffi::c_void = null_mut();
@@ -238,7 +255,7 @@ impl AppContainerGuard {
             SetNamedSecurityInfoW(
                 wpath.as_ptr() as *mut u16,
                 SE_FILE_OBJECT,
-                DACL_SECURITY_INFORMATION,
+                sec_info,
                 null_mut(),
                 null_mut(),
                 new_dacl,
@@ -279,10 +296,21 @@ impl Drop for AppContainerGuard {
                 .args(["LoopbackExempt", "-d", &format!("-p={sid_str}")])
                 .output();
         }
+        let protected = std::mem::take(&mut self.protected_dacl_paths);
+        for path in protected.iter().rev() {
+            if path.exists() {
+                let _ = self.apply_ace(
+                    path,
+                    REVOKE_ACCESS,
+                    0,
+                    DACL_SECURITY_INFORMATION | UNPROTECTED_DACL_SECURITY_INFORMATION,
+                );
+            }
+        }
         let paths = std::mem::take(&mut self.touched_paths);
         for path in paths.iter().rev() {
             if path.exists() {
-                let _ = self.apply_ace(path, REVOKE_ACCESS, 0);
+                let _ = self.apply_ace(path, REVOKE_ACCESS, 0, DACL_SECURITY_INFORMATION);
             }
         }
         for f in self.stub_files.iter().rev() {

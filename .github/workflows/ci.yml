@@ -89,7 +89,7 @@ jobs:
             "    sys.exit(0)"
           ) | Set-Content -Path (Join-Path $ws "t_p09.py")
           .\target\release\nano-sandbox.exe -w $ws -- python t_p09.py
-          if ($LASTEXITCODE -ne 0) { throw "P09 .git\hooks write was not blocked!" }
+          if ($LASTEXITCODE -ne 0) { throw "P09 .git\hooks write was not blocked (rc=$LASTEXITCODE)!" }
 
           # P13: default-deny network blocks outbound TCP socket
           @(
