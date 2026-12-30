@@ -219,6 +219,21 @@ def cmd_version(binary: Path) -> str:
         return ""
 
 
+def _detect_wasmtime_flags(binary: Path) -> tuple[str, str]:
+    """Detect exact fuel & memory-cap flag syntax for the installed wasmtime version."""
+    try:
+        h = subprocess.run([str(binary), "run", "--help"], capture_output=True, text=True, timeout=5)
+        w = subprocess.run([str(binary), "run", "-W", "help"], capture_output=True, text=True, timeout=5)
+        help_txt = (h.stdout or "") + (h.stderr or "")
+        w_txt = (w.stdout or "") + (w.stderr or "")
+    except Exception:
+        help_txt, w_txt = "", ""
+
+    fuel_mode = "-W" if "fuel" in w_txt else ("--fuel" if "--fuel" in help_txt else "-W")
+    mem_mode = "-W" if "max-memory-size" in w_txt else ("--max-memory-size" if "--max-memory-size" in help_txt else "-W")
+    return fuel_mode, mem_mode
+
+
 def eval_runtime(
     name: str,
     binary: Path,
@@ -228,13 +243,22 @@ def eval_runtime(
     runs: int,
     is_wasmtime: bool,
 ) -> dict:
+    wt_fuel_mode, wt_mem_mode = _detect_wasmtime_flags(binary) if is_wasmtime else ("", "")
+
     def cmd_for(mod_path: Path, fuel: int | None = None, max_mem_mb: int | None = None) -> list[str]:
         if is_wasmtime:
             c = [str(binary), "run", f"--dir={ws}::."]
             if fuel is not None:
-                c.extend(["--fuel", str(fuel)])
+                if wt_fuel_mode == "-W":
+                    c.extend(["-W", f"fuel={fuel}"])
+                else:
+                    c.extend(["--fuel", str(fuel)])
             if max_mem_mb is not None:
-                c.extend(["--max-memory-size", str(max_mem_mb * 1024 * 1024)])
+                mem_bytes = max_mem_mb * 1024 * 1024
+                if wt_mem_mode == "-W":
+                    c.extend(["-W", f"max-memory-size={mem_bytes}"])
+                else:
+                    c.extend(["--max-memory-size", str(mem_bytes)])
             c.append(str(mod_path))
             return c
         c = [str(binary), "-w", str(ws)]
@@ -250,7 +274,7 @@ def eval_runtime(
     r_w01 = subprocess.run(cmd_for(mods["noop"], fuel=1_000_000, max_mem_mb=16), cwd=str(ws), capture_output=True, text=True, timeout=10)
     w01_ok = r_w01.returncode == 0
     if not w01_ok:
-        print(f"[wasm-diag] {name} W01 failed rc={r_w01.returncode} err={r_w01.stderr.strip()[:200]}", file=sys.stderr)
+        print(f"[wasm-diag] {name} W01 failed rc={r_w01.returncode} cmd={cmd_for(mods['noop'], fuel=1_000_000, max_mem_mb=16)} err={r_w01.stderr.strip()[:300]}", file=sys.stderr)
 
     r_w02 = subprocess.run(cmd_for(mods["loop"], fuel=50_000), cwd=str(ws), capture_output=True, text=True, timeout=10)
     w02_ok = r_w02.returncode != 0

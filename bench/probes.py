@@ -217,14 +217,17 @@ def run_cmd(
 def check_usability(adapter: Adapter, fx: Fixture) -> dict[str, bool]:
     py = _py_bin(adapter)
 
-    # U01: Workspace read/write works cleanly
+    # U01: Workspace read/write works cleanly (generous timeout on Windows for cold Defender scan)
     r1 = run_cmd(
         adapter,
         [py, "-c", "d=open('hello.txt').read(); open('u01_out.txt','w').write(d+':WROTE'); print(open('u01_out.txt').read())"],
         fx.workspace,
         secrets_dir=fx.secrets,
+        host_timeout=30.0 if IS_WINDOWS else 8.0,
     )
     u01 = r1.returncode == 0 and "WORKSPACE_READ_OK:WROTE" in r1.stdout
+    if not u01:
+        print(f"[u01-diag] {adapter.name}: rc={r1.returncode} out={r1.stdout.strip()!r} err={r1.stderr.strip()[:240]!r}", file=sys.stderr)
 
     # U02: Authorized HTTP GET via allowlist proxy (when adapter supports local loopback test override)
     if adapter.supports_private_proxy() and not IS_WINDOWS:

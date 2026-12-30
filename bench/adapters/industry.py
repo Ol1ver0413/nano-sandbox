@@ -216,9 +216,11 @@ class SafehouseAdapter(Adapter):
         if self.strict:
             ws_real = os.path.realpath(str(ws))
             rules = [
-                "(deny network-outbound)",
-                "(deny network-inbound)",
-                "(deny network-bind)",
+                "(deny network*)",
+                "(deny network-outbound (remote ip))",
+                "(deny network-outbound (literal \"/private/var/run/mDNSResponder\"))",
+                "(deny network-inbound (local ip))",
+                "(deny network-bind (local ip))",
                 "(deny file-link)",
             ]
             for rel in (".git/hooks", ".git/config", ".claude", ".cursor", ".vscode", ".envrc"):
