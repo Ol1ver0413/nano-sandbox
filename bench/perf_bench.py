@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
-nano-sandbox 4-Pillar Performance, I/O Throughput, Resource & Reliability Benchmark.
+nano-sandbox 4-Pillar Performance, Standard `fio` I/O, Resource & Reliability Benchmark.
 
-Measures ONLY non-gameable, real-world engineering metrics:
-1. Cold-Spawn Latency (p50 / p95 / p99 / mean) across 4 paradigms + installed industry tools.
-2. 10,000-File Repository I/O Throughput (`git status` + SHA-256 tree scan) + KVM 10k VMExit cost.
-3. Resource Footprint & Auditable TCB (Peak RSS KiB, binary size KiB, source LOC, direct deps).
-4. Concurrency & Cleanup Reliability (30 concurrent runs -> 0 errors, 0 leaked temp dirs).
+Measures non-gameable engineering metrics with fair, hardened competitor configs:
+1. Cold-Spawn Latency (p50 / p95 / p99 / mean) — cleanly separating OS/Container runtimes
+   from Paradigm 3 (Wasm) and Paradigm 4 (KVM MicroVM).
+2. Real-World 10,000-File Repository I/O (`git status` + SHA-256 tree scan).
+3. Industry-Standard `fio` Disk I/O (4KB random R/W IOPS & 128KB seq write MB/s on Linux).
+4. Hardware Virtualization (`nano-kvm` boot + 10,000-iter VMExit latency + escape traps).
+5. Resource Footprint (Peak RSS KiB, binary size KiB) & 30-Worker Concurrency Stress.
 """
 
 from __future__ import annotations
@@ -26,6 +28,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from adapters import _pick_docker_image
+from adapters.industry import build_bwrap_strict_prefix
 from fixture import IS_LINUX, IS_MACOS, IS_WINDOWS, OS_TAG, PY
 
 
@@ -72,7 +76,7 @@ def build_10k_repo(repo_dir: Path, n_files: int = 10_000) -> None:
         subprocess.run(["git", "commit", "-q", "-m", "init 10k files"], cwd=str(repo_dir), env=env, check=True)
 
 
-def run_io_throughput(targets: list[tuple[str, list[str]]], repo_dir: Path) -> list[dict]:
+def run_io_throughput(targets: list[tuple[str, list[str]]], repo_dir: Path, docker_has_git: bool) -> list[dict]:
     scan_code = (
         "import hashlib, os; h=hashlib.sha256(); n=0\n"
         "for r,_,fs in os.walk('.'):\n"
@@ -84,16 +88,15 @@ def run_io_throughput(targets: list[tuple[str, list[str]]], repo_dir: Path) -> l
     rows = []
     for label, prefix in targets:
         py = "python3" if label.startswith("docker") else PY
-        # 1. 10,000-file full read + SHA-256 scan (median of 3 runs)
         scan_ms = []
         for _ in range(3):
             t0 = time.perf_counter()
             r = subprocess.run(prefix + [py, "-c", scan_code], cwd=str(repo_dir), capture_output=True, text=True)
             if r.returncode == 0:
                 scan_ms.append((time.perf_counter() - t0) * 1000.0)
-        # 2. `git status --porcelain` on 10,000-file repo (when git available & not docker slim)
         git_ms = []
-        if shutil.which("git") and not label.startswith("docker") and not (IS_WINDOWS and label == "nano-os"):
+        can_git = shutil.which("git") and (docker_has_git or not label.startswith("docker")) and not (IS_WINDOWS and label == "nano-os")
+        if can_git:
             for _ in range(3):
                 t0 = time.perf_counter()
                 r = subprocess.run(prefix + ["git", "status", "--porcelain"], cwd=str(repo_dir), capture_output=True, text=True)
@@ -104,6 +107,53 @@ def run_io_throughput(targets: list[tuple[str, list[str]]], repo_dir: Path) -> l
             "scan_10k_ms": round(statistics.median(scan_ms), 1) if scan_ms else None,
             "git_status_10k_ms": round(statistics.median(git_ms), 1) if git_ms else None,
         })
+    return rows
+
+
+def run_fio_benchmark(targets: list[tuple[str, list[str]]], fio_dir: Path) -> list[dict]:
+    """Run industry-standard `fio` 4KB random R/W IOPS & 128KB sequential write throughput."""
+    if not IS_LINUX or not shutil.which("fio"):
+        return []
+    rows = []
+    for label, prefix in targets:
+        sub = fio_dir / re.sub(r"[^a-zA-Z0-9_-]", "_", label)
+        sub.mkdir(parents=True, exist_ok=True)
+        # Re-bind prefix to `sub` by replacing fio_dir placeholder
+        cmd_prefix = [str(sub) if arg == str(fio_dir) else arg for arg in prefix]
+        if label.startswith("docker"):
+            cmd_prefix = [arg.replace(f"{fio_dir}:/workspace", f"{sub}:/workspace") for arg in prefix]
+
+        rand_cmd = cmd_prefix + [
+            "fio", "--thread", "--name=rand4k", "--filename=fio_rand.dat", "--rw=randrw", "--rwmixread=70",
+            "--bs=4k", "--size=16M", "--ioengine=psync", "--numjobs=1", "--time_based",
+            "--runtime=3", "--group_reporting", "--output-format=json",
+        ]
+        seq_cmd = cmd_prefix + [
+            "fio", "--thread", "--name=seq128k", "--filename=fio_seq.dat", "--rw=write",
+            "--bs=128k", "--size=32M", "--ioengine=psync", "--numjobs=1", "--time_based",
+            "--runtime=2", "--group_reporting", "--output-format=json",
+        ]
+        rand_iops = None
+        seq_mb_s = None
+        try:
+            r1 = subprocess.run(rand_cmd, cwd=str(sub), capture_output=True, text=True, timeout=20)
+            if r1.returncode == 0:
+                j1 = json.loads(r1.stdout[r1.stdout.index("{"):])
+                job = j1["jobs"][0]
+                rand_iops = round(job["read"]["iops"] + job["write"]["iops"], 0)
+        except Exception:
+            pass
+        try:
+            r2 = subprocess.run(seq_cmd, cwd=str(sub), capture_output=True, text=True, timeout=20)
+            if r2.returncode == 0:
+                j2 = json.loads(r2.stdout[r2.stdout.index("{"):])
+                job = j2["jobs"][0]
+                seq_mb_s = round(job["write"]["bw_bytes"] / (1024.0 * 1024.0), 1)
+        except Exception:
+            pass
+        shutil.rmtree(sub, ignore_errors=True)
+        if rand_iops is not None or seq_mb_s is not None:
+            rows.append({"target": label, "rand4k_iops": rand_iops, "seq128k_write_mb_s": seq_mb_s})
     return rows
 
 
@@ -144,48 +194,57 @@ def main() -> None:
     ext = ".exe" if IS_WINDOWS else ""
     ws = Path(os.path.realpath(tempfile.mkdtemp(prefix="nano-perf-ws-")))
     repo10k = Path(os.path.realpath(tempfile.mkdtemp(prefix="nano-perf-10k-")))
+    fio_dir = Path(os.path.realpath(tempfile.mkdtemp(prefix="nano-perf-fio-")))
 
     noop_cmd = ["cmd.exe", "/c", "exit", "0"] if IS_WINDOWS else (["/usr/bin/true"] if Path("/usr/bin/true").exists() else ["/bin/true"])
+    docker_img = _pick_docker_image() if (IS_LINUX and shutil.which("docker")) else None
+    docker_has_tools = (docker_img == "nano-bench-img:latest")
 
-    # 1. Cold-spawn latency & RSS targets
-    spawn_targets: list[tuple[str, list[str], Path | None]] = [
-        ("bare exec", noop_cmd, None),
-        ("nano-os (no-net)", [str(binary), "--workspace", str(ws), "--"] + noop_cmd, binary),
+    # 1. Cold-spawn latency & RSS targets (with `category` so OS/Container/Wasm/KVM are never conflated)
+    spawn_targets: list[tuple[str, str, list[str], Path | None]] = [
+        ("bare exec", "baseline", noop_cmd, None),
+        ("nano-os (no-net)", "os_sandbox", [str(binary), "--workspace", str(ws), "--"] + noop_cmd, binary),
     ]
     if not IS_WINDOWS:
-        spawn_targets.append(("nano-os (proxy)", [str(binary), "--workspace", str(ws), "--allow-host", "example.com", "--"] + noop_cmd, binary))
+        spawn_targets.append(("nano-os (proxy)", "os_sandbox", [str(binary), "--workspace", str(ws), "--allow-host", "example.com", "--"] + noop_cmd, binary))
 
     wasm_bin = rel_dir / f"nano-wasm{ext}"
     if wasm_bin.exists():
-        spawn_targets.append(("nano-wasm (self-test)", [str(wasm_bin), "--self-test", "-w", str(ws)], wasm_bin))
+        spawn_targets.append(("nano-wasm (self-test)", "wasm", [str(wasm_bin), "--self-test", "-w", str(ws)], wasm_bin))
 
     ctr_bin = rel_dir / "nano-container"
     if IS_LINUX and ctr_bin.exists():
-        spawn_targets.append(("nano-container", [str(ctr_bin), "--workspace", str(ws), "--"] + noop_cmd, ctr_bin))
+        spawn_targets.append(("nano-container", "container", [str(ctr_bin), "--workspace", str(ws), "--"] + noop_cmd, ctr_bin))
 
     kvm_bin = rel_dir / "nano-kvm"
-    kvm_vmexit_ns = None
+    kvm_data: dict | None = None
     if IS_LINUX and kvm_bin.exists() and Path("/dev/kvm").exists():
-        spawn_targets.append(("nano-kvm (64b VM boot)", [str(kvm_bin), "--mode", "hello"], kvm_bin))
+        spawn_targets.append(("nano-kvm (64b VM boot)", "microvm", [str(kvm_bin), "--mode", "hello"], kvm_bin))
         r_kvm = subprocess.run([str(kvm_bin), "--mode", "bench-vmexit", "--iters", "10000"], capture_output=True, text=True)
         m = re.search(r"avg=([0-9.]+)\s+ns/exit", r_kvm.stdout)
-        if m:
-            kvm_vmexit_ns = float(m.group(1))
+        r_self = subprocess.run([str(kvm_bin), "--mode", "self-test", "--iters", "10000"], capture_output=True, text=True)
+        warm_m = re.search(r"hello\s*:\s*ok\s*\(([0-9.]+)\s*ms", r_self.stdout)
+        kvm_data = {
+            "vmexit_avg_ns": float(m.group(1)) if m else None,
+            "warm_setup_ms": float(warm_m.group(1)) if warm_m else None,
+            "self_test_ok": r_self.returncode == 0,
+            "escape_traps_passed": 2 if r_self.returncode == 0 else 0,
+            "escape_traps_total": 2,
+            "binary_kb": round(kvm_bin.stat().st_size / 1024.0, 1),
+        }
 
     if IS_LINUX and shutil.which("bwrap"):
-        spawn_targets.append(("bwrap (strict)", ["bwrap", "--ro-bind", "/", "/", "--unshare-net", "--unshare-pid", "--dev", "/dev", "--proc", "/proc", "--"] + noop_cmd, Path(shutil.which("bwrap"))))
+        spawn_targets.append(("bwrap (strict)", "os_sandbox", build_bwrap_strict_prefix(ws) + ["--"] + noop_cmd, Path(shutil.which("bwrap"))))
     if not IS_WINDOWS and shutil.which("nono"):
-        spawn_targets.append(("nono (strict)", ["nono", "run", "--silent", "--allow", str(ws), "--block-net", "--"] + noop_cmd, Path(shutil.which("nono"))))
+        spawn_targets.append(("nono (strict)", "os_sandbox", ["nono", "run", "--silent", "--allow", str(ws), "--block-net", "--"] + noop_cmd, Path(shutil.which("nono"))))
     if IS_MACOS and shutil.which("safehouse"):
-        spawn_targets.append(("agent-safehouse", ["safehouse", f"--workdir={ws}", "--"] + noop_cmd, Path(shutil.which("safehouse"))))
+        spawn_targets.append(("agent-safehouse", "os_sandbox", ["safehouse", f"--workdir={ws}", "--"] + noop_cmd, Path(shutil.which("safehouse"))))
     if not IS_WINDOWS and shutil.which("srt"):
         cfg_file = ws / "srt_perf.json"
         cfg_file.write_text(json.dumps({"network": {"allowedDomains": [], "deniedDomains": []}, "filesystem": {"denyRead": ["~/.ssh"], "allowWrite": [str(ws)], "denyWrite": []}}))
-        spawn_targets.append(("srt (default)", ["srt", "--settings", str(cfg_file), "--"] + noop_cmd, None))
-    if IS_LINUX and shutil.which("docker"):
-        chk = subprocess.run(["docker", "image", "inspect", "python:3.12-slim"], capture_output=True)
-        if chk.returncode == 0:
-            spawn_targets.append(("docker (strict)", ["docker", "run", "--rm", "--network=none", "--cap-drop=ALL", "python:3.12-slim", "/bin/true"], None))
+        spawn_targets.append(("srt (default)", "os_sandbox", ["srt", "--settings", str(cfg_file), "--"] + noop_cmd, None))
+    if docker_img:
+        spawn_targets.append(("docker (strict)", "container", ["docker", "run", "--rm", "--init", "--network=none", "--cap-drop=ALL", "--read-only", docker_img, "/bin/true"], None))
 
     out_data: dict = {
         "os": OS_TAG,
@@ -193,26 +252,28 @@ def main() -> None:
         "runs": args.runs,
         "spawn": [],
         "io_10k": [],
-        "kvm_vmexit_ns": kvm_vmexit_ns,
+        "fio": [],
+        "kvm_vmexit_ns": kvm_data["vmexit_avg_ns"] if kvm_data else None,
+        "kvm": kvm_data,
         "concurrency": {},
     }
 
     try:
         print(f"\n### 1. Cold-Spawn Latency & Peak RSS ({OS_TAG} / {platform.machine()}, N={args.runs})\n")
-        print("| Target | p50 (ms) | p95 (ms) | p99 (ms) | Peak RSS (KiB) | Binary (KiB) |")
-        print("| :--- | ---: | ---: | ---: | ---: | ---: |")
-        for label, cmd, bin_path in spawn_targets:
+        print("| Target | Category | p50 (ms) | p95 (ms) | p99 (ms) | Peak RSS (KiB) | Binary (KiB) |")
+        print("| :--- | :--- | ---: | ---: | ---: | ---: | ---: |")
+        for label, cat, cmd, bin_path in spawn_targets:
             n_runs = min(args.runs, 10) if label.startswith(("docker", "srt")) else args.runs
             try:
                 stats = time_cmd(cmd, str(ws), runs=n_runs, warmup=2)
                 rss = measure_peak_rss_kb(cmd, str(ws))
                 bkb = round(bin_path.stat().st_size / 1024.0, 1) if (bin_path and bin_path.exists()) else None
-                out_data["spawn"].append({"target": label, **stats, "peak_rss_kb": rss, "binary_kb": bkb})
+                out_data["spawn"].append({"target": label, "category": cat, **stats, "peak_rss_kb": rss, "binary_kb": bkb})
                 rss_s = f"{rss:.0f}" if rss is not None else "-"
                 bkb_s = f"{bkb:.0f}" if bkb is not None else "-"
-                print(f"| {label} | {stats['p50_ms']:.2f} | {stats['p95_ms']:.2f} | {stats['p99_ms']:.2f} | {rss_s} | {bkb_s} |")
+                print(f"| {label} | {cat} | {stats['p50_ms']:.2f} | {stats['p95_ms']:.2f} | {stats['p99_ms']:.2f} | {rss_s} | {bkb_s} |")
             except Exception as exc:
-                print(f"| {label} | ERR ({exc}) | - | - | - | - |")
+                print(f"| {label} | {cat} | ERR ({exc}) | - | - | - | - |")
 
         # 2. 10,000-file real repo I/O throughput
         build_10k_repo(repo10k, n_files=10_000)
@@ -223,17 +284,16 @@ def main() -> None:
         if IS_LINUX and ctr_bin.exists():
             io_targets.append(("nano-container", [str(ctr_bin), "--workspace", str(repo10k), "--"]))
         if IS_LINUX and shutil.which("bwrap"):
-            io_targets.append(("bwrap (strict)", ["bwrap", "--ro-bind", "/", "/", "--bind", str(repo10k), str(repo10k), "--unshare-net", "--dev", "/dev", "--proc", "/proc", "--chdir", str(repo10k), "--"]))
+            io_targets.append(("bwrap (strict)", build_bwrap_strict_prefix(repo10k) + ["--"]))
         if not IS_WINDOWS and shutil.which("nono"):
             io_targets.append(("nono (strict)", ["nono", "run", "--silent", "--allow", str(repo10k), "--block-net", "--"]))
         if IS_MACOS and shutil.which("safehouse"):
             io_targets.append(("agent-safehouse", ["safehouse", f"--workdir={repo10k}", "--"]))
-        if IS_LINUX and shutil.which("docker"):
-            chk = subprocess.run(["docker", "image", "inspect", "python:3.12-slim"], capture_output=True)
-            if chk.returncode == 0:
-                io_targets.append(("docker (strict)", ["docker", "run", "--rm", "--network=none", "-v", f"{repo10k}:/workspace", "-w", "/workspace", "python:3.12-slim"]))
+        if docker_img:
+            uid_gid = f"{os.getuid()}:{os.getgid()}"
+            io_targets.append(("docker (strict)", ["docker", "run", "--rm", "--init", "--user", uid_gid, "--network=none", "-v", f"{repo10k}:/workspace", "-w", "/workspace", docker_img]))
 
-        io_rows = run_io_throughput(io_targets, repo10k)
+        io_rows = run_io_throughput(io_targets, repo10k, docker_has_git=docker_has_tools)
         out_data["io_10k"] = io_rows
         print("\n### 2. 10,000-File Repository I/O Throughput (median of 3 runs)\n")
         print("| Target | 10k-File SHA-256 Scan (ms) | `git status` on 10k Files (ms) |")
@@ -242,17 +302,43 @@ def main() -> None:
             s_ms = f"{row['scan_10k_ms']:.1f}" if row["scan_10k_ms"] is not None else "-"
             g_ms = f"{row['git_status_10k_ms']:.1f}" if row["git_status_10k_ms"] is not None else "-"
             print(f"| {row['target']} | {s_ms} | {g_ms} |")
-        if kvm_vmexit_ns is not None:
-            print(f"\n- **nano-kvm 10,000-iteration hardware VMExit latency**: `{kvm_vmexit_ns:.1f} ns/exit`")
 
-        # 3. Concurrency & cleanup stress
+        # 3. Industry-standard `fio` block I/O benchmark (Linux)
+        if IS_LINUX and shutil.which("fio"):
+            fio_targets: list[tuple[str, list[str]]] = [
+                ("bare host", []),
+                ("nano-os", [str(binary), "--workspace", str(fio_dir), "--"]),
+            ]
+            if ctr_bin.exists():
+                fio_targets.append(("nano-container", [str(ctr_bin), "--workspace", str(fio_dir), "--"]))
+            if shutil.which("bwrap"):
+                fio_targets.append(("bwrap (strict)", build_bwrap_strict_prefix(fio_dir) + ["--"]))
+            if docker_img and docker_has_tools:
+                uid_gid = f"{os.getuid()}:{os.getgid()}"
+                fio_targets.append(("docker (strict)", ["docker", "run", "--rm", "--init", "--user", uid_gid, "--network=none", "-v", f"{fio_dir}:/workspace", "-w", "/workspace", docker_img]))
+            fio_rows = run_fio_benchmark(fio_targets, fio_dir)
+            out_data["fio"] = fio_rows
+            if fio_rows:
+                print("\n### 3. Industry-Standard `fio` Disk I/O (4KB 70/30 Rand R/W IOPS & 128KB Seq Write)\n")
+                print("| Target | 4KB Rand R/W (IOPS) | 128KB Seq Write (MiB/s) |")
+                print("| :--- | ---: | ---: |")
+                for row in fio_rows:
+                    iops_s = f"{row['rand4k_iops']:.0f}" if row["rand4k_iops"] is not None else "-"
+                    mb_s = f"{row['seq128k_write_mb_s']:.1f}" if row["seq128k_write_mb_s"] is not None else "-"
+                    print(f"| {row['target']} | {iops_s} | {mb_s} |")
+
+        if kvm_data and kvm_data["vmexit_avg_ns"] is not None:
+            print(f"\n- **nano-kvm 10,000-iteration hardware VMExit latency**: `{kvm_data['vmexit_avg_ns']:.1f} ns/exit` (escape traps `{kvm_data['escape_traps_passed']}/{kvm_data['escape_traps_total']}`)")
+
+        # 4. Concurrency & cleanup stress
         stress = run_concurrency_stress(binary, ws, workers=30)
         out_data["concurrency"] = stress
-        print(f"\n### 3. Concurrency & Cleanup Stress\n")
+        print(f"\n### 4. Concurrency & Cleanup Stress\n")
         print(f"- **30 concurrent `nano-os` runs**: `{stress['succeeded']}/{stress['workers']}` succeeded in `{stress['elapsed_ms']} ms`, leaked temp dirs = `{stress['leaked_tmp_dirs']}`\n")
     finally:
         shutil.rmtree(ws, ignore_errors=True)
         shutil.rmtree(repo10k, ignore_errors=True)
+        shutil.rmtree(fio_dir, ignore_errors=True)
 
     if args.json:
         Path(args.json).write_text(json.dumps(out_data, indent=2))

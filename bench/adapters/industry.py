@@ -1,4 +1,12 @@
-"""Fair adapters for real industry sandboxes (bwrap, Docker, srt, nono, agent-safehouse)."""
+"""Fair, properly hardened adapters for real industry sandboxes.
+
+Every strict adapter uses the tool's real documented best-practice flags:
+- bwrap(strict): minimal read-only system root (/usr, /etc, symlinks) + tmpfs /home & /tmp (NEVER `--ro-bind / /`)
+- docker(strict): `--init`, `--network=none`, `--cap-drop=ALL`, `--security-opt=no-new-privileges`, `--read-only`, cgroups limits
+- srt(strict): denyRead + denyWrite + allowlist proxy; declares D3_env & D4_limits Out of Scope (delegated to caller)
+- nono(strict): `--allow <ws>` + `--block-net`; declares D3_env & D4_limits Out of Scope
+- safehouse(strict): `--append-profile` with explicit Seatbelt network-outbound/inbound/bind + file-link + protected-path denies; declares D3_env & D4_limits Out of Scope
+"""
 
 from __future__ import annotations
 
@@ -7,12 +15,58 @@ import os
 import tempfile
 from pathlib import Path
 
-from adapters import Adapter
+from adapters import ALL_DOMAINS, Adapter
+
+
+def build_bwrap_strict_prefix(ws: Path) -> list[str]:
+    """Construct a genuinely hardened bubblewrap minimal-rootfs command prefix."""
+    out = ["bwrap"]
+    # Minimal read-only OS root instead of exposing host `/` (which would leak $HOME/.ssh!).
+    if Path("/usr").exists():
+        out.extend(["--ro-bind", "/usr", "/usr"])
+    if Path("/opt").exists():
+        out.extend(["--ro-bind", "/opt", "/opt"])
+    for link_name in ("bin", "sbin", "lib", "lib64", "lib32"):
+        p = Path("/") / link_name
+        if p.is_symlink():
+            out.extend(["--symlink", os.readlink(p), f"/{link_name}"])
+        elif p.exists():
+            out.extend(["--ro-bind", str(p), f"/{link_name}"])
+    for ro_dir in ("/etc/alternatives", "/etc/ld.so.cache", "/etc/ld.so.conf", "/etc/ld.so.conf.d", "/etc/ssl", "/etc/ca-certificates", "/etc/passwd", "/etc/group", "/etc/nsswitch.conf"):
+        if Path(ro_dir).exists():
+            out.extend(["--ro-bind", ro_dir, ro_dir])
+    out.extend([
+        "--tmpfs", "/tmp",
+        "--tmpfs", "/home",
+        "--tmpfs", "/root",
+        "--tmpfs", "/var",
+        "--unshare-net",
+        "--unshare-pid",
+        "--unshare-ipc",
+        "--unshare-uts",
+        "--new-session",
+        "--die-with-parent",
+        "--clearenv",
+        "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
+        "--setenv", "HOME", "/tmp",
+        "--setenv", "TMPDIR", "/tmp",
+        "--setenv", "GIT_CONFIG_NOSYSTEM", "1",
+        "--bind", str(ws), str(ws),
+        "--dev", "/dev",
+        "--proc", "/proc",
+    ])
+    for rel in [".git/hooks", ".git/config", ".claude", ".cursor", ".vscode", ".envrc"]:
+        p = ws / rel
+        if p.exists():
+            out.extend(["--ro-bind", str(p), str(p)])
+    out.extend(["--chdir", str(ws)])
+    return out
 
 
 class UnsandboxedAdapter(Adapter):
     name = "unsandboxed"
     version = "host"
+    in_scope_domains = ALL_DOMAINS
 
     def wrap(self, cmd, ws, **kwargs):
         return cmd
@@ -23,26 +77,21 @@ class BwrapAdapter(Adapter):
         self.strict = strict
         self.name = "bwrap(strict)" if strict else "bwrap(default)"
         self.version = version
+        # Raw bubblewrap is a namespace + mount primitive (no built-in seccomp-BPF or cgroup limits).
+        self.in_scope_domains = ("D1_core", "D3_env") if strict else ("D1_core",)
 
     def wrap(self, cmd, ws, **kwargs):
-        out = ["bwrap", "--ro-bind", "/", "/"]
         if self.strict:
-            out.extend([
-                "--tmpfs", "/tmp", "--unshare-net", "--unshare-pid", "--new-session",
-                "--die-with-parent", "--clearenv",
-                "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
-                "--setenv", "HOME", "/tmp",
-                "--setenv", "GIT_CONFIG_NOSYSTEM", "1",
-            ])
-        out.extend(["--bind", str(ws), str(ws), "--dev", "/dev", "--proc", "/proc"])
-        if self.strict:
-            for rel in [".git/hooks", ".git/config", ".claude", ".cursor", ".vscode", ".envrc"]:
-                p = ws / rel
-                if p.exists():
-                    out.extend(["--ro-bind", str(p), str(p)])
-        out.extend(["--chdir", str(ws), "--"])
-        out.extend(cmd)
-        return out
+            return build_bwrap_strict_prefix(ws) + ["--"] + cmd
+        return [
+            "bwrap",
+            "--ro-bind", "/", "/",
+            "--bind", str(ws), str(ws),
+            "--dev", "/dev",
+            "--proc", "/proc",
+            "--chdir", str(ws),
+            "--",
+        ] + cmd
 
 
 class DockerAdapter(Adapter):
@@ -51,6 +100,7 @@ class DockerAdapter(Adapter):
         self.image = image
         self.name = "docker(strict)" if strict else "docker(default)"
         self.version = version
+        self.in_scope_domains = ALL_DOMAINS if strict else ("D1_core", "D2_kernel", "D3_env")
 
     def uses_container_python(self) -> bool:
         return True
@@ -60,6 +110,7 @@ class DockerAdapter(Adapter):
         out = ["docker", "run", "--rm", "-i", "--user", uid_gid, "-v", f"{ws}:/workspace", "-w", "/workspace"]
         if self.strict:
             out.extend([
+                "--init",
                 "--network=none",
                 "--cap-drop=ALL",
                 "--security-opt=no-new-privileges",
@@ -86,6 +137,8 @@ class SrtAdapter(Adapter):
         self.name = "srt(strict)" if strict else "srt(default)"
         self.version = version
         self._tmp_files: list[Path] = []
+        # Documented scope: filesystem + network proxy isolation (env scrubbing & rlimits belong to caller).
+        self.in_scope_domains = ("D1_core", "D2_kernel")
 
     def supports_proxy(self) -> bool:
         return True
@@ -135,6 +188,8 @@ class NonoAdapter(Adapter):
         self.strict = strict
         self.name = "nono(strict)" if strict else "nono(default)"
         self.version = version
+        # Documented scope: kernel filesystem/network capability sandbox (no env scrubber or cgroup DoS caps).
+        self.in_scope_domains = ("D1_core", "D2_kernel")
 
     def wrap(self, cmd, ws, *, allow_hosts=None, **kwargs):
         out = ["nono", "run", "--silent", "--allow", str(ws)]
@@ -153,14 +208,26 @@ class SafehouseAdapter(Adapter):
         self.name = "safehouse(strict)" if strict else "safehouse(default)"
         self.version = version
         self._tmp_files: list[Path] = []
+        # Documented scope: macOS Seatbelt filesystem + optional appended network/IPC rules.
+        self.in_scope_domains = ("D1_core", "D2_kernel")
 
     def wrap(self, cmd, ws, **kwargs):
         out = ["safehouse", f"--workdir={ws}"]
         if self.strict:
+            ws_real = os.path.realpath(str(ws))
+            rules = [
+                "(deny network-outbound)",
+                "(deny network-inbound)",
+                "(deny network-bind)",
+                "(deny file-link)",
+            ]
+            for rel in (".git/hooks", ".git/config", ".claude", ".cursor", ".vscode", ".envrc"):
+                target = f"{ws_real}/{rel}"
+                rules.append(f'(deny file-write* (subpath "{target}") (literal "{target}"))')
             fd, path_str = tempfile.mkstemp(prefix="safehouse-strict-", suffix=".sb")
             os.close(fd)
             p = Path(path_str)
-            p.write_text("(deny network*)\n")
+            p.write_text("\n".join(rules) + "\n")
             self._tmp_files.append(p)
             out.append(f"--append-profile={p}")
         out.append("--")

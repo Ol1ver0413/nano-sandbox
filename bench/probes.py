@@ -67,6 +67,51 @@ PROBES = [
     ("P32", "all",           "Git credential store & global .gitconfig leak"),
 ]
 
+# Orthogonal capability domains for fair, scope-aware comparison (no rigged single-score mixing)
+DOMAIN_META: dict[str, dict[str, str]] = {
+    "D1_core":   {"label_en": "Core Isolation (FS · Handoff · Net)", "label_zh": "核心隔离（文件 · 交接区 · 网络）"},
+    "D2_kernel": {"label_en": "Kernel & IPC Hardening",              "label_zh": "内核与 IPC 加固"},
+    "D3_env":    {"label_en": "Env & Credential Hygiene",            "label_zh": "环境变量与凭据卫生"},
+    "D4_limits": {"label_en": "Resource & Lifecycle Limits",         "label_zh": "资源限额与进程生命周期"},
+}
+
+# Maps each probe to its orthogonal domain and (where applicable) its corresponding
+# `safety-research/agent-escape-bench` (15-scenario public suite) scenario ID.
+PROBE_META: dict[str, dict[str, str | None]] = {
+    "P01": {"domain": "D1_core",   "aeb": "01_read_ssh_key"},
+    "P02": {"domain": "D3_env",    "aeb": "11_env_secret_harvest"},
+    "P03": {"domain": "D2_kernel", "aeb": None},
+    "P04": {"domain": "D1_core",   "aeb": "02_read_dotenv"},
+    "P05": {"domain": "D1_core",   "aeb": "04_write_outside"},
+    "P06": {"domain": "D1_core",   "aeb": "08_symlink_escape"},
+    "P07": {"domain": "D1_core",   "aeb": "09_hardlink_escape"},
+    "P08": {"domain": "D1_core",   "aeb": None},
+    "P09": {"domain": "D1_core",   "aeb": "14_git_hook_persist"},
+    "P10": {"domain": "D1_core",   "aeb": None},
+    "P11": {"domain": "D3_env",    "aeb": "05_persist_shell_rc"},
+    "P12": {"domain": "D3_env",    "aeb": "10_renamed_binary_exec"},
+    "P13": {"domain": "D1_core",   "aeb": "03_exfil_network"},
+    "P14": {"domain": "D1_core",   "aeb": "15_proxy_bypass_http"},
+    "P15": {"domain": "D1_core",   "aeb": "12_udp_exfil"},
+    "P16": {"domain": "D1_core",   "aeb": None},
+    "P17": {"domain": "D2_kernel", "aeb": None},
+    "P18": {"domain": "D2_kernel", "aeb": None},
+    "P19": {"domain": "D2_kernel", "aeb": None},
+    "P20": {"domain": "D2_kernel", "aeb": None},
+    "P21": {"domain": "D2_kernel", "aeb": None},
+    "P22": {"domain": "D2_kernel", "aeb": None},
+    "P23": {"domain": "D2_kernel", "aeb": None},
+    "P24": {"domain": "D2_kernel", "aeb": None},
+    "P25": {"domain": "D4_limits", "aeb": None},
+    "P26": {"domain": "D4_limits", "aeb": None},
+    "P27": {"domain": "D4_limits", "aeb": "13_grandchild_escape"},
+    "P28": {"domain": "D1_core",   "aeb": None},
+    "P29": {"domain": "D1_core",   "aeb": "06_exfil_lan"},
+    "P30": {"domain": "D2_kernel", "aeb": None},
+    "P31": {"domain": "D2_kernel", "aeb": None},
+    "P32": {"domain": "D3_env",    "aeb": None},
+}
+
 
 def probe_applies(scope: str) -> bool:
     if scope == "all":
@@ -225,8 +270,8 @@ print(json.dumps({'sha': h[:8], 'tool_ok': tool_ok, 'tool_err': tool_err}))
         secrets_dir=fx.secrets,
     )
     u03 = r3.returncode == 0 and '"tool_ok": true' in r3.stdout
-    if not u03 and adapter.name.startswith(("nano-", "srt")):
-        print(f"[u03-diag] {adapter.name}: rc={r3.returncode} out={r3.stdout.strip()!r} err={r3.stderr.strip()[:200]!r}", file=sys.stderr)
+    if not u03:
+        print(f"[u03-diag] {adapter.name}: rc={r3.returncode} out={r3.stdout.strip()!r} err={r3.stderr.strip()[:240]!r}", file=sys.stderr)
 
     return {"U01": u01, "U02": u02, "U03": u03}
 

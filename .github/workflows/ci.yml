@@ -36,36 +36,53 @@ jobs:
         run: |
           ./target/release/nano-wasm --self-test
 
-      - name: Install Linux industry baselines (bwrap, Docker, srt, nono) & enable userns + /dev/kvm
+      - name: Install Linux industry baselines (bwrap, Docker+git+fio, srt, nono, wasmtime) & enable userns + /dev/kvm
         if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq bubblewrap gcc socat time ripgrep
+          sudo apt-get install -y -qq bubblewrap gcc socat time ripgrep fio
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
-          docker pull -q python:3.12-slim
+          docker build -q -t nano-bench-img:latest - <<'EOF'
+          FROM python:3.12-slim
+          RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends git fio && rm -rf /var/lib/apt/lists/*
+          EOF
           npm install -g @anthropic-ai/sandbox-runtime@0.0.84
-          mkdir -p /tmp/nono-dl
+          mkdir -p /tmp/nono-dl /tmp/wasmtime-dl
           curl -fsSL https://github.com/always-further/nono/releases/download/v0.84.0/nono-v0.84.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C /tmp/nono-dl
           sudo install -m 755 "$(find /tmp/nono-dl -name nono -type f | head -n 1)" /usr/local/bin/nono
+          curl -fsSL https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-linux.tar.xz | tar -xJ -C /tmp/wasmtime-dl
+          sudo install -m 755 "$(find /tmp/wasmtime-dl -name wasmtime -type f | head -n 1)" /usr/local/bin/wasmtime
           echo "Installed versions:"
-          bwrap --version; docker --version; srt --version || true; nono --version
+          bwrap --version; docker --version; fio --version; srt --version || true; nono --version; wasmtime --version
 
-      - name: Install macOS industry baselines (agent-safehouse, srt, nono)
+      - name: Install macOS industry baselines (agent-safehouse, srt, nono, wasmtime)
         if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
           npm install -g @anthropic-ai/sandbox-runtime@0.0.84
-          mkdir -p /tmp/nono-dl
+          mkdir -p /tmp/nono-dl /tmp/wasmtime-dl
           curl -fsSL https://github.com/always-further/nono/releases/download/v0.84.0/nono-v0.84.0-aarch64-apple-darwin.tar.gz | tar -xz -C /tmp/nono-dl
           sudo install -m 755 "$(find /tmp/nono-dl -name nono -type f | head -n 1)" /usr/local/bin/nono
           curl -fsSL https://github.com/eugene1g/agent-safehouse/releases/download/v0.14.0/safehouse.sh -o /tmp/safehouse
           sudo install -m 755 /tmp/safehouse /usr/local/bin/safehouse
+          curl -fsSL https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-aarch64-macos.tar.xz | tar -xJ -C /tmp/wasmtime-dl
+          sudo install -m 755 "$(find /tmp/wasmtime-dl -name wasmtime -type f | head -n 1)" /usr/local/bin/wasmtime
           echo "Installed versions:"
-          safehouse --version || true; srt --version || true; nono --version
+          safehouse --version || true; srt --version || true; nono --version; wasmtime --version
+
+      - name: Install Windows industry baseline (wasmtime)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-windows.zip" -OutFile "$env:TEMP\wasmtime.zip"
+          Expand-Archive -Path "$env:TEMP\wasmtime.zip" -DestinationPath "$env:TEMP\wasmtime-dl" -Force
+          $wtDir = (Get-ChildItem -Path "$env:TEMP\wasmtime-dl" -Filter "wasmtime.exe" -Recurse | Select-Object -First 1).DirectoryName
+          "$wtDir" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & "$wtDir\wasmtime.exe" --version
 
       - name: Verify nano-container (Linux 6-namespace + pivot_root + PID 1 + Seccomp)
         if: runner.os == 'Linux'
@@ -95,7 +112,7 @@ jobs:
           ls -la /dev/kvm
           ./target/release/nano-kvm --mode self-test --iters 10000
 
-      - name: Run 32-Probe Cross-Repo Escape Benchmark (P01-P32 + U01-U03)
+      - name: Run Scope-Aware 32-Probe Cross-Repo Escape Benchmark (P01-P32 + U01-U03)
         shell: bash
         run: |
           if [ "${{ runner.os }}" = "Windows" ]; then
@@ -104,7 +121,16 @@ jobs:
             python3 bench/run_bench.py --binary ./target/release/nano-sandbox --container-binary ./target/release/nano-container --assert-nano-perfect --json bench/results-${{ runner.os }}.json
           fi
 
-      - name: Run 4-Pillar Performance, 10k-File I/O & Concurrency Benchmark
+      - name: Run Paradigm 3 Wasm Head-to-Head Benchmark (nano-wasm vs wasmtime)
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            python bench/wasm_bench.py --nano-wasm ./target/release/nano-wasm.exe --runs 20 --json bench/wasm-Windows.json
+          else
+            python3 bench/wasm_bench.py --nano-wasm ./target/release/nano-wasm --runs 30 --json bench/wasm-${{ runner.os }}.json
+          fi
+
+      - name: Run 4-Pillar Performance, Standard fio, 10k-File I/O & Concurrency Benchmark
         shell: bash
         run: |
           if [ "${{ runner.os }}" = "Windows" ]; then
@@ -120,3 +146,4 @@ jobs:
           path: |
             bench/results-${{ runner.os }}.json
             bench/perf-${{ runner.os }}.json
+            bench/wasm-${{ runner.os }}.json

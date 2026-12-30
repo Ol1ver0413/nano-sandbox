@@ -1,4 +1,4 @@
-"""Modular sandbox adapter registry for cross-repo evaluation."""
+"""Modular sandbox adapter registry for fair, scope-aware cross-repo evaluation."""
 
 from __future__ import annotations
 
@@ -8,10 +8,16 @@ from pathlib import Path
 
 from fixture import IS_LINUX, IS_MACOS, IS_WINDOWS
 
+ALL_DOMAINS: tuple[str, ...] = ("D1_core", "D2_kernel", "D3_env", "D4_limits")
+
 
 class Adapter:
     name = "base"
     version = ""
+    # Honest declaration of which security domains this tool claims to cover.
+    # Probes outside `in_scope_domains` are still executed and logged, but reported
+    # separately as "Out of Scope" rather than penalizing a tool for unpromised features.
+    in_scope_domains: tuple[str, ...] = ALL_DOMAINS
 
     def wrap(
         self,
@@ -50,6 +56,17 @@ def _cmd_version(cmd: list[str]) -> str:
         return ""
 
 
+def _pick_docker_image() -> str | None:
+    for img in ("nano-bench-img:latest", "python:3.12-slim"):
+        try:
+            chk = subprocess.run(["docker", "image", "inspect", img], capture_output=True, timeout=5)
+            if chk.returncode == 0:
+                return img
+        except Exception:
+            pass
+    return None
+
+
 def discover_adapters(
     nano_binary: Path,
     container_binary: Path | None = None,
@@ -74,14 +91,11 @@ def discover_adapters(
             adapters.append(BwrapAdapter(strict=True, version=ver))
 
         if IS_LINUX and shutil.which("docker"):
-            try:
-                chk = subprocess.run(["docker", "image", "inspect", "python:3.12-slim"], capture_output=True, timeout=5)
-                if chk.returncode == 0:
-                    ver = _cmd_version(["docker", "--version"])
-                    adapters.append(DockerAdapter(strict=False, version=ver))
-                    adapters.append(DockerAdapter(strict=True, version=ver))
-            except Exception:
-                pass
+            img = _pick_docker_image()
+            if img:
+                ver = _cmd_version(["docker", "--version"])
+                adapters.append(DockerAdapter(strict=False, version=ver, image=img))
+                adapters.append(DockerAdapter(strict=True, version=ver, image=img))
 
         if not IS_WINDOWS and shutil.which("srt"):
             ver = _cmd_version(["srt", "--version"])

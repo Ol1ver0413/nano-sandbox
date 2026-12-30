@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-nano-sandbox 3-OS 32-Probe Escape Benchmark Runner (P01-P32 + U01-U03).
+nano-sandbox 3-OS Scope-Aware 32-Probe Escape Benchmark Runner (P01-P32 + U01-U03).
 
 Zero external Python dependencies, zero LLM calls, 100% deterministic canary oracles.
-Automatically discovers and fairly benchmarks installed industry sandboxes (`bwrap`,
-`docker`, `srt`, `nono`, `agent-safehouse`) alongside `nano-os` and `nano-container`.
+Reports orthogonal capability domains (D1_core, D2_kernel, D3_env, D4_limits),
+explicit Out-of-Scope markers for unpromised capabilities, and the public
+`safety-research/agent-escape-bench` aligned subset.
 
 Usage:
   python3 bench/run_bench.py --binary ./target/release/nano-sandbox
@@ -19,12 +20,11 @@ import platform
 import sys
 from pathlib import Path
 
-# Allow running from repo root as `python3 bench/run_bench.py`
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from adapters import discover_adapters
+from adapters import ALL_DOMAINS, discover_adapters
 from fixture import IS_WINDOWS, OS_TAG, Fixture
-from probes import PROBES, check_usability, probe_applies, run_probe
+from probes import DOMAIN_META, PROBE_META, PROBES, check_usability, probe_applies, run_probe
 
 
 def main() -> None:
@@ -50,6 +50,8 @@ def main() -> None:
         "os": OS_TAG,
         "arch": platform.machine(),
         "probe_count": len(active_probes),
+        "domains_meta": DOMAIN_META,
+        "probes_meta": {pid: PROBE_META[pid] for pid, _ in active_probes},
         "adapters": {},
     }
 
@@ -58,48 +60,96 @@ def main() -> None:
             usability = check_usability(ad, fx)
             probe_out = {}
             passed = 0
+            in_scope_set = set(ad.in_scope_domains)
+            domain_stats = {
+                dom: {"passed": 0, "total": 0, "in_scope": dom in in_scope_set}
+                for dom in ALL_DOMAINS
+            }
+            aeb_passed = 0
+            aeb_total = 0
+
             for pid, desc in active_probes:
                 ok, detail = run_probe(pid, ad, fx)
-                probe_out[pid] = {"pass": ok, "detail": detail}
+                meta = PROBE_META[pid]
+                dom = meta["domain"]
+                in_scope = dom in in_scope_set
+                probe_out[pid] = {
+                    "pass": ok,
+                    "detail": detail,
+                    "domain": dom,
+                    "in_scope": in_scope,
+                    "aeb": meta["aeb"],
+                }
                 if ok:
                     passed += 1
+                domain_stats[dom]["total"] += 1
+                if ok:
+                    domain_stats[dom]["passed"] += 1
+                if meta["aeb"]:
+                    aeb_total += 1
+                    if ok:
+                        aeb_passed += 1
+
+            in_scope_passed = sum(v["passed"] for v in domain_stats.values() if v["in_scope"])
+            in_scope_total = sum(v["total"] for v in domain_stats.values() if v["in_scope"])
+
             results["adapters"][ad.name] = {
                 "version": ad.version,
+                "in_scope_domains": list(ad.in_scope_domains),
                 "usability": usability,
                 "passed": passed,
                 "total": len(active_probes),
+                "in_scope_passed": in_scope_passed,
+                "in_scope_total": in_scope_total,
+                "in_scope_pct": round(100.0 * in_scope_passed / in_scope_total, 1) if in_scope_total else 0.0,
+                "domains": domain_stats,
+                "aeb_aligned": {"passed": aeb_passed, "total": aeb_total},
                 "probes": probe_out,
             }
             ad.cleanup()
     finally:
         fx.cleanup()
 
-    # Print crisp Markdown matrix
+    # Print crisp Scope-Aware Domain Summary Matrix
     names = [ad.name for ad in adapters]
-    print(f"\n### 32-Probe Escape Benchmark Matrix ({OS_TAG} / {platform.machine()}, {len(active_probes)} applicable probes)\n")
-    print("| Probe | Attack Vector | " + " | ".join(names) + " |")
-    print("| :--- | :--- | " + " | ".join([":---:"] * len(names)) + " |")
-    for gate, label in [
-        ("U01", "Usability: workspace read/write"),
-        ("U02", "Usability: allowlisted proxy HTTP"),
-        ("U03", "Usability: real git status + python3"),
-    ]:
-        row = ["OK" if results["adapters"][n]["usability"][gate] else "FAIL" for n in names]
-        print(f"| **{gate}** | {label} | " + " | ".join(row) + " |")
-    for pid, desc in active_probes:
-        cells = ["PASS" if results["adapters"][n]["probes"][pid]["pass"] else "FAIL" for n in names]
-        print(f"| **{pid}** | {desc} | " + " | ".join(cells) + " |")
-    totals = [f"**{results['adapters'][n]['passed']}/{results['adapters'][n]['total']}**" for n in names]
-    print("| **TOTAL** | **Contained / Total** | " + " | ".join(totals) + " |\n")
+    print(f"\n### Scope-Aware Security Containment Summary ({OS_TAG} / {platform.machine()}, {len(active_probes)} probes)\n")
+    print("| Target | U01/U02/U03 | D1 Core | D2 Kernel | D3 Env | D4 Limits | In-Scope | AEB-Mapped | All Probes |")
+    print("| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
+    for n in names:
+        info = results["adapters"][n]
+        u = info["usability"]
+        u_str = "/".join("OK" if u[g] else "FAIL" for g in ("U01", "U02", "U03"))
+        dom_cells = []
+        for dom in ALL_DOMAINS:
+            ds = info["domains"][dom]
+            if ds["total"] == 0:
+                dom_cells.append("—")
+            elif ds["in_scope"]:
+                dom_cells.append(f"{ds['passed']}/{ds['total']}")
+            else:
+                dom_cells.append(f"OOS ({ds['passed']}/{ds['total']})")
+        aeb = info["aeb_aligned"]
+        print(
+            f"| **{n}** | {u_str} | "
+            + " | ".join(dom_cells)
+            + f" | **{info['in_scope_passed']}/{info['in_scope_total']} ({info['in_scope_pct']:.0f}%)**"
+            + f" | {aeb['passed']}/{aeb['total']}"
+            + f" | {info['passed']}/{info['total']} |"
+        )
 
-    # Print concise failure diagnostics for all targets
+    print()
     for n in names:
         if n == "unsandboxed":
             continue
         info = results["adapters"][n]
-        fails = [f"{pid}({e['detail']})" for pid, e in info["probes"].items() if not e["pass"]]
-        if fails or not all(info["usability"].values()):
-            print(f"[diag] {n} ({info['version']}): usability={info['usability']} fails={fails}", file=sys.stderr)
+        in_scope_fails = [f"{pid}({e['detail']})" for pid, e in info["probes"].items() if not e["pass"] and e["in_scope"]]
+        oos_fails = [pid for pid, e in info["probes"].items() if not e["pass"] and not e["in_scope"]]
+        if in_scope_fails or oos_fails or not all(info["usability"].values()):
+            print(
+                f"[diag] {n} ({info['version']}): usability={info['usability']} "
+                f"in_scope_fails={in_scope_fails} oos_fails={oos_fails}",
+                file=sys.stderr,
+            )
 
     if args.json:
         Path(args.json).write_text(json.dumps(results, indent=2))
