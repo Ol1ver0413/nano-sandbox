@@ -79,11 +79,20 @@ jobs:
           sudo install -m 755 /tmp/cloud-hypervisor /usr/local/bin/cloud-hypervisor
           curl -fsSL https://s3.amazonaws.com/spec.ccfc.min/img/hello/kernel/hello-vmlinux.bin -o /tmp/hello-vmlinux.bin
 
+          set +o pipefail
           echo "Installed versions:"
-          bwrap --version; firejail --version | head -n 1; docker --version; runsc --version | head -n 1
-          srt --version || true; nono --version
-          wasmtime --version; wazero version; wasmer --version
-          firecracker --version | head -n 1; cloud-hypervisor --version; qemu-system-x86_64 --version | head -n 1
+          bwrap --version || true
+          firejail --version | head -n 1 || true
+          docker --version || true
+          runsc --version | head -n 1 || true
+          srt --version || true
+          nono --version || true
+          wasmtime --version || true
+          wazero version || true
+          wasmer --version || true
+          firecracker --version | head -n 1 || true
+          cloud-hypervisor --version || true
+          qemu-system-x86_64 --version | head -n 1 || true
 
       - name: Install macOS industry baselines (agent-safehouse, srt, nono, wasmtime, wazero, wasmer)
         if: runner.os == 'macOS'
