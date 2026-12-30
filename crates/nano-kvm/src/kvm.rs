@@ -307,11 +307,14 @@ impl KvmWatchdog {
         let handle = thread::spawn(move || {
             let (lock, cvar) = &*done_bg;
             let guard = lock.lock().unwrap();
-            let (guard, _) = cvar.wait_timeout(guard, dur).unwrap();
+            // Guard against lost wakeup if the guest already finished before this thread ran.
             if !*guard {
-                timed_bg.store(true, Ordering::Release);
-                // SAFETY: `target_tid` stays alive until `KvmWatchdog::drop` joins this thread.
-                unsafe { libc::pthread_kill(target_tid, libc::SIGUSR1) };
+                let (guard, _) = cvar.wait_timeout(guard, dur).unwrap();
+                if !*guard {
+                    timed_bg.store(true, Ordering::Release);
+                    // SAFETY: `target_tid` stays alive until `KvmWatchdog::drop` joins this thread.
+                    unsafe { libc::pthread_kill(target_tid, libc::SIGUSR1) };
+                }
             }
         });
         Self {

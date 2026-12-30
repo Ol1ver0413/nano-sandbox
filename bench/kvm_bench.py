@@ -281,7 +281,7 @@ def main() -> None:
                         "-nographic", "-no-reboot", "-nodefaults", "-serial", "stdio",
                         "-kernel", str(vmlinux),
                         "-initrd", str(initrd),
-                        "-append", "console=ttyS0 reboot=k panic=1 pci=off quiet rdinit=/init",
+                        "-append", "console=ttyS0 reboot=k panic=1 quiet rdinit=/init",
                     ],
                     "GUEST_BOOT_OK",
                     runs=args.runs,
