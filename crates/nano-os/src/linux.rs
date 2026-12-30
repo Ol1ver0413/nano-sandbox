@@ -393,13 +393,14 @@ fn build_seccomp_bpf(allow_proxy_tcp: bool) -> Vec<SockFilter> {
     // 2. Load syscall nr (`seccomp_data.nr`, offset 0).
     f.push(stmt(BPF_LD_W_ABS, 0));
 
-    // 3. Unconditionally blocked syscalls: io_uring (P19), debug/namespace/kernel (P20).
+    // 3. Unconditionally blocked syscalls: io_uring (P19), debug/namespace/kernel (P20),
+    //    and `setsid` (prevents grandchild processes from escaping our process group, P27).
     for &nr in &[
         libc::SYS_io_uring_setup, libc::SYS_io_uring_enter, libc::SYS_io_uring_register,
         libc::SYS_ptrace, libc::SYS_process_vm_readv, libc::SYS_process_vm_writev,
-        libc::SYS_unshare, libc::SYS_setns, libc::SYS_bpf, libc::SYS_keyctl, libc::SYS_add_key,
-        libc::SYS_request_key, libc::SYS_mount, libc::SYS_umount2, libc::SYS_pivot_root,
-        libc::SYS_kexec_load, libc::SYS_init_module, libc::SYS_finit_module,
+        libc::SYS_unshare, libc::SYS_setns, libc::SYS_setsid, libc::SYS_bpf, libc::SYS_keyctl,
+        libc::SYS_add_key, libc::SYS_request_key, libc::SYS_mount, libc::SYS_umount2,
+        libc::SYS_pivot_root, libc::SYS_kexec_load, libc::SYS_init_module, libc::SYS_finit_module,
         libc::SYS_userfaultfd, libc::SYS_perf_event_open,
     ] {
         f.push(jump(BPF_JMP_JEQ_K, nr as u32, 0, 1));
