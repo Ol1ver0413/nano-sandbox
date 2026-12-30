@@ -1,23 +1,29 @@
-//! Chapter 0: CLI Entry Point.
+//! Chapter 0: CLI Entry Point (`nano-sandbox`).
 //!
-//! `nano-sandbox` — an educational, readable OS-native AI agent sandbox in ~1,500 lines of Rust.
+//! `nano-os` — a production-grade, minimal 3-OS native AI agent sandbox in pure Rust:
+//! - Linux:   Landlock LSM + architecture-checked Seccomp-BPF + User/Mount/Net Namespaces + `SCM_RIGHTS` proxy.
+//! - macOS:   In-process Seatbelt `sandbox_init()` (`(deny default)`) + `libproc` resource limits.
+//! - Windows: Native AppContainer + Windows Job Objects + explicit trust-handoff DENY ACEs.
 //!
 //! Usage:
 //!   nano-sandbox --workspace ./my-repo -- claude -p "fix tests"
-//!   nano-sandbox --workspace . --allow-host api.anthropic.com --allow-host "*.github.com" -- <cmd>
+//!   nano-sandbox --workspace . --allow-host api.anthropic.com --timeout 60 -- <cmd>
 //!   nano-sandbox --explain --workspace . -- <cmd>
 
 mod env;
 mod policy;
 mod proxy;
 
+#[cfg(unix)]
+mod limits;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(windows)]
+mod windows;
 
 use std::fs;
-use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -25,7 +31,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use policy::Policy;
 
 const USAGE: &str = "\
-nano-sandbox v0.0.0 — Minimal OS-native AI agent sandbox (~1,500 LOC pure Rust)
+nano-sandbox v0.0.0 — Minimal 3-OS native AI agent sandbox (Linux / macOS / Windows)
 
 USAGE:
   nano-sandbox [OPTIONS] -- <COMMAND> [ARGS...]
@@ -33,11 +39,17 @@ USAGE:
 OPTIONS:
   -w, --workspace <DIR>     Writable workspace directory (default: current directory)
       --ro <PATH>           Additional read-only host path (repeatable)
+      --rw <PATH>           Additional read-write host path (repeatable)
       --allow-host <HOST>   Allow egress to exact host or *.domain via proxy (repeatable;
                             omitting this blocks ALL network access fail-closed)
       --allow-private-net   Permit proxy to dial private/loopback IPs (local testing only)
       --env <KEY>           Pass through a specific host env var (forbidden hijacks blocked)
-      --require-namespaces  (Linux) Abort if unprivileged user/mount/net namespaces unavailable
+      --timeout <SECS>      Hard wall-clock timeout; kills entire process tree (exit 124)
+      --max-procs <N>       Maximum concurrent processes in the sandbox
+      --max-mem-mb <MB>     Maximum memory footprint in MiB
+      --max-fsize-mb <MB>   Maximum single file size in MiB (Unix RLIMIT_FSIZE)
+      --strict              Abort fail-closed if kernel isolation layers (e.g. Linux userns)
+                            are unavailable (alias: --require-namespaces)
       --explain             Print compiled policy (and macOS SBPL) and exit without running
   -h, --help                Show this help message
 ";
@@ -61,10 +73,15 @@ fn run_cli() -> Result<u8, String> {
 
     let mut workspace = std::env::current_dir().map_err(|e| format!("getcwd: {e}"))?;
     let mut extra_ro_paths = Vec::new();
+    let mut extra_rw_paths = Vec::new();
     let mut allow_hosts = Vec::new();
     let mut allow_private_net = false;
     let mut pass_env = Vec::new();
-    let mut require_namespaces = false;
+    let mut timeout_secs = None;
+    let mut max_procs = None;
+    let mut max_mem_mb = None;
+    let mut max_fsize_mb = None;
+    let mut strict = false;
     let mut explain = false;
     let mut command = Vec::new();
 
@@ -89,6 +106,11 @@ fn run_cli() -> Result<u8, String> {
                 let v = args.get(i).ok_or("--ro requires a path")?;
                 extra_ro_paths.push(PathBuf::from(v));
             }
+            "--rw" => {
+                i += 1;
+                let v = args.get(i).ok_or("--rw requires a path")?;
+                extra_rw_paths.push(PathBuf::from(v));
+            }
             "--allow-host" => {
                 i += 1;
                 let v = args.get(i).ok_or("--allow-host requires a hostname")?;
@@ -100,7 +122,27 @@ fn run_cli() -> Result<u8, String> {
                 let v = args.get(i).ok_or("--env requires a variable name")?;
                 pass_env.push(v.clone());
             }
-            "--require-namespaces" => require_namespaces = true,
+            "--timeout" => {
+                i += 1;
+                let v = args.get(i).ok_or("--timeout requires seconds")?;
+                timeout_secs = Some(v.parse::<u64>().map_err(|_| format!("invalid --timeout '{v}'"))?);
+            }
+            "--max-procs" => {
+                i += 1;
+                let v = args.get(i).ok_or("--max-procs requires an integer")?;
+                max_procs = Some(v.parse::<u64>().map_err(|_| format!("invalid --max-procs '{v}'"))?);
+            }
+            "--max-mem-mb" => {
+                i += 1;
+                let v = args.get(i).ok_or("--max-mem-mb requires MiB")?;
+                max_mem_mb = Some(v.parse::<u64>().map_err(|_| format!("invalid --max-mem-mb '{v}'"))?);
+            }
+            "--max-fsize-mb" => {
+                i += 1;
+                let v = args.get(i).ok_or("--max-fsize-mb requires MiB")?;
+                max_fsize_mb = Some(v.parse::<u64>().map_err(|_| format!("invalid --max-fsize-mb '{v}'"))?);
+            }
+            "--strict" | "--require-namespaces" => strict = true,
             "--explain" => explain = true,
             other if other.starts_with('-') => {
                 return Err(format!("unknown flag '{other}' (use `--` before command)"));
@@ -113,7 +155,7 @@ fn run_cli() -> Result<u8, String> {
         i += 1;
     }
 
-    // Create a clean per-run isolated sandbox temp dir (used as child HOME & TMPDIR).
+    // Create a clean per-run isolated sandbox temp dir (used as child HOME/USERPROFILE & TMPDIR).
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -125,10 +167,15 @@ fn run_cli() -> Result<u8, String> {
         workspace,
         sandbox_tmp: sandbox_tmp.clone(),
         extra_ro_paths,
+        extra_rw_paths,
         allow_hosts,
         allow_private_net,
         pass_env,
-        require_namespaces,
+        timeout_secs,
+        max_procs,
+        max_mem_mb,
+        max_fsize_mb,
+        strict,
         command,
     };
 
@@ -136,10 +183,16 @@ fn run_cli() -> Result<u8, String> {
         policy.validate()?;
 
         if explain {
-            println!("workspace   : {}", policy.workspace.display());
-            println!("sandbox_tmp : {}", policy.sandbox_tmp.display());
-            println!("allow_hosts : {:?}", policy.allow_hosts);
-            println!("protected   : {:?}", policy.protected_paths());
+            println!("workspace    : {}", policy.workspace.display());
+            println!("sandbox_tmp  : {}", policy.sandbox_tmp.display());
+            println!("extra_ro     : {:?}", policy.extra_ro_paths);
+            println!("extra_rw     : {:?}", policy.extra_rw_paths);
+            println!("allow_hosts  : {:?}", policy.allow_hosts);
+            println!("protected    : {:?}", policy.protected_paths());
+            println!(
+                "limits       : timeout={:?}s max_procs={:?} max_mem_mb={:?} max_fsize_mb={:?} strict={}",
+                policy.timeout_secs, policy.max_procs, policy.max_mem_mb, policy.max_fsize_mb, policy.strict
+            );
             #[cfg(target_os = "macos")]
             {
                 let port = if policy.allow_hosts.is_empty() { None } else { Some(0) };
@@ -149,19 +202,18 @@ fn run_cli() -> Result<u8, String> {
         }
 
         #[cfg(target_os = "macos")]
-        let status = macos::run(policy)?;
+        let code = macos::run(policy)?;
 
         #[cfg(target_os = "linux")]
-        let status = linux::run(policy)?;
+        let code = linux::run(policy)?;
 
-        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-        let status: std::process::ExitStatus =
-            return Err("nano-sandbox supports Linux and macOS only".into());
+        #[cfg(windows)]
+        let code = windows::run(policy)?;
 
-        let code = status
-            .code()
-            .unwrap_or_else(|| status.signal().map(|s| 128 + s).unwrap_or(1));
-        Ok(code as u8)
+        #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+        let code: u8 = return Err("nano-sandbox supports Linux, macOS, and Windows only".into());
+
+        Ok(code)
     })();
 
     let _ = fs::remove_dir_all(&sandbox_tmp);
