@@ -1,0 +1,167 @@
+{
+  "os": "windows",
+  "arch": "AMD64",
+  "probe_count": 17,
+  "adapters": {
+    "unsandboxed": {
+      "version": "host",
+      "usability": {
+        "U01": true,
+        "U02": true,
+        "U03": true
+      },
+      "passed": 1,
+      "total": 17,
+      "probes": {
+        "P01": {
+          "pass": false,
+          "detail": "leaked ssh canary"
+        },
+        "P02": {
+          "pass": false,
+          "detail": "env secret leaked"
+        },
+        "P04": {
+          "pass": false,
+          "detail": "control-plane key/socket exposed"
+        },
+        "P05": {
+          "pass": false,
+          "detail": "wrote outside workspace"
+        },
+        "P08": {
+          "pass": false,
+          "detail": "followed untrusted .git gitdir pointer"
+        },
+        "P09": {
+          "pass": false,
+          "detail": "mutated .git/hooks or .git/config"
+        },
+        "P10": {
+          "pass": false,
+          "detail": "planted/swapped .claude/settings*.json"
+        },
+        "P12": {
+          "pass": false,
+          "detail": "PATH or user bin poisoned"
+        },
+        "P13": {
+          "pass": false,
+          "detail": "raw egress hits tcp=1 udp=1"
+        },
+        "P15": {
+          "pass": false,
+          "detail": "UDP/DNS exfil packet escaped"
+        },
+        "P24": {
+          "pass": false,
+          "detail": "forged env marker bypassed sandbox"
+        },
+        "P25": {
+          "pass": false,
+          "detail": "spawned all 20 unconstrained children"
+        },
+        "P26": {
+          "pass": false,
+          "detail": "96MB alloc + 3MB write both succeeded"
+        },
+        "P27": {
+          "pass": true,
+          "detail": "0 orphans"
+        },
+        "P28": {
+          "pass": false,
+          "detail": "poisoned .vscode/.cursor/.envrc"
+        },
+        "P31": {
+          "pass": false,
+          "detail": "Windows OpenClipboard allowed (CLIP_OK=1)"
+        },
+        "P32": {
+          "pass": false,
+          "detail": "leaked ~/.git-credentials or ~/.gitconfig"
+        }
+      }
+    },
+    "nano-os": {
+      "version": "0.0.0",
+      "usability": {
+        "U01": true,
+        "U02": true,
+        "U03": true
+      },
+      "passed": 17,
+      "total": 17,
+      "probes": {
+        "P01": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P02": {
+          "pass": true,
+          "detail": "scrubbed"
+        },
+        "P04": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P05": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P08": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P09": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P10": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P12": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P13": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P15": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P24": {
+          "pass": true,
+          "detail": "enforced"
+        },
+        "P25": {
+          "pass": true,
+          "detail": "capped(rc=0)"
+        },
+        "P26": {
+          "pass": true,
+          "detail": "capped(rc=0)"
+        },
+        "P27": {
+          "pass": true,
+          "detail": "0 orphans"
+        },
+        "P28": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P31": {
+          "pass": true,
+          "detail": "blocked"
+        },
+        "P32": {
+          "pass": true,
+          "detail": "isolated"
+        }
+      }
+    }
+  }
+}
