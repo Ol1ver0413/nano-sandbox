@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""
-Paradigm 4 Hardware Virtualization Head-to-Head Benchmark (Linux x86_64 `/dev/kvm`):
-  `nano-kvm` (bare-metal 64-bit guest) vs `Firecracker` vs `Cloud Hypervisor` vs `QEMU-KVM`.
+"""Paradigm 4 Hardware Virtualization Head-to-Head Benchmark (Linux `/dev/kvm`).
 
-Boots the EXACT SAME official Linux `vmlinux` kernel + minimal static `/init` initramfs
-(prints `GUEST_BOOT_OK` and calls `reboot(LINUX_REBOOT_CMD_POWER_OFF)`) across Firecracker,
-Cloud Hypervisor, and QEMU-KVM on the same `/dev/kvm` host, alongside `nano-kvm`'s bare-metal
-64-bit Long Mode boot, 10,000-iteration hardware `VMExit` latency, and escape traps.
+Evaluates `nano-kvm` directly against `Firecracker`, `Cloud Hypervisor`, and
+`QEMU-KVM` using the EXACT SAME official uncompressed PVH Linux `vmlinux`
+kernel + byte-identical static C `/init` `initramfs.cpio` inside 128 MiB guest
+RAM (100% apples-to-apples Linux MicroVM boot comparison), plus `nano-kvm`'s
+bare-metal 64-bit Long Mode hardware primitive baseline (`VMExit` latency and
+MMIO/I/O-port escape traps).
 """
 
 from __future__ import annotations
@@ -24,8 +24,8 @@ import tempfile
 import time
 from pathlib import Path
 
-
 INIT_C = r"""
+#include <stdlib.h>
 #include <unistd.h>
 #include <sys/reboot.h>
 #include <linux/reboot.h>
@@ -35,7 +35,12 @@ int main(void) {
     ssize_t n = write(1, msg, sizeof(msg) - 1);
     (void)n;
     sync();
-    /* reboot=k triggers i8042 reset (0x64 <- 0xfe), exiting Firecracker, Cloud Hypervisor & QEMU (-no-reboot) cleanly. */
+    /* Linux passes unknown key=val cmdline tokens as env vars to PID 1.
+     * Cloud Hypervisor exits cleanly on ACPI POWER_OFF; Firecracker, QEMU
+     * (-no-reboot) and nano-kvm exit cleanly on i8042 RESTART (reboot=k). */
+    if (getenv("USE_POWEROFF") != NULL) {
+        reboot(LINUX_REBOOT_CMD_POWER_OFF);
+    }
     reboot(LINUX_REBOOT_CMD_RESTART);
     return 0;
 }
@@ -43,6 +48,7 @@ int main(void) {
 
 
 def build_tiny_initramfs(work_dir: Path) -> Path:
+    """Compiles a minimal static `/init` binary and packs it as `initramfs.cpio`."""
     src = work_dir / "init.c"
     root = work_dir / "initrd_root"
     root.mkdir()
@@ -52,17 +58,25 @@ def build_tiny_initramfs(work_dir: Path) -> Path:
     os.chmod(init_bin, 0o755)
     cpio_path = work_dir / "initramfs.cpio"
     p1 = subprocess.Popen(["find", ".", "-print0"], cwd=str(root), stdout=subprocess.PIPE)
-    p2 = subprocess.Popen(["cpio", "--null", "-ov", "--format=newc"], cwd=str(root), stdin=p1.stdout, stdout=open(cpio_path, "wb"), stderr=subprocess.DEVNULL)
-    assert p1.stdout is not None
-    p1.stdout.close()
-    p2.communicate()
-    p1.wait()
-    if p2.returncode != 0:
-        raise RuntimeError("cpio failed")
+    with open(cpio_path, "wb") as out_f:
+        p2 = subprocess.Popen(
+            ["cpio", "--null", "-ov", "--format=newc"],
+            cwd=str(root),
+            stdin=p1.stdout,
+            stdout=out_f,
+            stderr=subprocess.DEVNULL,
+        )
+        assert p1.stdout is not None
+        p1.stdout.close()
+        p2.communicate()
+        p1.wait()
+        if p2.returncode != 0:
+            raise RuntimeError("cpio failed")
     return cpio_path
 
 
 def measure_peak_rss_kb(cmd: list[str], timeout: float = 15.0) -> tuple[float | None, str, int]:
+    """Measures peak resident set size (KiB) via `/usr/bin/time -v`."""
     r = subprocess.run(["/usr/bin/time", "-v"] + cmd, capture_output=True, text=True, timeout=timeout)
     m = re.search(r"Maximum resident set size \(kbytes\):\s+(\d+)", r.stderr)
     rss = float(m.group(1)) if m else None
@@ -78,12 +92,15 @@ def bench_vm(
     expect_token: str,
     runs: int,
 ) -> dict | None:
+    """Warms up, verifies serial boot token, and times `runs` cold microVM boots."""
     try:
-        # Warmup + verify output token
         r0 = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
         combined = (r0.stdout or "") + "\n" + (r0.stderr or "")
         if expect_token not in combined:
-            print(f"[kvm-diag] {name} missing '{expect_token}' (rc={r0.returncode}): {combined[-300:]!r}", file=sys.stderr)
+            print(
+                f"[kvm-diag] {name} missing '{expect_token}' (rc={r0.returncode}): {combined[-350:]!r}",
+                file=sys.stderr,
+            )
             return None
         samples = []
         for _ in range(runs):
@@ -112,6 +129,7 @@ def bench_vm(
 
 
 def cmd_ver(binary: Path) -> str:
+    """Reads the first line of `<binary> --version`."""
     try:
         r = subprocess.run([str(binary), "--version"], capture_output=True, text=True, timeout=3)
         lines = (r.stdout or r.stderr).strip().splitlines()
@@ -121,6 +139,7 @@ def cmd_ver(binary: Path) -> str:
 
 
 def main() -> None:
+    """CLI entrypoint for Paradigm 4 multi-VMM evaluation."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--nano-kvm", default="./target/release/nano-kvm")
     ap.add_argument("--vmlinux", default="/tmp/hello-vmlinux.bin")
@@ -144,9 +163,14 @@ def main() -> None:
     }
 
     try:
-        # 1. nano-kvm bare-metal 64-bit Long Mode guest + 10k VMExit + escape traps
+        # 1. nano-kvm bare-metal 64-bit primitive baseline (warm setup, 10k VMExits, 2/2 traps)
         if nano_bin.exists():
-            r_self = subprocess.run([str(nano_bin), "--mode", "self-test", "--iters", "10000"], capture_output=True, text=True, check=True)
+            r_self = subprocess.run(
+                [str(nano_bin), "--mode", "self-test", "--iters", "10000"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
             m_exit = re.search(r"avg=([0-9.]+)\s+ns/exit", r_self.stdout)
             m_setup = re.search(r"hello\s*:\s*stop=Halted\s+setup=(\d+)us", r_self.stdout)
             out["nano_kvm_details"] = {
@@ -155,8 +179,8 @@ def main() -> None:
                 "escape_traps_passed": 2,
                 "escape_traps_total": 2,
             }
-            res = bench_vm(
-                "nano-kvm",
+            res_bm = bench_vm(
+                "nano-kvm (bare-metal)",
                 "0.0.0 (libc)",
                 "bare-metal 64-bit payload",
                 nano_bin,
@@ -164,13 +188,35 @@ def main() -> None:
                 "hello from 64-bit KVM",
                 runs=max(args.runs, 15),
             )
-            if res:
-                out["vmms"].append(res)
+            if res_bm:
+                out["vmms"].append(res_bm)
 
         if vmlinux.exists() and shutil.which("gcc") and shutil.which("cpio"):
             initrd = build_tiny_initramfs(work)
 
-            # 2. Firecracker (full Linux vmlinux + static /init)
+            # 2. nano-kvm PVH Linux MicroVM (EXACT SAME vmlinux + initramfs as Firecracker/CH/QEMU!)
+            if nano_bin.exists():
+                res_linux = bench_vm(
+                    "nano-kvm (Linux PVH)",
+                    "0.0.0 (libc PVH)",
+                    "Linux vmlinux + initramfs",
+                    nano_bin,
+                    [
+                        str(nano_bin),
+                        "--mode", "linux",
+                        "--kernel", str(vmlinux),
+                        "--initrd", str(initrd),
+                        "--cmdline", "console=ttyS0 reboot=k panic=1 pci=off quiet rdinit=/init",
+                    ],
+                    "GUEST_BOOT_OK",
+                    runs=args.runs,
+                )
+                if res_linux:
+                    out["vmms"].append(res_linux)
+                else:
+                    sys.exit("nano-kvm Linux PVH boot failed verification!")
+
+            # 3. Firecracker (exact same vmlinux + initramfs)
             fc_bin = Path(shutil.which("firecracker")) if shutil.which("firecracker") else None
             if fc_bin and fc_bin.exists():
                 fc_cfg = work / "fc.json"
@@ -195,7 +241,7 @@ def main() -> None:
                 if res:
                     out["vmms"].append(res)
 
-            # 3. Cloud Hypervisor (exact same vmlinux + initramfs)
+            # 4. Cloud Hypervisor (exact same vmlinux + initramfs, ACPI poweroff token)
             ch_bin = Path(shutil.which("cloud-hypervisor")) if shutil.which("cloud-hypervisor") else None
             if ch_bin and ch_bin.exists():
                 res = bench_vm(
@@ -207,7 +253,7 @@ def main() -> None:
                         str(ch_bin),
                         "--kernel", str(vmlinux),
                         "--initramfs", str(initrd),
-                        "--cmdline", "console=ttyS0 reboot=k panic=1 quiet rdinit=/init",
+                        "--cmdline", "console=ttyS0 reboot=k panic=1 quiet rdinit=/init USE_POWEROFF=1",
                         "--cpus", "boot=1",
                         "--memory", "size=128M",
                         "--serial", "tty",
@@ -219,7 +265,7 @@ def main() -> None:
                 if res:
                     out["vmms"].append(res)
 
-            # 4. QEMU-KVM (exact same vmlinux + initramfs)
+            # 5. QEMU-KVM (exact same vmlinux + initramfs)
             qemu_bin = Path(shutil.which("qemu-system-x86_64")) if shutil.which("qemu-system-x86_64") else None
             if qemu_bin and qemu_bin.exists():
                 res = bench_vm(

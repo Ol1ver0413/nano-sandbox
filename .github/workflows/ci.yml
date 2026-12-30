@@ -60,11 +60,18 @@ jobs:
 
           # OS sandbox baselines: srt + nono
           npm install -g @anthropic-ai/sandbox-runtime@0.0.84
-          mkdir -p /tmp/dl-nono /tmp/dl-wt /tmp/dl-wz /tmp/dl-wm /tmp/dl-fc
+          mkdir -p /tmp/dl-nono /tmp/dl-wt /tmp/dl-wz /tmp/dl-wm /tmp/dl-bin
+          curl -fsSL https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-arm64-macos.tar.gz | tar -xz -C /tmp/dl-bin
+          dirname "$(find /tmp/dl-bin -name wasm-merge -type f | head -n 1)" >> "$GITHUB_PATH"
+          export PATH="$(dirname "$(find /tmp/dl-bin -name wasm-merge -type f | head -n 1)"):$PATH" /tmp/dl-fc
           curl -fsSL https://github.com/always-further/nono/releases/download/v0.84.0/nono-v0.84.0-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C /tmp/dl-nono
           sudo install -m 755 "$(find /tmp/dl-nono -name nono -type f | head -n 1)" /usr/local/bin/nono
 
-          # Wasm baselines: wasmtime + wazero + wasmer
+          # Wasm baselines: wasmtime + wazero + wasmer + Binaryen wasm-merge (for Sightglass)
+          mkdir -p /tmp/dl-bin
+          curl -fsSL https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-x86_64-linux.tar.gz | tar -xz -C /tmp/dl-bin
+          dirname "$(find /tmp/dl-bin -name wasm-merge -type f | head -n 1)" >> "$GITHUB_PATH"
+          export PATH="$(dirname "$(find /tmp/dl-bin -name wasm-merge -type f | head -n 1)"):$PATH"
           curl -fsSL https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-linux.tar.xz | tar -xJ -C /tmp/dl-wt
           sudo install -m 755 "$(find /tmp/dl-wt -name wasmtime -type f | head -n 1)" /usr/local/bin/wasmtime
           curl -fsSL https://github.com/tetratelabs/wazero/releases/download/v1.12.0/wazero_1.12.0_linux_amd64.tar.gz | tar -xz -C /tmp/dl-wz
@@ -100,7 +107,10 @@ jobs:
         run: |
           set -euo pipefail
           npm install -g @anthropic-ai/sandbox-runtime@0.0.84
-          mkdir -p /tmp/dl-nono /tmp/dl-wt /tmp/dl-wz /tmp/dl-wm
+          mkdir -p /tmp/dl-nono /tmp/dl-wt /tmp/dl-wz /tmp/dl-wm /tmp/dl-bin
+          curl -fsSL https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-arm64-macos.tar.gz | tar -xz -C /tmp/dl-bin
+          dirname "$(find /tmp/dl-bin -name wasm-merge -type f | head -n 1)" >> "$GITHUB_PATH"
+          export PATH="$(dirname "$(find /tmp/dl-bin -name wasm-merge -type f | head -n 1)"):$PATH"
           curl -fsSL https://github.com/always-further/nono/releases/download/v0.84.0/nono-v0.84.0-aarch64-apple-darwin.tar.gz | tar -xz -C /tmp/dl-nono
           sudo install -m 755 "$(find /tmp/dl-nono -name nono -type f | head -n 1)" /usr/local/bin/nono
           curl -fsSL https://github.com/eugene1g/agent-safehouse/releases/download/v0.14.0/safehouse.sh -o /tmp/safehouse
@@ -119,6 +129,12 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          Invoke-WebRequest -Uri "https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-x86_64-windows.tar.gz" -OutFile "$env:TEMP\binaryen.tar.gz"
+          New-Item -ItemType Directory -Force -Path "$env:TEMP\dl-bin" | Out-Null
+          tar -xzf "$env:TEMP\binaryen.tar.gz" -C "$env:TEMP\dl-bin"
+          $binDir = (Get-ChildItem -Path "$env:TEMP\dl-bin" -Filter "wasm-merge.exe" -Recurse | Select-Object -First 1).DirectoryName
+          "$binDir" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
           Invoke-WebRequest -Uri "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-windows.zip" -OutFile "$env:TEMP\wasmtime.zip"
           Expand-Archive -Path "$env:TEMP\wasmtime.zip" -DestinationPath "$env:TEMP\dl-wt" -Force
           $wtDir = (Get-ChildItem -Path "$env:TEMP\dl-wt" -Filter "wasmtime.exe" -Recurse | Select-Object -First 1).DirectoryName
