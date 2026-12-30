@@ -72,12 +72,12 @@ jobs:
           curl -fsSL https://github.com/wasmerio/wasmer/releases/download/v7.6.0/wasmer-linux-amd64.tar.gz | tar -xz -C /tmp/dl-wm
           sudo install -m 755 "$(find /tmp/dl-wm -name wasmer -type f | head -n 1)" /usr/local/bin/wasmer
 
-          # KVM MicroVM baselines: Firecracker + Cloud Hypervisor + official Firecracker vmlinux
+          # KVM MicroVM baselines: Firecracker + Cloud Hypervisor + unified PVH vmlinux kernel
           curl -fsSL https://github.com/firecracker-microvm/firecracker/releases/download/v1.19.0/firecracker-v1.19.0-x86_64.tgz | tar -xz -C /tmp/dl-fc
           sudo install -m 755 "$(find /tmp/dl-fc -name 'firecracker-v1.19.0-x86_64' -type f | head -n 1)" /usr/local/bin/firecracker
           curl -fsSL https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static -o /tmp/cloud-hypervisor
           sudo install -m 755 /tmp/cloud-hypervisor /usr/local/bin/cloud-hypervisor
-          curl -fsSL https://s3.amazonaws.com/spec.ccfc.min/img/hello/kernel/hello-vmlinux.bin -o /tmp/hello-vmlinux.bin
+          curl -fsSL https://github.com/cloud-hypervisor/linux/releases/download/ch-release-v7.2.8-20261223/vmlinux-x86_64 -o /tmp/hello-vmlinux.bin
 
           set +o pipefail
           echo "Installed versions:"

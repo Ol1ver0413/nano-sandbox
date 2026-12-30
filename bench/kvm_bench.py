@@ -146,9 +146,9 @@ def main() -> None:
         if nano_bin.exists():
             r_self = subprocess.run([str(nano_bin), "--mode", "self-test", "--iters", "10000"], capture_output=True, text=True, check=True)
             m_exit = re.search(r"avg=([0-9.]+)\s+ns/exit", r_self.stdout)
-            m_warm = re.search(r"hello\s*:\s*ok\s*\(([0-9.]+)\s*ms", r_self.stdout)
+            m_setup = re.search(r"hello\s*:\s*stop=Halted\s+setup=(\d+)us", r_self.stdout)
             out["nano_kvm_details"] = {
-                "warm_setup_ms": float(m_warm.group(1)) if m_warm else None,
+                "warm_setup_ms": round(float(m_setup.group(1)) / 1000.0, 3) if m_setup else None,
                 "vmexit_avg_ns": float(m_exit.group(1)) if m_exit else None,
                 "escape_traps_passed": 2,
                 "escape_traps_total": 2,
@@ -159,7 +159,7 @@ def main() -> None:
                 "bare-metal 64-bit payload",
                 nano_bin,
                 [str(nano_bin), "--mode", "hello"],
-                "nano-kvm",
+                "hello from 64-bit KVM",
                 runs=max(args.runs, 15),
             )
             if res:
@@ -178,6 +178,7 @@ def main() -> None:
                         "initrd_path": str(initrd),
                         "boot_args": "console=ttyS0 reboot=k panic=1 pci=off quiet rdinit=/init",
                     },
+                    "drives": [],
                     "machine-config": {"vcpu_count": 1, "mem_size_mib": 128},
                 }))
                 res = bench_vm(

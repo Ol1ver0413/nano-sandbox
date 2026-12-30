@@ -120,12 +120,12 @@ def run_fio_benchmark(targets: list[tuple[str, list[str]]], fio_dir: Path) -> li
         cmd_prefix = [arg.replace(str(fio_dir), str(sub)) for arg in prefix]
 
         rand_cmd = cmd_prefix + [
-            "fio", "--thread", "--name=rand4k", "--filename=fio_rand.dat", "--rw=randrw", "--rwmixread=70",
+            "fio", "--thread", "--direct=1", "--name=rand4k", "--filename=fio_rand.dat", "--rw=randrw", "--rwmixread=70",
             "--bs=4k", "--size=16M", "--ioengine=psync", "--numjobs=1", "--time_based",
             "--runtime=3", "--group_reporting", "--output-format=json",
         ]
         seq_cmd = cmd_prefix + [
-            "fio", "--thread", "--name=seq128k", "--filename=fio_seq.dat", "--rw=write",
+            "fio", "--thread", "--direct=1", "--name=seq128k", "--filename=fio_seq.dat", "--rw=write",
             "--bs=128k", "--size=32M", "--ioengine=psync", "--numjobs=1", "--time_based",
             "--runtime=2", "--group_reporting", "--output-format=json",
         ]
