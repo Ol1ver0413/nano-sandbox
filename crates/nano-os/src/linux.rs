@@ -24,12 +24,11 @@ use std::io::{self, Read, Write};
 use std::net::TcpListener;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::io::{AsRawFd, FromRawFd, RawFd};
-use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::env::build_clean_env;
-use crate::limits::{apply_child_rlimits, wait_with_lifecycle, ChildLimits, WaitOutcome};
+use crate::limits::{apply_child_rlimits, wait_with_lifecycle, ChildLimits};
 use crate::policy::Policy;
 use crate::proxy::ProxyHandle;
 
@@ -190,22 +189,7 @@ pub fn run(policy: Policy) -> Result<u8, String> {
     }
     unsafe { libc::close(sv[0]) };
 
-    match wait_with_lifecycle(pid, &policy)? {
-        WaitOutcome::Exited(status) => {
-            let code = status
-                .code()
-                .unwrap_or_else(|| status.signal().map(|s| 128 + s).unwrap_or(1));
-            Ok(code as u8)
-        }
-        WaitOutcome::TimedOut => {
-            eprintln!("nano-sandbox: command timed out");
-            Ok(124)
-        }
-        WaitOutcome::LimitExceeded(reason) => {
-            eprintln!("nano-sandbox: {reason}");
-            Ok(137)
-        }
-    }
+    Ok(wait_with_lifecycle(pid, &policy)?.into_exit_code())
 }
 
 fn child_exec(
@@ -322,13 +306,18 @@ fn setup_namespaces(flags: libc::c_int, uid: libc::uid_t, gid: libc::gid_t, poli
     Ok(true)
 }
 
+#[repr(C)]
+struct IfReq {
+    name: [u8; libc::IFNAMSIZ],
+    flags: libc::c_short,
+    _pad: [u8; 22],
+}
+
 fn bring_up_lo() -> io::Result<()> {
     let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) };
     if fd < 0 {
         return Err(io::Error::last_os_error());
     }
-    #[repr(C)]
-    struct IfReq { name: [u8; libc::IFNAMSIZ], flags: libc::c_short, _pad: [u8; 22] }
     let mut req = IfReq { name: [0; libc::IFNAMSIZ], flags: (libc::IFF_UP | libc::IFF_LOOPBACK | libc::IFF_RUNNING) as i16, _pad: [0; 22] };
     req.name[..2].copy_from_slice(b"lo");
     let rc = unsafe { libc::ioctl(fd, libc::SIOCSIFFLAGS as _, &req) };
@@ -458,47 +447,78 @@ fn verify_status() -> Result<(), String> {
     Ok(())
 }
 
+/// 8-byte aligned control-message buffer for `SCM_RIGHTS` FD passing.
+#[repr(C, align(8))]
+struct CmsgBuf([u8; 64]);
+
+/// Sends sandbox network mode and optional proxy listener FD across `AF_UNIX`.
+///
+/// Args:
+///   sock: Connected `AF_UNIX` `SOCK_STREAM` socketpair descriptor.
+///   mode: Handshake mode byte (`0` = isolated netns, `1` = host fallback).
+///   listener: Optional `(fd, port)` transferred via `SCM_RIGHTS`.
+///
+/// Returns:
+///   `Ok(())` on complete transmission, or `Err(io::Error)` on failure.
 fn send_handshake(sock: RawFd, mode: u8, listener: Option<(RawFd, u16)>) -> io::Result<()> {
     let port = listener.map(|(_, p)| p).unwrap_or(0);
     let mut buf = [mode, (port >> 8) as u8, (port & 0xff) as u8];
     let mut iov = libc::iovec { iov_base: buf.as_mut_ptr() as *mut _, iov_len: 3 };
-    let mut cbuf = [0u8; 64];
+    let mut cbuf = CmsgBuf([0u8; 64]);
     let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
     msg.msg_iov = &mut iov;
     msg.msg_iovlen = 1;
     if let Some((fd, _)) = listener {
-        msg.msg_control = cbuf.as_mut_ptr() as *mut _;
+        msg.msg_control = cbuf.0.as_mut_ptr() as *mut _;
         msg.msg_controllen = unsafe { libc::CMSG_SPACE(std::mem::size_of::<RawFd>() as u32) as _ };
+        // SAFETY: `cbuf` is 8-byte aligned and sized >= CMSG_SPACE(sizeof(RawFd)).
         unsafe {
             let c = libc::CMSG_FIRSTHDR(&msg);
+            if c.is_null() {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "CMSG_FIRSTHDR null"));
+            }
             (*c).cmsg_level = libc::SOL_SOCKET;
             (*c).cmsg_type = libc::SCM_RIGHTS;
             (*c).cmsg_len = libc::CMSG_LEN(std::mem::size_of::<RawFd>() as u32) as _;
-            std::ptr::copy_nonoverlapping(&fd as *const RawFd as *const u8, libc::CMSG_DATA(c), std::mem::size_of::<RawFd>());
+            std::ptr::copy_nonoverlapping(
+                &fd as *const RawFd as *const u8,
+                libc::CMSG_DATA(c),
+                std::mem::size_of::<RawFd>(),
+            );
         }
     }
-    if unsafe { libc::sendmsg(sock, &msg, 0) } < 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
+    if unsafe { libc::sendmsg(sock, &msg, 0) } < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
 }
 
+/// Receives sandbox network mode and optional `SCM_RIGHTS` listener from child.
 fn recv_handshake(sock: RawFd) -> io::Result<(u8, Option<(TcpListener, u16)>)> {
     let mut buf = [0u8; 3];
     let mut iov = libc::iovec { iov_base: buf.as_mut_ptr() as *mut _, iov_len: 3 };
-    let mut cbuf = [0u8; 64];
+    let mut cbuf = CmsgBuf([0u8; 64]);
     let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
     msg.msg_iov = &mut iov;
     msg.msg_iovlen = 1;
-    msg.msg_control = cbuf.as_mut_ptr() as *mut _;
-    msg.msg_controllen = cbuf.len() as _;
+    msg.msg_control = cbuf.0.as_mut_ptr() as *mut _;
+    msg.msg_controllen = cbuf.0.len() as _;
     if unsafe { libc::recvmsg(sock, &mut msg, 0) } <= 0 {
         return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "child exited early"));
     }
     let mut fd_out = None;
+    // SAFETY: `cbuf` is 8-byte aligned and populated by the kernel via `recvmsg`.
     unsafe {
         let mut c = libc::CMSG_FIRSTHDR(&msg);
         while !c.is_null() {
             if (*c).cmsg_level == libc::SOL_SOCKET && (*c).cmsg_type == libc::SCM_RIGHTS {
                 let mut fd: RawFd = -1;
-                std::ptr::copy_nonoverlapping(libc::CMSG_DATA(c), &mut fd as *mut RawFd as *mut u8, std::mem::size_of::<RawFd>());
+                std::ptr::copy_nonoverlapping(
+                    libc::CMSG_DATA(c),
+                    &mut fd as *mut RawFd as *mut u8,
+                    std::mem::size_of::<RawFd>(),
+                );
                 fd_out = Some(fd);
                 break;
             }
@@ -528,6 +548,13 @@ fn read_u16(fd: RawFd) -> io::Result<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linux_uapi_struct_sizes_match_kernel() {
+        assert_eq!(std::mem::size_of::<LandlockAttr>(), 24);
+        assert_eq!(std::mem::size_of::<LandlockPathAttr>(), 12);
+        assert_eq!(std::mem::size_of::<IfReq>(), 40);
+    }
 
     #[test]
     fn bpf_jump_targets_are_valid() {

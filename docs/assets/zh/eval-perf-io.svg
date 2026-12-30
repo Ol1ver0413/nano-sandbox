@@ -15,65 +15,65 @@
   <line x1="389.2" y1="120.0" x2="389.2" y2="336.0" stroke="#F1F5F9" stroke-width="1"/>
   <text x="389.2" y="354.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">250ms</text>
   <text x="158.0" y="134.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">bare exec</text>
-  <line x1="168.0" y1="130.0" x2="185.5" y2="130.0" stroke="#E2E8F0" stroke-width="2"/>
-  <line x1="185.5" y1="130.0" x2="187.9" y2="130.0" stroke="#CBD5E1" stroke-width="1.5"/>
-  <circle cx="185.5" cy="130.0" r="4.5" fill="#CBD5E1"/>
-  <text x="194.9" y="134.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">0.51ms</text>
+  <line x1="168.0" y1="130.0" x2="191.9" y2="130.0" stroke="#E2E8F0" stroke-width="2"/>
+  <line x1="191.9" y1="130.0" x2="194.9" y2="130.0" stroke="#CBD5E1" stroke-width="1.5"/>
+  <circle cx="191.9" cy="130.0" r="4.5" fill="#CBD5E1"/>
+  <text x="201.9" y="134.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">0.62ms</text>
   <text x="158.0" y="155.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#1D4ED8" text-anchor="end">nano-os (no-net)</text>
-  <line x1="168.0" y1="151.5" x2="228.7" y2="151.5" stroke="#BFDBFE" stroke-width="2"/>
-  <line x1="228.7" y1="151.5" x2="242.3" y2="151.5" stroke="#2563EB" stroke-width="1.5"/>
-  <circle cx="228.7" cy="151.5" r="4.5" fill="#2563EB"/>
-  <text x="249.3" y="155.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" fill="#1D4ED8" text-anchor="start">1.90ms</text>
+  <line x1="168.0" y1="151.5" x2="234.9" y2="151.5" stroke="#BFDBFE" stroke-width="2"/>
+  <line x1="234.9" y1="151.5" x2="239.8" y2="151.5" stroke="#2563EB" stroke-width="1.5"/>
+  <circle cx="234.9" cy="151.5" r="4.5" fill="#2563EB"/>
+  <text x="246.8" y="155.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" fill="#1D4ED8" text-anchor="start">2.29ms</text>
   <text x="158.0" y="177.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#1D4ED8" text-anchor="end">nano-os (proxy)</text>
-  <line x1="168.0" y1="173.0" x2="239.8" y2="173.0" stroke="#BFDBFE" stroke-width="2"/>
-  <line x1="239.8" y1="173.0" x2="245.2" y2="173.0" stroke="#2563EB" stroke-width="1.5"/>
-  <circle cx="239.8" cy="173.0" r="4.5" fill="#2563EB"/>
-  <text x="252.2" y="177.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" fill="#1D4ED8" text-anchor="start">2.66ms</text>
+  <line x1="168.0" y1="173.0" x2="247.6" y2="173.0" stroke="#BFDBFE" stroke-width="2"/>
+  <line x1="247.6" y1="173.0" x2="251.2" y2="173.0" stroke="#2563EB" stroke-width="1.5"/>
+  <circle cx="247.6" cy="173.0" r="4.5" fill="#2563EB"/>
+  <text x="258.2" y="177.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" fill="#1D4ED8" text-anchor="start">3.37ms</text>
   <text x="158.0" y="198.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#1D4ED8" text-anchor="end">nano-container</text>
-  <line x1="168.0" y1="194.5" x2="245.1" y2="194.5" stroke="#BFDBFE" stroke-width="2"/>
-  <line x1="245.1" y1="194.5" x2="248.1" y2="194.5" stroke="#2563EB" stroke-width="1.5"/>
-  <circle cx="245.1" cy="194.5" r="4.5" fill="#2563EB"/>
-  <text x="255.1" y="198.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" fill="#1D4ED8" text-anchor="start">3.13ms</text>
+  <line x1="168.0" y1="194.5" x2="256.0" y2="194.5" stroke="#BFDBFE" stroke-width="2"/>
+  <line x1="256.0" y1="194.5" x2="270.7" y2="194.5" stroke="#2563EB" stroke-width="1.5"/>
+  <circle cx="256.0" cy="194.5" r="4.5" fill="#2563EB"/>
+  <text x="277.7" y="198.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="600" fill="#1D4ED8" text-anchor="start">4.35ms</text>
   <text x="158.0" y="220.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">bwrap (strict)</text>
-  <line x1="168.0" y1="216.0" x2="262.1" y2="216.0" stroke="#E2E8F0" stroke-width="2"/>
-  <line x1="262.1" y1="216.0" x2="264.1" y2="216.0" stroke="#334155" stroke-width="1.5"/>
-  <circle cx="262.1" cy="216.0" r="4.5" fill="#334155"/>
-  <text x="271.1" y="220.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">5.25ms</text>
+  <line x1="168.0" y1="216.0" x2="269.5" y2="216.0" stroke="#E2E8F0" stroke-width="2"/>
+  <line x1="269.5" y1="216.0" x2="271.3" y2="216.0" stroke="#334155" stroke-width="1.5"/>
+  <circle cx="269.5" cy="216.0" r="4.5" fill="#334155"/>
+  <text x="278.3" y="220.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">6.56ms</text>
   <text x="158.0" y="241.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">nono (strict)</text>
-  <line x1="168.0" y1="237.5" x2="309.0" y2="237.5" stroke="#E2E8F0" stroke-width="2"/>
-  <line x1="309.0" y1="237.5" x2="311.0" y2="237.5" stroke="#334155" stroke-width="1.5"/>
-  <circle cx="309.0" cy="237.5" r="4.5" fill="#334155"/>
-  <text x="318.0" y="241.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">21.81ms</text>
+  <line x1="168.0" y1="237.5" x2="314.6" y2="237.5" stroke="#E2E8F0" stroke-width="2"/>
+  <line x1="314.6" y1="237.5" x2="316.5" y2="237.5" stroke="#334155" stroke-width="1.5"/>
+  <circle cx="314.6" cy="237.5" r="4.5" fill="#334155"/>
+  <text x="323.5" y="241.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">25.88ms</text>
   <rect x="490.0" y="228.5" width="50.0" height="17.0" rx="4" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.0"/>
   <text x="515.0" y="240.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#475569" text-anchor="middle">11×</text>
   <text x="158.0" y="263.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">firejail (strict)</text>
-  <line x1="168.0" y1="259.0" x2="326.3" y2="259.0" stroke="#E2E8F0" stroke-width="2"/>
-  <line x1="326.3" y1="259.0" x2="326.4" y2="259.0" stroke="#334155" stroke-width="1.5"/>
-  <circle cx="326.3" cy="259.0" r="4.5" fill="#334155"/>
-  <text x="333.4" y="263.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">36.95ms</text>
+  <line x1="168.0" y1="259.0" x2="327.7" y2="259.0" stroke="#E2E8F0" stroke-width="2"/>
+  <line x1="327.7" y1="259.0" x2="328.3" y2="259.0" stroke="#334155" stroke-width="1.5"/>
+  <circle cx="327.7" cy="259.0" r="4.5" fill="#334155"/>
+  <text x="335.3" y="263.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">38.56ms</text>
   <rect x="490.0" y="250.0" width="50.0" height="17.0" rx="4" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.0"/>
-  <text x="515.0" y="262.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#475569" text-anchor="middle">19×</text>
+  <text x="515.0" y="262.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#475569" text-anchor="middle">17×</text>
   <text x="158.0" y="284.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">docker (strict)</text>
-  <line x1="168.0" y1="280.5" x2="370.6" y2="280.5" stroke="#E2E8F0" stroke-width="2"/>
-  <line x1="370.6" y1="280.5" x2="374.8" y2="280.5" stroke="#334155" stroke-width="1.5"/>
-  <circle cx="370.6" cy="280.5" r="4.5" fill="#334155"/>
-  <text x="381.8" y="284.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">142.10ms</text>
+  <line x1="168.0" y1="280.5" x2="374.5" y2="280.5" stroke="#E2E8F0" stroke-width="2"/>
+  <line x1="374.5" y1="280.5" x2="376.5" y2="280.5" stroke="#334155" stroke-width="1.5"/>
+  <circle cx="374.5" cy="280.5" r="4.5" fill="#334155"/>
+  <text x="383.5" y="284.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">159.73ms</text>
   <rect x="490.0" y="271.5" width="50.0" height="17.0" rx="4" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.0"/>
-  <text x="515.0" y="283.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#475569" text-anchor="middle">75×</text>
+  <text x="515.0" y="283.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#475569" text-anchor="middle">70×</text>
   <text x="158.0" y="306.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">gvisor (runsc)</text>
-  <line x1="168.0" y1="302.0" x2="375.6" y2="302.0" stroke="#E2E8F0" stroke-width="2"/>
-  <line x1="375.6" y1="302.0" x2="379.1" y2="302.0" stroke="#334155" stroke-width="1.5"/>
-  <circle cx="375.6" cy="302.0" r="4.5" fill="#334155"/>
-  <text x="386.1" y="306.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">165.25ms</text>
+  <line x1="168.0" y1="302.0" x2="381.0" y2="302.0" stroke="#E2E8F0" stroke-width="2"/>
+  <line x1="381.0" y1="302.0" x2="394.8" y2="302.0" stroke="#334155" stroke-width="1.5"/>
+  <circle cx="381.0" cy="302.0" r="4.5" fill="#334155"/>
+  <text x="401.8" y="306.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">194.85ms</text>
   <rect x="490.0" y="293.0" width="50.0" height="17.0" rx="4" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.0"/>
-  <text x="515.0" y="305.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#475569" text-anchor="middle">87×</text>
+  <text x="515.0" y="305.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#475569" text-anchor="middle">85×</text>
   <text x="158.0" y="327.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">srt (default)</text>
-  <line x1="168.0" y1="323.5" x2="386.8" y2="323.5" stroke="#E2E8F0" stroke-width="2"/>
-  <line x1="386.8" y1="323.5" x2="396.2" y2="323.5" stroke="#334155" stroke-width="1.5"/>
-  <circle cx="386.8" cy="323.5" r="4.5" fill="#334155"/>
-  <text x="403.2" y="327.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">232.41ms</text>
+  <line x1="168.0" y1="323.5" x2="394.8" y2="323.5" stroke="#E2E8F0" stroke-width="2"/>
+  <line x1="394.8" y1="323.5" x2="403.1" y2="323.5" stroke="#334155" stroke-width="1.5"/>
+  <circle cx="394.8" cy="323.5" r="4.5" fill="#334155"/>
+  <text x="410.1" y="327.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">296.51ms</text>
   <rect x="490.0" y="314.5" width="50.0" height="17.0" rx="4" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.0"/>
-  <text x="515.0" y="326.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#475569" text-anchor="middle">122×</text>
+  <text x="515.0" y="326.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#475569" text-anchor="middle">129×</text>
   <rect x="568.0" y="78.0" width="520.0" height="290.0" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
   <text x="584.0" y="104.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">2. Linux 万文件真实仓库 I/O（ms · ← 越快越好）</text>
   <rect x="888.0" y="93.0" width="10.0" height="10.0" rx="2" fill="#2563EB" stroke="none" stroke-width="1.0"/>
@@ -82,56 +82,56 @@
   <text x="1001.0" y="102.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">git status</text>
   <line x1="696.0" y1="120.0" x2="696.0" y2="336.0" stroke="#F1F5F9" stroke-width="1"/>
   <text x="696.0" y="354.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">0ms</text>
-  <line x1="756.7" y1="120.0" x2="756.7" y2="336.0" stroke="#F1F5F9" stroke-width="1"/>
-  <text x="756.7" y="354.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">200ms</text>
-  <line x1="817.4" y1="120.0" x2="817.4" y2="336.0" stroke="#F1F5F9" stroke-width="1"/>
-  <text x="817.4" y="354.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">400ms</text>
-  <line x1="878.2" y1="120.0" x2="878.2" y2="336.0" stroke="#F1F5F9" stroke-width="1"/>
-  <text x="878.2" y="354.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">600ms</text>
-  <line x1="938.9" y1="120.0" x2="938.9" y2="336.0" stroke="#F1F5F9" stroke-width="1"/>
-  <text x="938.9" y="354.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">800ms</text>
+  <line x1="738.5" y1="120.0" x2="738.5" y2="336.0" stroke="#F1F5F9" stroke-width="1"/>
+  <text x="738.5" y="354.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">200ms</text>
+  <line x1="781.0" y1="120.0" x2="781.0" y2="336.0" stroke="#F1F5F9" stroke-width="1"/>
+  <text x="781.0" y="354.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">400ms</text>
+  <line x1="823.5" y1="120.0" x2="823.5" y2="336.0" stroke="#F1F5F9" stroke-width="1"/>
+  <text x="823.5" y="354.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">600ms</text>
+  <line x1="866.0" y1="120.0" x2="866.0" y2="336.0" stroke="#F1F5F9" stroke-width="1"/>
+  <text x="866.0" y="354.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">800ms</text>
   <text x="686.0" y="139.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">bare host</text>
-  <rect x="696.0" y="128.0" width="58.0" height="9.0" rx="2" fill="#CBD5E1" stroke="none" stroke-width="1.0"/>
-  <text x="759.0" y="136.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">191</text>
-  <rect x="696.0" y="139.0" width="7.1" height="7.0" rx="2" fill="#E2E8F0" stroke="none" stroke-width="1.0"/>
-  <text x="708.1" y="146.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 24</text>
+  <rect x="696.0" y="128.0" width="56.7" height="9.0" rx="2" fill="#CBD5E1" stroke="none" stroke-width="1.0"/>
+  <text x="757.7" y="136.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">267</text>
+  <rect x="696.0" y="139.0" width="3.9" height="7.0" rx="2" fill="#E2E8F0" stroke="none" stroke-width="1.0"/>
+  <text x="704.9" y="146.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 18</text>
   <text x="686.0" y="166.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#1D4ED8" text-anchor="end">nano-os</text>
-  <rect x="696.0" y="155.5" width="43.9" height="9.0" rx="2" fill="#2563EB" stroke="none" stroke-width="1.0"/>
-  <text x="744.9" y="163.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#1D4ED8" text-anchor="start">144</text>
-  <rect x="696.0" y="166.5" width="5.9" height="7.0" rx="2" fill="#93C5FD" stroke="none" stroke-width="1.0"/>
-  <text x="706.9" y="173.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 19</text>
+  <rect x="696.0" y="155.5" width="35.0" height="9.0" rx="2" fill="#2563EB" stroke="none" stroke-width="1.0"/>
+  <text x="736.0" y="163.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#1D4ED8" text-anchor="start">165</text>
+  <rect x="696.0" y="166.5" width="4.7" height="7.0" rx="2" fill="#93C5FD" stroke="none" stroke-width="1.0"/>
+  <text x="705.7" y="173.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 22</text>
   <text x="686.0" y="194.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#1D4ED8" text-anchor="end">nano-container</text>
-  <rect x="696.0" y="183.0" width="43.5" height="9.0" rx="2" fill="#2563EB" stroke="none" stroke-width="1.0"/>
-  <text x="744.5" y="191.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#1D4ED8" text-anchor="start">143</text>
-  <rect x="696.0" y="194.0" width="6.2" height="7.0" rx="2" fill="#93C5FD" stroke="none" stroke-width="1.0"/>
-  <text x="707.2" y="201.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 20</text>
+  <rect x="696.0" y="183.0" width="34.0" height="9.0" rx="2" fill="#2563EB" stroke="none" stroke-width="1.0"/>
+  <text x="735.0" y="191.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#1D4ED8" text-anchor="start">160</text>
+  <rect x="696.0" y="194.0" width="5.1" height="7.0" rx="2" fill="#93C5FD" stroke="none" stroke-width="1.0"/>
+  <text x="706.1" y="201.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 24</text>
   <text x="686.0" y="221.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">bwrap (strict)</text>
-  <rect x="696.0" y="210.5" width="41.8" height="9.0" rx="2" fill="#334155" stroke="none" stroke-width="1.0"/>
-  <text x="742.8" y="218.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">138</text>
-  <rect x="696.0" y="221.5" width="7.0" height="7.0" rx="2" fill="#94A3B8" stroke="none" stroke-width="1.0"/>
-  <text x="708.0" y="228.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 23</text>
+  <rect x="696.0" y="210.5" width="33.1" height="9.0" rx="2" fill="#334155" stroke="none" stroke-width="1.0"/>
+  <text x="734.1" y="218.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">156</text>
+  <rect x="696.0" y="221.5" width="5.6" height="7.0" rx="2" fill="#94A3B8" stroke="none" stroke-width="1.0"/>
+  <text x="706.6" y="228.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 26</text>
   <text x="686.0" y="249.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">firejail (strict)</text>
-  <rect x="696.0" y="238.0" width="47.6" height="9.0" rx="2" fill="#334155" stroke="none" stroke-width="1.0"/>
-  <text x="748.6" y="246.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">157</text>
-  <rect x="696.0" y="249.0" width="11.3" height="7.0" rx="2" fill="#94A3B8" stroke="none" stroke-width="1.0"/>
-  <text x="712.3" y="256.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 37</text>
+  <rect x="696.0" y="238.0" width="38.2" height="9.0" rx="2" fill="#334155" stroke="none" stroke-width="1.0"/>
+  <text x="739.2" y="246.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">180</text>
+  <rect x="696.0" y="249.0" width="8.3" height="7.0" rx="2" fill="#94A3B8" stroke="none" stroke-width="1.0"/>
+  <text x="709.3" y="256.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 39</text>
   <text x="686.0" y="276.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">nono (strict)</text>
-  <rect x="696.0" y="265.5" width="56.4" height="9.0" rx="2" fill="#334155" stroke="none" stroke-width="1.0"/>
-  <text x="757.4" y="273.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">186</text>
+  <rect x="696.0" y="265.5" width="42.4" height="9.0" rx="2" fill="#334155" stroke="none" stroke-width="1.0"/>
+  <text x="743.4" y="273.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">200</text>
   <text x="700.0" y="283.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#92400E" text-anchor="start">git: EACCES (U03 FAIL)</text>
   <text x="686.0" y="304.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">docker (strict)</text>
-  <rect x="696.0" y="293.0" width="100.3" height="9.0" rx="2" fill="#334155" stroke="none" stroke-width="1.0"/>
-  <text x="801.3" y="301.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">330</text>
-  <rect x="696.0" y="304.0" width="50.5" height="7.0" rx="2" fill="#94A3B8" stroke="none" stroke-width="1.0"/>
-  <text x="751.5" y="311.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 166</text>
+  <rect x="696.0" y="293.0" width="76.6" height="9.0" rx="2" fill="#334155" stroke="none" stroke-width="1.0"/>
+  <text x="777.6" y="301.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">360</text>
+  <rect x="696.0" y="304.0" width="37.4" height="7.0" rx="2" fill="#94A3B8" stroke="none" stroke-width="1.0"/>
+  <text x="738.4" y="311.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 176</text>
   <text x="686.0" y="331.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">gvisor (runsc)</text>
   <rect x="696.0" y="320.5" width="289.3" height="9.0" rx="2" fill="#334155" stroke="none" stroke-width="1.0"/>
-  <text x="990.3" y="328.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">953</text>
-  <rect x="696.0" y="331.5" width="124.1" height="7.0" rx="2" fill="#94A3B8" stroke="none" stroke-width="1.0"/>
-  <text x="825.1" y="338.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 409</text>
+  <text x="990.3" y="328.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">1361</text>
+  <rect x="696.0" y="331.5" width="105.0" height="7.0" rx="2" fill="#94A3B8" stroke="none" stroke-width="1.0"/>
+  <text x="806.0" y="338.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 494</text>
   <rect x="32.0" y="384.0" width="520.0" height="240.0" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
   <text x="48.0" y="410.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">3. 业界标准 fio（--direct=1）与 sysbench CPU（Linux）</text>
-  <text x="48.0" y="428.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="start">直通宿主机 VFS 的沙箱与裸机 IOPS（~8.3k）和 CPU 算力（~1,667/s）在云主机正常抖动内持平。</text>
+  <text x="48.0" y="428.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="start">直通宿主机 VFS 的沙箱与裸机 IOPS（~8.1k）和 CPU 算力（~1,441/s）在云主机正常抖动内持平。</text>
   <rect x="48.0" y="442.0" width="488.0" height="24.0" rx="4" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
   <text x="58.0" y="458.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#475569" text-anchor="start">运行环境</text>
   <text x="252.0" y="458.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#475569" text-anchor="end">fio 4KB IOPS</text>
@@ -139,64 +139,64 @@
   <text x="518.0" y="458.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#475569" text-anchor="end">sysbench CPU (ev/s)</text>
   <line x1="48.0" y1="489.0" x2="536.0" y2="489.0" stroke="#F1F5F9" stroke-width="1"/>
   <text x="58.0" y="483.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="start">bare host</text>
-  <text x="252.0" y="483.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">8,297</text>
-  <text x="372.0" y="483.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">127.6</text>
-  <text x="518.0" y="483.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,667.4</text>
+  <text x="252.0" y="483.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">8,144</text>
+  <text x="372.0" y="483.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">226.1</text>
+  <text x="518.0" y="483.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,441.3</text>
   <rect x="48.0" y="489.5" width="488.0" height="21.0" fill="#EFF6FF" stroke="none" stroke-width="1.0"/>
   <line x1="48.0" y1="510.5" x2="536.0" y2="510.5" stroke="#F1F5F9" stroke-width="1"/>
   <text x="58.0" y="504.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#1D4ED8" text-anchor="start">nano-os</text>
-  <text x="252.0" y="504.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#1D4ED8" text-anchor="end">8,895</text>
-  <text x="372.0" y="504.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#1D4ED8" text-anchor="end">132.6</text>
-  <text x="518.0" y="504.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,669.4</text>
+  <text x="252.0" y="504.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#1D4ED8" text-anchor="end">8,544</text>
+  <text x="372.0" y="504.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#1D4ED8" text-anchor="end">224.8</text>
+  <text x="518.0" y="504.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,438.6</text>
   <rect x="48.0" y="511.0" width="488.0" height="21.0" fill="#EFF6FF" stroke="none" stroke-width="1.0"/>
   <line x1="48.0" y1="532.0" x2="536.0" y2="532.0" stroke="#F1F5F9" stroke-width="1"/>
   <text x="58.0" y="526.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#1D4ED8" text-anchor="start">nano-container</text>
-  <text x="252.0" y="526.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#1D4ED8" text-anchor="end">8,287</text>
-  <text x="372.0" y="526.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#1D4ED8" text-anchor="end">131.9</text>
-  <text x="518.0" y="526.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,668.7</text>
+  <text x="252.0" y="526.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#1D4ED8" text-anchor="end">8,396</text>
+  <text x="372.0" y="526.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#1D4ED8" text-anchor="end">224.5</text>
+  <text x="518.0" y="526.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,437.6</text>
   <line x1="48.0" y1="553.5" x2="536.0" y2="553.5" stroke="#F1F5F9" stroke-width="1"/>
   <text x="58.0" y="547.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="start">bwrap (strict)</text>
-  <text x="252.0" y="547.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">8,070</text>
-  <text x="372.0" y="547.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">130.3</text>
-  <text x="518.0" y="547.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,666.9</text>
+  <text x="252.0" y="547.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">8,479</text>
+  <text x="372.0" y="547.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">226.6</text>
+  <text x="518.0" y="547.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,441.6</text>
   <line x1="48.0" y1="575.0" x2="536.0" y2="575.0" stroke="#F1F5F9" stroke-width="1"/>
   <text x="58.0" y="569.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="start">firejail (strict)</text>
-  <text x="252.0" y="569.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">8,369</text>
-  <text x="372.0" y="569.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">132.9</text>
-  <text x="518.0" y="569.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,668.2</text>
+  <text x="252.0" y="569.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">8,190</text>
+  <text x="372.0" y="569.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">225.6</text>
+  <text x="518.0" y="569.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,441.9</text>
   <line x1="48.0" y1="596.5" x2="536.0" y2="596.5" stroke="#F1F5F9" stroke-width="1"/>
   <text x="58.0" y="590.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="start">docker (strict)</text>
-  <text x="252.0" y="590.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">8,487</text>
-  <text x="372.0" y="590.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">124.5</text>
-  <text x="518.0" y="590.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,670.2</text>
+  <text x="252.0" y="590.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">8,227</text>
+  <text x="372.0" y="590.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#0F172A" text-anchor="end">225.1</text>
+  <text x="518.0" y="590.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,440.1</text>
   <line x1="48.0" y1="618.0" x2="536.0" y2="618.0" stroke="#F1F5F9" stroke-width="1"/>
   <text x="58.0" y="612.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="start">gvisor (runsc)</text>
   <text x="372.0" y="612.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#92400E" text-anchor="end">忽略 O_DIRECT（走 Sentry 内存缓存）*</text>
-  <text x="518.0" y="612.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,627.0</text>
+  <text x="518.0" y="612.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="end">1,413.8</text>
   <rect x="568.0" y="384.0" width="520.0" height="240.0" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
   <text x="584.0" y="410.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#0F172A" text-anchor="start">4. macOS 万文件 I/O 与 Windows 实测权衡</text>
   <text x="690.0" y="438.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">bare host</text>
-  <rect x="700.0" y="428.0" width="54.6" height="8.0" rx="2" fill="#CBD5E1" stroke="none" stroke-width="1.0"/>
-  <text x="759.6" y="436.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">225ms</text>
-  <rect x="700.0" y="438.0" width="8.7" height="6.0" rx="2" fill="#E2E8F0" stroke="none" stroke-width="1.0"/>
-  <text x="713.7" y="444.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 36ms</text>
+  <rect x="700.0" y="428.0" width="57.4" height="8.0" rx="2" fill="#CBD5E1" stroke="none" stroke-width="1.0"/>
+  <text x="762.4" y="436.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">218ms</text>
+  <rect x="700.0" y="438.0" width="9.1" height="6.0" rx="2" fill="#E2E8F0" stroke="none" stroke-width="1.0"/>
+  <text x="714.1" y="444.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 34ms</text>
   <text x="690.0" y="463.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#1D4ED8" text-anchor="end">nano-os</text>
-  <rect x="700.0" y="453.0" width="59.0" height="8.0" rx="2" fill="#2563EB" stroke="none" stroke-width="1.0"/>
-  <text x="764.0" y="461.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#1D4ED8" text-anchor="start">243ms</text>
-  <rect x="700.0" y="463.0" width="10.2" height="6.0" rx="2" fill="#93C5FD" stroke="none" stroke-width="1.0"/>
-  <text x="715.2" y="469.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 42ms</text>
+  <rect x="700.0" y="453.0" width="65.4" height="8.0" rx="2" fill="#2563EB" stroke="none" stroke-width="1.0"/>
+  <text x="770.4" y="461.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#1D4ED8" text-anchor="start">248ms</text>
+  <rect x="700.0" y="463.0" width="13.2" height="6.0" rx="2" fill="#93C5FD" stroke="none" stroke-width="1.0"/>
+  <text x="718.2" y="469.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 50ms</text>
   <text x="690.0" y="488.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">nono (strict)</text>
-  <rect x="700.0" y="478.0" width="75.1" height="8.0" rx="2" fill="#334155" stroke="none" stroke-width="1.0"/>
-  <text x="780.1" y="486.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">309ms</text>
+  <rect x="700.0" y="478.0" width="81.4" height="8.0" rx="2" fill="#334155" stroke="none" stroke-width="1.0"/>
+  <text x="786.4" y="486.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">309ms</text>
   <text x="704.0" y="494.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#92400E" text-anchor="start">git: EACCES (U03 FAIL)</text>
   <text x="690.0" y="513.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="500" fill="#0F172A" text-anchor="end">agent-safehouse</text>
   <rect x="700.0" y="503.0" width="298.2" height="8.0" rx="2" fill="#334155" stroke="none" stroke-width="1.0"/>
-  <text x="1003.2" y="511.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">1229ms</text>
-  <rect x="700.0" y="513.0" width="248.2" height="6.0" rx="2" fill="#94A3B8" stroke="none" stroke-width="1.0"/>
-  <text x="953.2" y="519.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 1023ms</text>
+  <text x="1003.2" y="511.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">1130ms</text>
+  <rect x="700.0" y="513.0" width="268.2" height="6.0" rx="2" fill="#94A3B8" stroke="none" stroke-width="1.0"/>
+  <text x="973.2" y="519.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="start">git 1017ms</text>
   <rect x="584.0" y="538.0" width="488.0" height="72.0" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
   <text x="596.0" y="558.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">Windows Server x64（零管理员权限 AppContainer + Job Objects）</text>
-  <text x="596.0" y="577.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="start">安全拦截：17/17 · 冷启动：47.6ms · 30 并发：30/30（0 临时目录泄漏）</text>
-  <text x="596.0" y="595.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#92400E" text-anchor="start">诚实权衡：按次 NTFS ACL 传播致万文件扫描 5.29s（裸机 0.51s）。</text>
-  <text x="32.0" y="646.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">*gVisor Sentry 在 Gofer 挂载上忽略 O_DIRECT（走内存缓存），但真实万文件扫描慢 5.0×（953ms）、git status 慢 17×（409ms）。</text>
+  <text x="596.0" y="577.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="400" fill="#475569" text-anchor="start">安全拦截：17/17 · 冷启动：36.0ms · 30 并发：29/30（0 临时目录泄漏）</text>
+  <text x="596.0" y="595.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#92400E" text-anchor="start">诚实权衡：按次 NTFS ACL 传播致万文件扫描 4.66s（裸机 0.55s）。</text>
+  <text x="32.0" y="646.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start">*gVisor Sentry 在 Gofer 挂载上忽略 O_DIRECT（走内存缓存），但真实万文件扫描慢 5.1×（1361ms）、git status 慢 27×（494ms）。</text>
 </svg>

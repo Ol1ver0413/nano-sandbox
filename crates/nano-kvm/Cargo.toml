@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Minimal x86_64 64-bit Long Mode hardware microVM VMM from scratch (~420 LOC pure Rust + /dev/kvm): page tables, guest RAM bounds, VMExit benchmarking, and MMIO/IO escape traps."
+description = "Minimal x86_64 hardware microVM VMM from scratch (~1,350 LOC pure Rust + /dev/kvm): 64-bit bare-metal VMExit/escape traps AND direct PVH Linux vmlinux + initramfs boot."
 
 [[bin]]
 name = "nano-kvm"

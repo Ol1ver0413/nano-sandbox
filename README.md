@@ -1,36 +1,21 @@
 # nano-sandbox
 
-A minimal, auditable, cross-platform Rust workspace implementing **all four AI agent sandbox paradigms** side by side — and evaluating them fairly against real industry runtimes across Linux, macOS, and Windows.
+**A clean, modular, production-grade Rust implementation of all four sandbox isolation paradigms — Process OS (`nano-os`), Linux Container (`nano-container`), WebAssembly (`nano-wasm`), and Hardware MicroVM (`nano-kvm`) — backed by reproducible 3-OS industry benchmarks.**
 
-Most sandbox wrappers obscure kernel boundaries behind tens of thousands of lines of configuration glue. `nano-sandbox` writes every isolation layer directly against OS kernel and hardware primitives so you can audit the entire security boundary in one sitting, reproduce every benchmark on your own machine, and compare trade-offs without marketing distortion.
-
-![Isolation vs Cold-Start Pareto Frontier](docs/assets/eval-pareto.svg)
+![Four Isolation Paradigms](docs/assets/arch-paradigms.svg)
 
 ---
 
-## Executive Summary (Live 3-OS CI Findings)
+## Executive Summary (3-OS CI Verified)
 
-All benchmarks run continuously in GitHub Actions across `ubuntu-24.04`, `macos-latest`, and `windows-latest`, using hardened competitor flags (`docker --init`, `bwrap` minimal rootfs, `firejail --seccomp.block-secondary`, `safehouse --append-profile`), industry-standard tools (`fio --direct=1`, `sysbench`, `agent-escape-bench` conceptual alignment), and explicit **Out-of-Scope (OOS)** labels so no tool is penalized for unpromised layers.
+Every number below is measured live on GitHub Actions (`ubuntu-24.04` x86_64 with `/dev/kvm`, `macos-latest` arm64, `windows-latest` x64) and committed in [`bench/data/`](bench/data/).
 
-- **Paradigm 1 (`nano-os`, Linux / macOS / Windows)**: `100%` containment across all 4 domains (`28/28` Linux, `26/26` macOS, `17/17` Windows) with `1.9 ms` Linux / `13.5 ms` macOS cold-start (`75×` faster than Docker strict, `87×` faster than gVisor, `122×` faster than `srt`), `1.7–2.3 MiB` Peak RSS, and native VFS I/O parity (`8,895` `fio` IOPS vs `8,297` bare).
-- **Paradigm 2 (`nano-container`, Linux)**: `100%` (`28/28`) with `3.1 ms` cold-start (`45×` faster than Docker strict, `53×` faster than gVisor), `2.2 MiB` RSS, and `409 KiB` static footprint — compared head-to-head against Docker (`runc strict --init`, `93%`), gVisor (`runsc`, `96%`), and hardened `bubblewrap` (`94%` in-scope).
-- **Paradigm 3 (`nano-wasm`, 3-OS)**: `4/4` deterministic WASI probes (`fuel`, `2 MiB` memory cap, `../` traversal), `1.28 ms` Linux cold-start (`5.9×` faster than `wasmtime v52`, `12.6×` faster than `wasmer v7.6`) and `1.5 MiB` binary (`43×–144×` smaller), while **honestly showing** that JIT engines (`wazero` `7.4 ms` / `wasmtime` `8.6 ms` Linux; `wazero` `6.1 ms` / `wasmtime` `7.7 ms` macOS) beat our `wasmi` interpreter (`15.5 ms` Linux) on sustained CPU loops.
-- **Paradigm 4 (`nano-kvm`, Linux `/dev/kvm`)**: 420-LOC pure-`libc` 64-bit Long Mode VMM (`6.6 ms` bare-metal boot, `0.65 ms` warm setup, `6.0 µs/VMExit` over 10k nested exits, `2/2` MMIO/I/O-port traps) measured on the exact same `/dev/kvm` host alongside `Firecracker v1.19.0` (`184 ms` full Linux `vmlinux+initramfs` boot, `59.6 MiB` RSS) and `QEMU-KVM 8.2.2` (`176 ms`, `146.8 MiB` RSS).
-
----
-
-## Architecture: Four Isolation Paradigms in One Workspace
-
-A sandbox is not a userspace string filter — it is a non-bypassable boundary enforced by the OS kernel, a capability VM, or CPU virtualization hardware.
-
-![Where the Trust Boundary Sits Across Four Paradigms](docs/assets/arch-paradigms.svg)
-
-| Crate | Binary | Paradigm | Platforms | Deps | Core Enforcement Mechanism |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| [crates/nano-os](crates/nano-os/src) | `nano-sandbox` | Process OS Sandbox | Linux, macOS, Windows | `libc` / `windows-sys` | Linux Landlock + arch-checked Seccomp + NS + `SCM_RIGHTS` proxy; macOS in-process `sandbox_init()` + `libproc`; Windows ephemeral AppContainer + Protected DACL + Job Objects |
-| [crates/nano-container](crates/nano-container/src) | `nano-container` | Linux Container | Linux | `libc` only | 6 unprivileged namespaces, `pivot_root` + `/.oldroot` unmount, PID-scoped `/proc`, PID 1 reaper, cgroup v2 / `rlimit`, Seccomp-BPF |
-| [crates/nano-wasm](crates/nano-wasm/src) | `nano-wasm` | WebAssembly VM | Linux, macOS, Windows | `wasmi` only | Minimal WASI Preview 1 capability host, deterministic instruction `fuel`, byte-granular linear memory cap, zero network imports |
-| [crates/nano-kvm](crates/nano-kvm/src) | `nano-kvm` | Hardware MicroVM | Linux x86_64 (`/dev/kvm`) | `libc` only | 64-bit Long Mode guest (`PML4/PDPT/PD`), 2 MiB EPT RAM, `KVM_SET_CPUID2`, fail-closed MMIO & I/O-port `VMExit` loop |
+| Paradigm | Crate & LOC | Security (In-Scope) | Live Industry Benchmark | Honest Engineering Trade-off |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Process OS** | `crates/nano-os`<br>(~2,620 LOC · 3-OS) | **28/28** Linux · **26/26** macOS · **17/17** Win<br>(`14/14` / `13/13` / `9/9` AEB-aligned) | **2.3 ms** Linux / **11.4 ms** macOS cold start<br>Native `fio` (**8,544 IOPS**) & `sysbench` (**1,439 ev/s**) | Shares host OS kernel (does not stop unknown kernel 0-days); Windows NTFS ACL scan adds ~8× overhead (`4.66 s` vs `0.55 s`). |
+| **2. Linux Container** | `crates/nano-container`<br>(~830 LOC · `libc`) | **28/28** Linux (`14/14` AEB)<br>6 namespaces · `pivot_root` · PID 1 | **4.4 ms** cold start (**37×** vs Docker `160 ms`, **45×** vs gVisor `195 ms`); `git status` **23.9 ms** (**21×** vs gVisor `494 ms`) | Reuses host read-only `/usr` (no OCI image registry); still shares host kernel unlike gVisor Sentry. |
+| **3. WebAssembly VM** | `crates/nano-wasm`<br>(~1,290 LOC · `wasmi`) | **4/4** across Linux / macOS / Win<br>Fuel · 2 MiB mem cap · WASI `../` | **Official Sightglass**: `sg/noop` **1.3 ms** (**7.1×** vs `wasmtime`, **24×** vs `wasmer`), **1.5 MiB** bin, **3.1 MiB** RSS | Pure interpreter: ties Go `wazero` on Linux Sightglass (`197` vs `215 ms` mean), but `wasmtime`/`wasmer` JIT win heavy compute **4×–5×**. |
+| **4. Hardware MicroVM** | `crates/nano-kvm`<br>(~1,580 LOC · `libc`) | **2/2** MMIO / IO-port traps<br>Full VT-x / AMD-V + EPT boundary | **Same Linux PVH `vmlinux+initrd`**: **109 ms** p50 (**66 MiB** RSS, **411 KiB** bin) vs Cloud Hypervisor `136 ms`, QEMU `212 ms`, Firecracker `221 ms` | Minimal PVH + 16550A UART + i8042 reset (no `virtio-blk`/`virtio-net` device stack); production VMMs carry full device emulation. |
 
 ---
 
@@ -38,101 +23,82 @@ A sandbox is not a userspace string filter — it is a non-bypassable boundary e
 
 ```bash
 cargo build --workspace --release
-```
 
-### Run commands inside the 3-OS native sandbox (`nano-sandbox`)
+# 1. Process OS Sandbox (Linux / macOS / Windows)
+./target/release/nano-sandbox --workspace ./my-repo -- python3 -c "print('safe')"
+./target/release/nano-sandbox --workspace ./my-repo --allow-host api.anthropic.com --timeout 60 -- git status
 
-```bash
-# Offline by default: workspace R/W only, .git/hooks & IDE configs RO, zero network
-./target/release/nano-sandbox -w ./my-repo -- git status --short
+# 2. Linux Container (6 namespaces + pivot_root + PID 1 + Seccomp-BPF)
+./target/release/nano-container --workspace ./my-repo -- python3 -c "import os; print(os.uname().nodename)"
 
-# Allowlist-only proxy + hard timeout & resource caps
-./target/release/nano-sandbox \
-  -w ./my-repo \
-  --allow-host api.anthropic.com \
-  --allow-host "*.github.com" \
-  --timeout 60 --max-procs 32 --max-mem-mb 512 \
-  -- python3 agent.py
-
-# Inspect compiled policy (and generated macOS Seatbelt SBPL) without executing
-./target/release/nano-sandbox --explain -w ./my-repo -- true
-```
-
-### Run the other three paradigms
-
-```bash
-# Paradigm 2 (Linux): 6-namespace container with pivot_root & PID 1 reaper
-./target/release/nano-container -w ./my-repo --timeout 30 -- python3 -c "import os; print(os.uname().nodename, os.listdir('/proc'))"
-
-# Paradigm 3 (Linux / macOS / Windows): deterministic fuel & memory-capped Wasm sandbox
+# 3. WebAssembly + WASI Preview 1 & Native Sightglass (Linux / macOS / Windows)
 ./target/release/nano-wasm --self-test
+./target/release/nano-wasm --workspace ./work --fuel 5000000 --max-mem-mb 64 ./benchmark.wasm
 
-# Paradigm 4 (Linux x86_64 with /dev/kvm): 64-bit Long Mode VM boot, 10k VMExit bench & escape traps
+# 4. Hardware MicroVM (/dev/kvm, Linux x86_64) — bare-metal probes OR real Linux PVH kernel boot
 ./target/release/nano-kvm --mode self-test --iters 10000
+./target/release/nano-kvm --mode linux --kernel ./vmlinux --initrd ./initramfs.cpio
 ```
 
 ---
 
-## Fair, Scope-Aware Cross-Repository Benchmarks
+## 1. Security vs. Latency Pareto Frontier (Linux & macOS)
 
-### 1. Security Containment Matrix (`D1–D4` Orthogonal Domains + `agent-escape-bench` Alignment)
+To avoid rigged single-score comparisons that penalize tools for layers they never promise, security probes are organized into **4 orthogonal capability domains** (`D1_core`, `D2_kernel`, `D3_env`, `D4_limits`) plus an explicit **`agent-escape-bench` (AEB) aligned subset**. Domains outside a competitor's documented scope are marked **`OOS`** (Out of Scope) and excluded from its denominator.
 
-Rather than collapsing unrelated features into a single rigged score, `bench/run_bench.py` evaluates **4 orthogonal capability domains** (`D1 Core`, `D2 Kernel/IPC`, `D3 Env Hygiene`, `D4 DoS & Lifecycle`), maps conceptually to **`safety-research/agent-escape-bench`** (`AEB-Align`), and marks unpromised layers explicitly as **`OOS` (Out of Scope)** — for example, Anthropic `srt` delegates env scrubbing and resource limits to the caller, so it scores **`100% (21/21)` In-Scope** on Linux.
+![Security vs Latency Pareto Frontier](docs/assets/eval-pareto.svg)
 
-![Scope-Aware Security Containment Matrix](docs/assets/eval-security-matrix.svg)
+![4-Domain Security Capability Matrix](docs/assets/eval-security-matrix.svg)
 
-### 2. Systems Performance: Cold-Start, 10,000-File Repo I/O, Standard `fio` & `sysbench`
-
-![Systems Performance and Storage I/O](docs/assets/eval-perf-io.svg)
-
-Key verified engineering findings:
-- **Zero VFS tax for OS & container sandboxes**: On `fio --direct=1` (4KB 70/30 random R/W) and `sysbench cpu`, `nano-os` (`8,895 IOPS`, `1,669 ev/s`) and `nano-container` (`8,287 IOPS`, `1,669 ev/s`) track `bare host` (`8,297 IOPS`, `1,667 ev/s`) within measurement noise.
-- **Userspace-kernel metadata tax (`gVisor runsc`)**: While `gVisor` achieves `96%` (`27/28`) security containment and ignores `O_DIRECT` on Gofer mounts (running buffered `fio` in Sentry RAM), real metadata-heavy coding workloads expose its 9P/Gofer crossing cost: **5.0× slower** 10k-file SHA-256 scan (`953 ms` vs `191 ms` bare / `144 ms` `nano-os`) and **17× slower** `git status` (`409 ms` vs `23.5 ms` bare / `19.3 ms` `nano-os`).
-- **Concurrency & cleanup reliability**: 30 concurrent `nano-os` runs pass **`30/30` with `0` leaked temp directories** on all three platforms (Linux, macOS, Windows).
-
-### 3. Paradigms 3 & 4: 4-Way WebAssembly & Multi-VMM `/dev/kvm` Head-to-Head
-
-![Paradigms 3 and 4 Multi-Competitor Comparison](docs/assets/eval-wasm-kvm.svg)
-
-*(Note: `Cloud Hypervisor v55.0` booted the same Linux PVH `vmlinux+initramfs` in `119.0 ms` / `71.9 MiB` RSS under ACPI power-off; `Firecracker v1.19.0` and `QEMU-KVM 8.2.2` were timed on i8042 `reboot=k` instant exit.)*
-
-Reproduce every benchmark and regenerate all English & Chinese SVGs locally:
-
-```bash
-python3 bench/run_bench.py --binary ./target/release/nano-sandbox --assert-nano-perfect
-python3 bench/wasm_bench.py --runs 30
-python3 bench/perf_bench.py --binary ./target/release/nano-sandbox --runs 30
-python3 bench/kvm_bench.py --runs 8   # Linux x86_64 with /dev/kvm
-python3 bench/render_charts.py
-```
+**Key verified findings:**
+- **Fair competitor tuning**: `docker (strict)` runs with `--cap-drop=ALL --security-opt no-new-privileges --network=none --init --pids-limit --memory` and real `docker kill` teardown on `P27`; `bwrap (strict)` uses a minimal RO rootfs (`/usr` + `--tmpfs /home /tmp`, never `--ro-bind / /`); `firejail (strict)` adds `--seccomp.block-secondary`; `gvisor` runs `--runtime=runsc`; `safehouse (strict)` appends explicit Seatbelt denies.
+- **Real architectural differences**: Even in strict mode, container runtimes (`Docker`, `gVisor`, `bwrap`, `firejail`) do not protect workspace trust-handoff subpaths (`P28`: `.vscode`/`.cursor`/`.envrc`/`.git/hooks`); `Docker (runc)` allows 32-bit x86 `int 0x80` ABI bypass (`P18`); `nono v0.84.0` fails `U03` (`git status` returns `EACCES` on `/etc/gitconfig`) on both Linux and macOS.
 
 ---
 
-## Kernel & Hardware Enforcement Mechanics
+## 2. Real-World I/O (`10k-File Repo`), Standard `fio`, `sysbench` & Reliability
 
-![nano-os Interception Pipeline and nano-kvm VMExit Loop](docs/assets/arch-defense-kvm.svg)
+![Performance, 10k-File Repo I/O, fio & sysbench](docs/assets/eval-perf-io.svg)
 
----
-
-## Honest Threat-Model Boundaries & Measurement Caveats
-
-1. **Host kernel vulnerabilities (OS & container sandboxes)**: `nano-os` and `nano-container` share the host OS kernel. Containing untrusted kernel-exploit payloads requires hardware virtualization (`nano-kvm`, Firecracker, Cloud Hypervisor, or Apple Virtualization).
-2. **Authorized-domain exfiltration**: If policy grants `--allow-host api.github.com`, a prompt-injected agent can send workspace source code to that allowed host. Network allowlists constrain *where* bytes go, not *what* semantic payload is sent.
-3. **macOS `setsid()` & process-group watchdog**: macOS lacks cgroups and ignores `RLIMIT_AS` for `mmap`. `nano-os` enforces `--max-mem-mb` / `--max-procs` via a `15 ms` `libproc` process-group watchdog; unlike Linux (Seccomp blocks `SYS_setsid`) and Windows (Job Objects), a macOS child that calls `setsid()` can detach from the monitored process group.
-4. **Windows AppContainer trade-offs**: Zero-admin AppContainer isolation is strictly offline (`CapabilityCount = 0`); per-run recursive NTFS ACL propagation incurs `5.29 s` vs `0.51 s` bare on a 10,000-file workspace (amortized to zero in production by reusing a cached workspace SID); MinGW `git.exe` opening `/dev/null` hits a known AppContainer `\Device\Null` permission quirk.
-5. **Benchmark measurement caveats**:
-   - Docker & gVisor Peak RSS (`~27 MiB`) measures only the host `docker` CLI process (excluding `dockerd`, `containerd-shim`, and `runsc` Sentry).
-   - `nano-kvm` boots a bare-metal 64-bit guest payload (measuring the raw VMM/EPT floor), whereas Firecracker and QEMU-KVM boot a full Linux `vmlinux + initramfs`.
-   - `nano-kvm`'s `6.0 µs/exit` VMExit cost was measured under cloud nested KVM virtualization (bare-metal VT-x is typically `0.5–1.5 µs`).
-   - `wazero` (`W03`) and `wasmer` (`W02`/`W03`) are marked `OOS` because their CLI binaries do not expose memory-cap/fuel flags (their embeddable SDKs support resource limits).
+- **Zero VFS tax for OS & namespace sandboxes**: `nano-os` (**8,544 IOPS**, `224.8 MiB/s` seq write, `1,439 ev/s` `sysbench cpu`) and `nano-container` (**8,396 IOPS**, `224.5 MiB/s`, `1,438 ev/s`) match bare-metal throughput within measurement noise.
+- **The gVisor `O_DIRECT` & metadata trade-off**: Under `fio --direct=1`, gVisor Sentry ignores `O_DIRECT` on Gofer mounts and serves 16 MiB from RAM cache (`~111k IOPS`). Under real metadata-heavy coding workloads (`10k-file SHA-256 scan` and `git status`), gVisor is **5.1× slower** (`1,361 ms` vs `267 ms` bare) and **26.7× slower** (`494 ms` vs `18.5 ms` bare).
+- **Concurrency & Windows trade-offs**: Concurrency stress (`30` parallel workers) succeeded **30/30** on Linux & macOS and **29/30** on Windows Server CI (transient AppContainer spawn contention), with **0 leaked temp dirs** on all three platforms. On Windows, per-run NTFS ACL propagation makes the 10k-file scan **8.4× slower** (`4.66 s` vs `0.55 s` bare).
 
 ---
 
-## Further Reading
+## 3. Official Sightglass (Wasm) & Same-Kernel 4-VMM Linux PVH (`/dev/kvm`)
 
-- [docs/STUDY_GUIDE.md](docs/STUDY_GUIDE.md) — Step-by-step engineering guide covering all four paradigms, kernel mechanics, real 2025–2026 escape patterns, and benchmark methodology.
-- [catalog/VULNERABILITY_CATALOG.md](catalog/VULNERABILITY_CATALOG.md) — Full index of verified 2025–2026 advisories mapped to probes `P01`–`P32`.
+![Official Sightglass Wasm & 4-VMM Same-Kernel Linux PVH](docs/assets/eval-wasm-kvm.svg)
 
-## License
+- **Paradigm 3 (`nano-wasm` vs `wasmtime v52.0.1` vs `wazero v1.12.0` vs `wasmer v7.6.0`)**:
+  - All four engines execute **byte-identical official Bytecode Alliance Sightglass** benchmarks (`noop`, `bz2`, `pulldown-cmark`, `rust-json`) across Linux, macOS, and Windows (linked via Binaryen `wasm-merge`; `nano-wasm` also passes **4/4 raw untouched Sightglass modules natively** via built-in `bench.start`/`bench.end` hooks).
+  - **Linux Sightglass p50**: `nano-wasm` wins cold `sg/noop` at **`1.31 ms`** (**7.1×** faster than `wasmtime` `9.33 ms`, **24.5×** vs `wasmer` `32.14 ms`) with **`3.1 MiB`** RSS and **`1.5 MiB`** binary (vs `65.6 MiB` `wasmtime` / `217.1 MiB` `wasmer`). On heavy compute (`bz2` / `pulldown-cmark` / `rust-json` mean), Cranelift JIT (`wasmtime` `44 ms`, `wasmer` `54 ms`) leads by **3.6×–4.5×**, while pure-interpreter `nano-wasm` (`197 ms`) edges out Go's `wazero` (`215 ms`).
+- **Paradigm 4 (`nano-kvm` vs `Cloud Hypervisor v55.0` vs `QEMU-KVM 8.2.2` vs `Firecracker v1.19.0`)**:
+  - All four VMMs boot the **exact same official PVH `vmlinux-x86_64` + static C `/init` `initramfs.cpio`** in `128 MiB` RAM on `/dev/kvm`.
+  - **`nano-kvm (Linux PVH)`** boots in **`108.96 ms` p50** (`116.01 ms` p95, **`66.3 MiB`** RSS, **`411 KiB`** binary) vs `Cloud Hypervisor` (`136.0 ms`, `69.9 MiB`), `QEMU-KVM` (`212.4 ms`, `150.5 MiB`), and `Firecracker` (`220.7 ms`, `58.6 MiB`).
+  - Bare-metal 64-bit hardware floor: `8.95 ms` cold boot (`0.77 ms` warm setup), `8,288 ns/VMExit` over 10k exits, and `2/2` fail-closed MMIO/I/O-port escape traps.
 
-MIT
+---
+
+## 4. Enforcement Architecture & Source Map
+
+![nano-os Interception Pipeline & nano-kvm VMExit Loop](docs/assets/arch-defense-kvm.svg)
+
+Every module uses Google-style docstrings (`Summary`, `Args`, `Returns`, `Errors`, `Safety`) for bottom-up infra study. See **[`docs/STUDY_GUIDE.md`](docs/STUDY_GUIDE.md)** for the full chapter-by-chapter walkthrough.
+
+| Crate | Modules | What It Teaches |
+| :--- | :--- | :--- |
+| **`crates/nano-os`** | `main`, `policy`, `env`, `limits`, `proxy`, `linux`, `macos`, `windows` | Canonical workspace bounds, trust-handoff locks, anti-SSRF proxy, Landlock + Seccomp + `SCM_RIGHTS` netns, Seatbelt `sandbox_init`, Windows AppContainer + Job Objects |
+| **`crates/nano-container`** | `main`, `rootfs`, `seccomp`, `linux` | 6 unprivileged Linux namespaces, real `pivot_root` + `umount2(MNT_DETACH)`, PID 1 zombie reaper, cgroup v2 / `setrlimit`, arch-checked Seccomp-BPF |
+| **`crates/nano-wasm`** | `main`, `wasi`, `runtime` | Complete capability-checked WASI Preview 1 host (dangling-symlink rejection, bounded FDs/stdio, zero-alloc `random_get`), Sightglass `bench` hooks, deterministic fuel & memory caps |
+| **`crates/nano-kvm`** | `main`, `guest`, `kvm`, `linux_boot` | Raw `/dev/kvm` ioctls, 64-bit Long Mode paging & escape traps, streaming PVH ELF64 loader (`hvm_start_info`), IRQCHIP/PIT2, 16550A COM1 UART, fast i8042 reset, `SIGUSR1` watchdog |
+
+---
+
+## Honest Limitations & Scope Boundaries
+
+1. **Shared Host Kernel (`nano-os` & `nano-container`)**: Both share the host OS kernel. Known syscall/ABI/IPC escapes are blocked, but unknown host kernel 0-days require hardware virtualization (`nano-kvm` / Firecracker / Cloud Hypervisor) or a userspace kernel (`gVisor`).
+2. **Minimal Device Model (`nano-kvm`)**: `nano-kvm` boots real Linux `vmlinux + initramfs` via PVH + 16550A UART + i8042 reset (`411 KiB` binary), intentionally omitting `virtio-blk`/`virtio-fs`/`virtio-net` so the entire VMM stays readable in ~1,580 LOC.
+3. **Interpreter Compute Ceiling (`nano-wasm`)**: `wasmi` eliminates JIT compiler attack surface and shrinks the binary to `1.5 MiB`, at the cost of **4×–7× slower** sustained CPU throughput compared to `wasmtime`'s Cranelift JIT.
+4. **Platform Constraints**: Windows AppContainer pays NTFS ACL propagation latency on large trees (`4.66 s` on 10k files) and lacks POSIX `RLIMIT_FSIZE`; macOS Seatbelt does not allow blocking `setsid()` via BPF (mitigated by parent process-group sweeps).
+5. **Reproducibility**: All benchmark scripts (`bench/run_bench.py`, `bench/perf_bench.py`, `bench/wasm_bench.py`, `bench/kvm_bench.py`), raw JSON datasets (`bench/data/*.json`), and deterministic SVG renderer (`bench/render_charts.py`) are committed in this repository.

@@ -6,43 +6,43 @@
     {
       "target": "bare exec",
       "category": "baseline",
-      "p50_ms": 7.03,
-      "p95_ms": 8.09,
-      "p99_ms": 8.09,
-      "mean_ms": 7.1,
+      "p50_ms": 5.64,
+      "p95_ms": 6.3,
+      "p99_ms": 6.3,
+      "mean_ms": 5.72,
       "peak_rss_kb": null,
       "binary_kb": null
     },
     {
       "target": "nano-os (no-net)",
       "category": "os_sandbox",
-      "p50_ms": 47.6,
-      "p95_ms": 146.54,
-      "p99_ms": 146.54,
-      "mean_ms": 58.91,
+      "p50_ms": 35.96,
+      "p95_ms": 43.32,
+      "p99_ms": 43.32,
+      "mean_ms": 36.56,
       "peak_rss_kb": null,
       "binary_kb": 425.5
     },
     {
       "target": "nano-wasm (self-test)",
       "category": "wasm",
-      "p50_ms": 6.67,
-      "p95_ms": 40.29,
-      "p99_ms": 40.29,
-      "mean_ms": 8.46,
+      "p50_ms": 5.17,
+      "p95_ms": 6.7,
+      "p99_ms": 6.7,
+      "mean_ms": 5.44,
       "peak_rss_kb": null,
-      "binary_kb": 1358.0
+      "binary_kb": 1402.5
     }
   ],
   "io_10k": [
     {
       "target": "bare host",
-      "scan_10k_ms": 505.2,
-      "git_status_10k_ms": 34.9
+      "scan_10k_ms": 553.0,
+      "git_status_10k_ms": 35.6
     },
     {
       "target": "nano-os",
-      "scan_10k_ms": 5289.3,
+      "scan_10k_ms": 4656.1,
       "git_status_10k_ms": null
     }
   ],
@@ -52,8 +52,8 @@
   "kvm": null,
   "concurrency": {
     "workers": 30,
-    "succeeded": 30,
-    "elapsed_ms": 1563.0,
+    "succeeded": 29,
+    "elapsed_ms": 723.6,
     "leaked_tmp_dirs": 0
   }
 }

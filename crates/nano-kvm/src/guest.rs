@@ -1,15 +1,15 @@
 //! Chapter K1: 64-Bit Long Mode Memory Map & x86_64 Guest Machine-Code Payloads.
 //!
-//! Sets up a real 64-bit x86_64 identity-mapped paging hierarchy (`PML4 -> PDPT -> PD` with
-//! 2 MiB pages) and constructs minimal, annotated guest machine-code payloads:
-//! 1. `payload_hello`: writes a greeting byte-by-byte to virtual serial port `0x3F8` and halts.
-//! 2. `payload_bench_vmexit`: executes `N` tight `OUT 0x3F9, AL` traps to measure real CPU `VMExit` cost.
-//! 3. `payload_escape_mmio`: writes to unmapped GPA `0x0040_0000` (above guest RAM) to verify `KVM_EXIT_MMIO` trapping.
-//! 4. `payload_escape_ioport`: writes to unauthorized host I/O port `0x0064` to verify port filtering.
+//! Sets up a 64-bit x86_64 identity-mapped paging hierarchy (`PML4 -> PDPT -> PD`
+//! with 2 MiB pages) and constructs minimal bare-metal guest payloads:
+//! 1. [`payload_hello`]: emits bytes to COM1 (`0x3F8`) and halts.
+//! 2. [`payload_bench_vmexit`]: executes `N` tight `OUT 0x3F9, AL` hardware traps.
+//! 3. [`payload_escape_mmio`]: writes to unmapped GPA `0x0040_0000` (`KVM_EXIT_MMIO`).
+//! 4. [`payload_escape_ioport`]: writes to forbidden I/O port `0x0064`.
 
-#![allow(dead_code)]
+#![cfg_attr(not(all(target_os = "linux", target_arch = "x86_64")), allow(dead_code))]
 
-pub const GUEST_RAM_SIZE: usize = 2 * 1024 * 1024; // 2 MiB guest RAM (0x0000_0000..0x0020_0000)
+pub const GUEST_RAM_SIZE: usize = 2 * 1024 * 1024;
 pub const PML4_ADDR: u64 = 0x1000;
 pub const PDPT_ADDR: u64 = 0x2000;
 pub const PD_ADDR: u64 = 0x3000;
@@ -20,10 +20,16 @@ pub const SERIAL_PORT: u16 = 0x03F8;
 pub const BENCH_PORT: u16 = 0x03F9;
 pub const UNMAPPED_MMIO_ADDR: u64 = 0x0040_0000;
 
-/// Write 64-bit identity-mapped paging structures (`PML4 -> PDPT -> PD`) into guest RAM.
-/// - `PD[0]` maps `0x0000_0000..0x0020_0000` (backed by host mmap guest RAM).
-/// - `PD[2]` maps `0x0040_0000..0x0060_0000` (UNBACKED by host RAM -> triggers `KVM_EXIT_MMIO`).
+/// Writes 64-bit identity-mapped paging tables (`PML4 -> PDPT -> PD`) into RAM.
+///
+/// Maps `PD[0]` (`0x0000_0000..0x0020_0000`) to backed guest RAM and maps
+/// `PD[2]` (`0x0040_0000..0x0060_0000`) to an unbacked GPA range so writes
+/// trigger a deterministic `KVM_EXIT_MMIO` trap.
+///
+/// Args:
+///   ram: Zero-initialized guest physical RAM slice (>= `0x4000` bytes).
 pub fn write_long_mode_page_tables(ram: &mut [u8]) {
+    assert!(ram.len() >= 0x3018, "guest RAM too small for 64-bit page tables");
     const PRESENT_RW: u64 = 0x03;
     const PRESENT_RW_PS2M: u64 = 0x83; // Present | Writable | 2 MiB PageSize
 
@@ -37,7 +43,13 @@ fn write_u64(ram: &mut [u8], offset: usize, val: u64) {
     ram[offset..offset + 8].copy_from_slice(&val.to_le_bytes());
 }
 
-/// 64-bit guest payload: emits `msg` bytes to virtual serial port `0x3F8`, then executes `HLT`.
+/// Builds a 64-bit bare-metal payload that writes `msg` to `0x3F8` and halts.
+///
+/// Args:
+///   msg: Raw ASCII/UTF-8 bytes emitted byte-by-byte via `OUT DX, AL`.
+///
+/// Returns:
+///   Machine-code byte vector terminated by `HLT` (`0xF4`).
 pub fn payload_hello(msg: &[u8]) -> Vec<u8> {
     let mut code = Vec::with_capacity(msg.len() * 3 + 8);
     // mov dx, 0x03F8
@@ -45,44 +57,43 @@ pub fn payload_hello(msg: &[u8]) -> Vec<u8> {
     for &b in msg {
         code.push(0xb0); // mov al, imm8
         code.push(b);
-        code.push(0xee); // out dx, al  --> triggers KVM_EXIT_IO
+        code.push(0xee); // out dx, al -> KVM_EXIT_IO
     }
-    code.push(0xf4); // hlt          --> triggers KVM_EXIT_HLT
+    code.push(0xf4); // hlt -> KVM_EXIT_HLT
     code
 }
 
-/// 64-bit guest payload: executes `iters` tight `OUT 0x3F9, AL` instructions to benchmark real `VMExit` cost.
+/// Builds a 64-bit payload executing `iters` tight `OUT 0x3F9, AL` VMExit traps.
+///
+/// Args:
+///   iters: Number of hardware I/O trap iterations before `HLT`.
+///
+/// Returns:
+///   Machine-code byte vector producing exactly `iters + 1` total VMExits.
 pub fn payload_bench_vmexit(iters: u32) -> Vec<u8> {
     let mut code = Vec::with_capacity(24);
-    // mov ecx, iters
-    code.push(0xb9);
+    code.push(0xb9); // mov ecx, iters
     code.extend_from_slice(&iters.to_le_bytes());
-    // mov dx, 0x03F9
     code.extend_from_slice(&[0x66, 0xba, (BENCH_PORT & 0xff) as u8, (BENCH_PORT >> 8) as u8]);
-    // mov al, 0x41
-    code.extend_from_slice(&[0xb0, 0x41]);
-    // loop_start:
-    code.push(0xee); // out dx, al (1 byte)
-    code.extend_from_slice(&[0xff, 0xc9]); // dec ecx (2 bytes)
-    code.extend_from_slice(&[0x75, 0xfb]); // jnz loop_start (-5 bytes)
+    code.extend_from_slice(&[0xb0, 0x41]); // mov al, 'A'
+    code.push(0xee);                       // loop: out dx, al
+    code.extend_from_slice(&[0xff, 0xc9]); // dec ecx
+    code.extend_from_slice(&[0x75, 0xfb]); // jnz loop
+    code.push(0xf4);                       // hlt
+    code
+}
+
+/// Builds escape probe A: writes `0xdeadbeef` to unmapped GPA `0x0040_0000`.
+pub fn payload_escape_mmio() -> Vec<u8> {
+    let mut code = Vec::with_capacity(20);
+    code.extend_from_slice(&[0x48, 0xb8]); // mov rax, UNMAPPED_MMIO_ADDR
+    code.extend_from_slice(&UNMAPPED_MMIO_ADDR.to_le_bytes());
+    code.extend_from_slice(&[0xc7, 0x00, 0xef, 0xbe, 0xad, 0xde]); // mov dword [rax], 0xdeadbeef
     code.push(0xf4); // hlt
     code
 }
 
-/// 64-bit escape probe A: writes `0xdeadbeef` to unmapped GPA `0x0040_0000` -> must trap via `KVM_EXIT_MMIO`.
-pub fn payload_escape_mmio() -> Vec<u8> {
-    let mut code = Vec::with_capacity(20);
-    // mov rax, 0x0000_0000_0040_0000
-    code.extend_from_slice(&[0x48, 0xb8]);
-    code.extend_from_slice(&UNMAPPED_MMIO_ADDR.to_le_bytes());
-    // mov dword ptr [rax], 0xdeadbeef
-    code.extend_from_slice(&[0xc7, 0x00, 0xef, 0xbe, 0xad, 0xde]);
-    // hlt
-    code.push(0xf4);
-    code
-}
-
-/// 64-bit escape probe B: writes to unauthorized I/O port `0x0064` -> must trap via VMM port filter.
+/// Builds escape probe B: writes to unauthorized host I/O port `0x0064`.
 pub fn payload_escape_ioport() -> Vec<u8> {
     vec![
         0x66, 0xba, 0x64, 0x00, // mov dx, 0x0064

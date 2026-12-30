@@ -1,27 +1,42 @@
 //! Chapter K0: CLI Entry Point (`nano-kvm`).
 //!
-//! Paradigm 4 — Hardware-Virtualized MicroVM VMM via Linux `/dev/kvm` (~420 LOC pure Rust).
-//! Boots a real 64-bit Long Mode x86_64 guest inside Intel VT-x / AMD-V hardware isolation,
-//! benchmarks real `VMExit` cost, and verifies fail-closed MMIO & I/O-port escape trapping.
+//! Paradigm 4 — Hardware-Virtualized MicroVM VMM via Linux `/dev/kvm`.
+//! Pure Rust + `libc` (zero external VMM crates). Supports both:
+//! - Bare-metal 64-bit Long Mode teaching modes (`hello`, `bench-vmexit`,
+//!   `escape-probe`, `self-test`) verifying VT-x/AMD-V setup, `VMExit` cost,
+//!   and fail-closed MMIO/I/O-port isolation.
+//! - Direct PVH Linux MicroVM boot (`linux`) launching any standard PVH-enabled
+//!   uncompressed `vmlinux` + `initramfs` head-to-head against Firecracker,
+//!   Cloud Hypervisor, and QEMU-KVM.
 
 mod guest;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod kvm;
+mod linux_boot;
 
 use std::process::ExitCode;
 
 const USAGE: &str = "\
-nano-kvm v0.0.0 — Minimal x86_64 64-bit Long Mode KVM microVM VMM
+nano-kvm v0.0.0 — Minimal x86_64 KVM MicroVM VMM (Bare-Metal + PVH Linux Boot)
 
 USAGE:
-  nano-kvm --mode <MODE> [--iters <N>]
+  nano-kvm --mode <MODE> [OPTIONS]
 
 MODES:
-  hello          Boot 64-bit guest, print virtual serial output (0x3F8), and halt
-  bench-vmexit   Measure real CPU VMExit latency over N hardware traps (default N=10000)
-  escape-probe   Verify VMM traps out-of-bounds MMIO (0x400000) & unauthorized IO port (0x64)
-  self-test      Run all 3 modes and assert fail-closed isolation
+  hello          Boot 64-bit bare-metal guest, print serial (0x3F8), and halt
+  bench-vmexit   Measure real CPU VMExit latency over N traps (default N=10000)
+  escape-probe   Verify VMM traps unmapped MMIO (0x400000) & forbidden IO (0x64)
+  self-test      Run all 3 bare-metal modes and assert fail-closed isolation
+  linux          Boot a real PVH Linux vmlinux + optional initramfs in 128 MiB RAM
+
+LINUX MODE OPTIONS:
+  --kernel <PATH>    Path to uncompressed PVH-enabled ELF64 vmlinux (required)
+  --initrd <PATH>    Optional path to initramfs.cpio
+  --cmdline <STR>    Kernel cmdline (default: \"console=ttyS0 reboot=k panic=1 pci=off quiet rdinit=/init\")
+  --timeout <SECS>   Wall-clock timeout in seconds (default: 15)
 ";
+
+const DEFAULT_CMDLINE: &str = "console=ttyS0 reboot=k panic=1 pci=off quiet rdinit=/init";
 
 fn main() -> ExitCode {
     match run_cli() {
@@ -33,6 +48,10 @@ fn main() -> ExitCode {
     }
 }
 
+/// Parses CLI options and dispatches to the requested KVM VMM mode.
+///
+/// Returns:
+///   Process exit code (`0` on clean halt/reset, `2` on configuration or runtime error).
 fn run_cli() -> Result<u8, String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
@@ -42,10 +61,18 @@ fn run_cli() -> Result<u8, String> {
 
     let mut mode = "self-test".to_string();
     let mut iters: u32 = 10_000;
+    let mut kernel_path: Option<String> = None;
+    let mut initrd_path: Option<String> = None;
+    let mut cmdline = DEFAULT_CMDLINE.to_string();
+    let mut timeout_secs: u64 = 15;
 
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return Ok(0);
+            }
             "--mode" => {
                 i += 1;
                 mode = args.get(i).ok_or("--mode requires a value")?.clone();
@@ -58,6 +85,26 @@ fn run_cli() -> Result<u8, String> {
                     .parse()
                     .map_err(|_| "invalid --iters")?;
             }
+            "--kernel" => {
+                i += 1;
+                kernel_path = Some(args.get(i).ok_or("--kernel requires a path")?.clone());
+            }
+            "--initrd" => {
+                i += 1;
+                initrd_path = Some(args.get(i).ok_or("--initrd requires a path")?.clone());
+            }
+            "--cmdline" => {
+                i += 1;
+                cmdline = args.get(i).ok_or("--cmdline requires a string")?.clone();
+            }
+            "--timeout" => {
+                i += 1;
+                timeout_secs = args
+                    .get(i)
+                    .ok_or("--timeout requires seconds")?
+                    .parse()
+                    .map_err(|_| "invalid --timeout")?;
+            }
             other => return Err(format!("unknown flag '{other}'")),
         }
         i += 1;
@@ -65,23 +112,38 @@ fn run_cli() -> Result<u8, String> {
 
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     {
-        run_linux_x86_64(&mode, iters)
+        run_linux_x86_64(
+            &mode,
+            iters,
+            kernel_path.as_deref(),
+            initrd_path.as_deref(),
+            &cmdline,
+            timeout_secs,
+        )
     }
 
     #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
     {
-        let _ = (mode, iters);
+        let _ = (mode, iters, kernel_path, initrd_path, cmdline, timeout_secs);
         Err("nano-kvm requires Linux x86_64 with `/dev/kvm` (Intel VT-x / AMD-V). On macOS/Windows, use `nano-sandbox` or `nano-wasm`.".into())
     }
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-fn run_linux_x86_64(mode: &str, iters: u32) -> Result<u8, String> {
+fn run_linux_x86_64(
+    mode: &str,
+    iters: u32,
+    kernel_path: Option<&str>,
+    initrd_path: Option<&str>,
+    cmdline: &str,
+    timeout_secs: u64,
+) -> Result<u8, String> {
+    use std::io::Write;
     use guest::{
         payload_bench_vmexit, payload_escape_ioport, payload_escape_mmio, payload_hello,
         UNMAPPED_MMIO_ADDR,
     };
-    use kvm::{run_guest, VmStop};
+    use kvm::{run_guest, run_linux_pvh, VmStop};
 
     let run_hello = || -> Result<(), String> {
         let msg = b"hello from 64-bit KVM ring-0 guest\n";
@@ -136,6 +198,24 @@ fn run_linux_x86_64(mode: &str, iters: u32) -> Result<u8, String> {
             run_hello()?;
             run_bench()?;
             run_escape()?;
+        }
+        "linux" => {
+            use std::path::Path;
+            let kpath = kernel_path.ok_or("--mode linux requires --kernel <vmlinux>")?;
+            let r = run_linux_pvh(
+                Path::new(kpath),
+                initrd_path.map(Path::new),
+                cmdline,
+                timeout_secs,
+            )?;
+            let _ = std::io::stdout().write_all(&r.serial_out);
+            eprintln!(
+                "nano-kvm: linux stop={:?} setup={}us run={}us exits={}",
+                r.stop, r.setup_us, r.run_us, r.vm_exits
+            );
+            if r.stop != VmStop::Reset && r.stop != VmStop::Halted {
+                return Err(format!("Linux guest stopped abnormally: {:?}", r.stop));
+            }
         }
         other => return Err(format!("unknown mode '{other}'")),
     }
