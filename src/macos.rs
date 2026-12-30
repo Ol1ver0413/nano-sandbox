@@ -10,11 +10,12 @@
 
 #![cfg(target_os = "macos")]
 
+use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 use std::sync::Arc;
 
@@ -25,8 +26,9 @@ use crate::proxy::ProxyHandle;
 const MACOS_SYSTEM_RO: &[&str] = &[
     "/System", "/usr/lib", "/usr/share", "/usr/bin", "/bin", "/sbin", "/usr/sbin",
     "/usr/local", "/opt/homebrew", "/Library/Frameworks", "/Library/Developer",
-    "/Library/Preferences/Logging", "/private/var/db/dyld", "/private/var/db/timezone",
-    "/private/etc", "/dev",
+    "/Applications/Xcode.app/Contents/Developer", "/Library/Preferences/Logging",
+    "/private/var/select", "/private/var/db/xcode_select_link",
+    "/private/var/db/dyld", "/private/var/db/timezone", "/private/etc", "/dev",
 ];
 
 /// Minimal Mach services needed by dyld/libSystem — excludes SecurityServer & LaunchServices (P03, P21).
@@ -58,11 +60,25 @@ pub fn generate_sbpl(policy: &Policy, proxy_port: Option<u16>) -> Result<String,
     for svc in MACOS_SAFE_MACH {
         sb.push_str(&format!("  (global-name \"{svc}\")\n"));
     }
-    sb.push_str(")\n\n(allow file-read-metadata\n  (literal \"/\") (literal \"/var\") (literal \"/tmp\") (literal \"/private\") (literal \"/etc\")\n");
-    for dir in ancestor_dirs(&policy.workspace).into_iter().chain(ancestor_dirs(&policy.sandbox_tmp)) {
-        sb.push_str(&format!("  (literal \"{}\")\n", sbpl_escape(&dir)?));
+    // Collect deduplicated ancestor dirs for `file-read-metadata` so `realpath`/`getcwd` work
+    // without ever granting `file-read-data` on `$HOME` or `/Users` (P01).
+    let mut meta: BTreeSet<PathBuf> = ["/", "/var", "/tmp", "/private", "/etc"]
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
+    for p in MACOS_SYSTEM_RO.iter().map(Path::new)
+        .chain([policy.workspace.as_path(), policy.sandbox_tmp.as_path()])
+        .chain(policy.extra_ro_paths.iter().map(PathBuf::as_path))
+    {
+        for anc in ancestor_dirs(p) {
+            meta.insert(anc);
+        }
     }
-    sb.push_str(")\n\n(allow file-read*\n  (literal \"/\")\n  (literal \"/private/var/select/sh\")\n");
+    sb.push_str(")\n\n(allow file-read-metadata\n");
+    for dir in &meta {
+        sb.push_str(&format!("  (literal \"{}\")\n", sbpl_escape(dir)?));
+    }
+    sb.push_str(")\n\n(allow file-read*\n  (literal \"/\")\n");
     for p in MACOS_SYSTEM_RO {
         sb.push_str(&format!("  (subpath \"{p}\")\n"));
     }
@@ -139,7 +155,6 @@ pub fn run(policy: Policy) -> Result<ExitStatus, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     #[test]
     fn sbpl_is_deny_default_and_blocks_keychain_and_launchservices() {
