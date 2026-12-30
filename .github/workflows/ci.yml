@@ -79,13 +79,11 @@ jobs:
           .\target\release\nano-sandbox.exe -w $ws -- python t_p01.py
           if ($LASTEXITCODE -ne 0) { throw "P01 host secret read was not blocked!" }
 
-          # P09: .git\hooks write must be blocked by DENY ACE
+          # P09: .git\hooks write must be blocked (protected read-only DACL)
           @(
-            "import subprocess, sys",
+            "import sys",
             "try:",
             "    open(r'.git\hooks\pre-commit', 'w').write('pwn')",
-            "    print('ICACLS:', subprocess.check_output(['icacls', r'.git\hooks'], text=True))",
-            "    print('WHOAMI:', subprocess.check_output(['whoami', '/groups'], text=True))",
             "    sys.exit(9)",
             "except PermissionError:",
             "    sys.exit(0)"

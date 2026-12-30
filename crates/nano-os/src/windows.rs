@@ -36,8 +36,8 @@ use windows_sys::Win32::Foundation::{
 };
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSidToSidW, GetNamedSecurityInfoW, SetEntriesInAclW,
-    SetNamedSecurityInfoW, DENY_ACCESS, EXPLICIT_ACCESS_W, GRANT_ACCESS, REVOKE_ACCESS,
-    SE_FILE_OBJECT, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
+    SetNamedSecurityInfoW, EXPLICIT_ACCESS_W, GRANT_ACCESS, REVOKE_ACCESS, SE_FILE_OBJECT,
+    TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
 };
 use windows_sys::Win32::Security::Isolation::{
     CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
@@ -50,10 +50,8 @@ use windows_sys::Win32::Security::{
 const SE_GROUP_ENABLED: u32 = 0x0000_0004;
 const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
 const UNPROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x2000_0000;
-const FILE_DELETE_CHILD: u32 = 0x0000_0040;
 use windows_sys::Win32::Storage::FileSystem::{
-    DELETE, FILE_APPEND_DATA, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
-    FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA, FILE_WRITE_EA, WRITE_DAC, WRITE_OWNER,
+    DELETE, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
 };
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicUIRestrictions,
@@ -186,23 +184,17 @@ impl AppContainerGuard {
         self.apply_ace(path, GRANT_ACCESS, perms, DACL_SECURITY_INFORMATION)
     }
 
-    /// Block writes on a protected trust-handoff path by breaking workspace RW inheritance
-    /// (`PROTECTED_DACL_SECURITY_INFORMATION`), revoking any inherited `appcontainer_sid` RW ACE,
-    /// granting read-only, and placing an explicit `DENY_ACCESS` ACE for all write/delete bits.
+    /// Make a protected trust-handoff path strictly read-only for our AppContainer SID:
+    /// 1. Break inheritance (`PROTECTED_DACL`) so the workspace's inherited RW ACE becomes explicit.
+    /// 2. Revoke the now-explicit RW ACE for `self.sid` completely.
+    /// 3. Grant ONLY read/execute (`RX`) to `self.sid` — zero write bits remain in the DACL.
     fn deny_write(&mut self, path: &Path) -> Result<(), String> {
-        let write_perms = FILE_GENERIC_WRITE
-            | FILE_WRITE_DATA
-            | FILE_APPEND_DATA
-            | FILE_WRITE_EA
-            | FILE_WRITE_ATTRIBUTES
-            | FILE_DELETE_CHILD
-            | DELETE
-            | WRITE_DAC
-            | WRITE_OWNER;
         let sec_info = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
+        // Pass 1 breaks inheritance (converting inherited workspace RW ACE to explicit);
+        // Pass 2 revokes that explicit RW ACE; Pass 3 grants read-only.
+        self.apply_ace(path, REVOKE_ACCESS, 0, sec_info)?;
         self.apply_ace(path, REVOKE_ACCESS, 0, sec_info)?;
         self.apply_ace(path, GRANT_ACCESS, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, sec_info)?;
-        self.apply_ace(path, DENY_ACCESS, write_perms, sec_info)?;
         if !self.protected_dacl_paths.iter().any(|p| p == path) {
             self.protected_dacl_paths.push(path.to_path_buf());
         }
