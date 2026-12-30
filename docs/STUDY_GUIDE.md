@@ -17,7 +17,7 @@ A real sandbox stops guessing in userspace and moves enforcement to a **lower pr
 | **Enforcement layer** | Host OS kernel (Landlock / Seatbelt / AppContainer) | Host Linux kernel (6 NS + `pivot_root` + Seccomp) | Userspace capability VM + WASI table | CPU hardware virtualization (VT-x / AMD-V + EPT) |
 | **Shared host kernel?** | Yes | Yes (Linux only) | Yes, mediated by host | No (independent guest Ring 0) |
 | **Measured cold start (Linux p50)** | `1.90 ms` (`2.66 ms` proxy) | `3.13 ms` | `1.28 ms` (`noop.wasm`) | `6.61 ms` bare-metal (`0.65 ms` warm) / `184 ms` Firecracker Linux |
-| **Peak RSS (Linux)** | `2.3 MiB` | `2.2 MiB` | `3.1 MiB` | `2.1 MiB` (`nano-kvm`) / `59.6 MiB` Firecracker |
+| **Peak RSS (Linux)** | `2.3 MiB` | `2.2 MiB` | `3.2 MiB` | `2.1 MiB` (`nano-kvm`) / `59.6 MiB` Firecracker |
 | **Runs arbitrary host binaries?** | Yes (`git`, `python`, `cargo`) | Yes (Linux ELF) | No (`.wasm` modules only) | Yes (inside guest kernel image) |
 | **Stops host kernel 0-days?** | No | No | Shrinks syscall surface sharply | Yes (hardware ring boundary) |
 

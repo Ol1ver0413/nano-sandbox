@@ -78,8 +78,8 @@
   <polygon points="802,269 794,274 802,279" fill="#DC2626"/>
   <rect x="811.0" y="251.0" width="54.0" height="16.0" rx="3" fill="#FFFFFF" stroke="none" stroke-width="1.0"/>
   <text x="838.0" y="263.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#991B1B" text-anchor="middle">VMExit</text>
-  <rect x="802.0" y="280.0" width="72.0" height="16.0" rx="3" fill="#FFFFFF" stroke="none" stroke-width="1.0"/>
-  <text x="838.0" y="292.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">~4.7–6.3 µs</text>
+  <rect x="808.0" y="280.0" width="60.0" height="16.0" rx="3" fill="#FFFFFF" stroke="none" stroke-width="1.0"/>
+  <text x="838.0" y="292.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">~6.0 µs</text>
   <rect x="884.0" y="130.0" width="186.0" height="232.0" rx="6" fill="#FFFFFF" stroke="#334155" stroke-width="1.5"/>
   <text x="977.0" y="152.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">64 位客户机 (Ring 0)</text>
   <text x="977.0" y="168.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">VMX Non-Root Mode</text>

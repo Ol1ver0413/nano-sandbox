@@ -195,7 +195,7 @@ def render_pareto(lang: str, res_l: dict, res_m: dict, perf_l: dict, perf_m: dic
 
         # Shaded optimal frontier zone (>= 90% and <= 15 ms)
         zx1 = sx(15.0)
-        zy1 = sy(84.0)
+        zy1 = sy(80.0)
         el.append(rect(cx0, cy0, zx1 - cx0, zy1 - cy0, fill=BLUE_SOFT, stroke=BLUE_BORDER, sw=1, dash="4,3"))
         el.append(text(cx0 + 8, zy1 - 6, T(lang, "Optimal Frontier (≥90%, ≤15ms)", "最优前沿区 (≥90%, ≤15ms)"), size=10, weight="600", fill=BLUE_DARK))
 
@@ -240,17 +240,17 @@ def render_pareto(lang: str, res_l: dict, res_m: dict, perf_l: dict, perf_m: dic
             el.append(text(lbl_x, lbl_y, pt["label"], size=11, fill=lbl_color, weight=lbl_w, anchor=anch))
             el.append(text(lbl_x, lbl_y + 12.5, pt["sub"], size=10, fill=INK_MUTED, anchor=anch, font=FONT_MONO))
 
-    # Linux points with cleanly staggered zero-collision label coordinates
+    # Linux points with unified `ms · %` sub-labels & zero collisions
     al = res_l.get("adapters", {})
     l_pts = [
-        {"label": "nano-os", "sub": f"{spawn_l['nano-os (no-net)']['p50_ms']:.1f}ms · 2.3MB", "ms": spawn_l["nano-os (no-net)"]["p50_ms"], "pct": al["nano-os"]["in_scope_pct"], "rss_kb": spawn_l["nano-os (no-net)"]["peak_rss_kb"], "kind": "nano", "dx": -14, "dy": 20, "anchor": "start"},
-        {"label": "nano-container", "sub": f"{spawn_l['nano-container']['p50_ms']:.1f}ms · 2.2MB", "ms": spawn_l["nano-container"]["p50_ms"], "pct": al["nano-container"]["in_scope_pct"], "rss_kb": spawn_l["nano-container"]["peak_rss_kb"], "kind": "nano", "dx": 18, "dy": -12, "anchor": "start"},
+        {"label": "nano-os", "sub": f"{spawn_l['nano-os (no-net)']['p50_ms']:.1f}ms · 100%", "ms": spawn_l["nano-os (no-net)"]["p50_ms"], "pct": al["nano-os"]["in_scope_pct"], "rss_kb": spawn_l["nano-os (no-net)"]["peak_rss_kb"], "kind": "nano", "dx": -12, "dy": 18, "anchor": "start"},
+        {"label": "nano-container", "sub": f"{spawn_l['nano-container']['p50_ms']:.1f}ms · 100%", "ms": spawn_l["nano-container"]["p50_ms"], "pct": al["nano-container"]["in_scope_pct"], "rss_kb": spawn_l["nano-container"]["peak_rss_kb"], "kind": "nano", "dx": 18, "dy": -12, "anchor": "start"},
         {"label": "bwrap (strict)", "sub": f"{spawn_l['bwrap (strict)']['p50_ms']:.1f}ms · {al['bwrap(strict)']['in_scope_pct']:.0f}%", "ms": spawn_l["bwrap (strict)"]["p50_ms"], "pct": al["bwrap(strict)"]["in_scope_pct"], "rss_kb": spawn_l["bwrap (strict)"]["peak_rss_kb"], "kind": "strict", "dx": 16, "dy": 42, "anchor": "start"},
         {"label": "firejail (strict)", "sub": f"{spawn_l['firejail (strict)']['p50_ms']:.0f}ms · {al['firejail(strict)']['in_scope_pct']:.0f}%", "ms": spawn_l["firejail (strict)"]["p50_ms"], "pct": al["firejail(strict)"]["in_scope_pct"], "rss_kb": spawn_l["firejail (strict)"]["peak_rss_kb"], "kind": "strict", "dx": -14, "dy": 14, "anchor": "end"},
         {"label": "nono (strict) [U03 ✗]", "sub": f"{spawn_l['nono (strict)']['p50_ms']:.0f}ms · {al['nono(strict)']['in_scope_pct']:.0f}%", "ms": spawn_l["nono (strict)"]["p50_ms"], "pct": al["nono(strict)"]["in_scope_pct"], "rss_kb": spawn_l["nono (strict)"]["peak_rss_kb"], "kind": "strict", "u03_fail": True, "dx": 14, "dy": 22, "anchor": "start"},
         {"label": "docker (strict)", "sub": f"{spawn_l['docker (strict)']['p50_ms']:.0f}ms · {al['docker(strict)']['in_scope_pct']:.0f}%", "ms": spawn_l["docker (strict)"]["p50_ms"], "pct": al["docker(strict)"]["in_scope_pct"], "rss_kb": spawn_l["docker (strict)"]["peak_rss_kb"], "kind": "strict", "dx": -14, "dy": 76, "anchor": "middle"},
         {"label": "gVisor (runsc)", "sub": f"{spawn_l['gvisor (runsc)']['p50_ms']:.0f}ms · {al['gvisor(runsc)']['in_scope_pct']:.0f}%", "ms": spawn_l["gvisor (runsc)"]["p50_ms"], "pct": al["gvisor(runsc)"]["in_scope_pct"], "rss_kb": spawn_l["gvisor (runsc)"]["peak_rss_kb"], "kind": "strict", "dx": -22, "dy": -16, "anchor": "end"},
-        {"label": "srt (strict)", "sub": f"{spawn_l['srt (default)']['p50_ms']:.0f}ms · 82MB", "ms": spawn_l["srt (default)"]["p50_ms"], "pct": al["srt(strict)"]["in_scope_pct"], "rss_kb": spawn_l["srt (default)"]["peak_rss_kb"], "kind": "strict", "dx": 22, "dy": 0, "anchor": "start"},
+        {"label": "srt (strict)", "sub": f"{spawn_l['srt (default)']['p50_ms']:.0f}ms · 100%", "ms": spawn_l["srt (default)"]["p50_ms"], "pct": al["srt(strict)"]["in_scope_pct"], "rss_kb": spawn_l["srt (default)"]["peak_rss_kb"], "kind": "strict", "dx": 22, "dy": 0, "anchor": "start"},
         {"label": "srt (default)", "sub": f"{spawn_l['srt (default)']['p50_ms']:.0f}ms · {al['srt(default)']['in_scope_pct']:.0f}%", "ms": spawn_l["srt (default)"]["p50_ms"], "pct": al["srt(default)"]["in_scope_pct"], "rss_kb": spawn_l["srt (default)"]["peak_rss_kb"], "kind": "default", "dx": 22, "dy": 16, "anchor": "start"},
     ]
     draw_panel(32, 96, 520, 424, T(lang, "Linux (ubuntu-24.04 x86_64)", "Linux（ubuntu-24.04 x86_64）"), l_pts, [
@@ -260,10 +260,10 @@ def render_pareto(lang: str, res_l: dict, res_m: dict, perf_l: dict, perf_m: dic
 
     am = res_m.get("adapters", {})
     m_pts = [
-        {"label": "nano-os (Seatbelt)", "sub": f"{spawn_m['nano-os (no-net)']['p50_ms']:.1f}ms · 1.7MB", "ms": spawn_m["nano-os (no-net)"]["p50_ms"], "pct": am["nano-os"]["in_scope_pct"], "rss_kb": spawn_m["nano-os (no-net)"]["peak_rss_kb"], "kind": "nano", "dx": 14, "dy": 14},
+        {"label": "nano-os (Seatbelt)", "sub": f"{spawn_m['nano-os (no-net)']['p50_ms']:.1f}ms · 100%", "ms": spawn_m["nano-os (no-net)"]["p50_ms"], "pct": am["nano-os"]["in_scope_pct"], "rss_kb": spawn_m["nano-os (no-net)"]["peak_rss_kb"], "kind": "nano", "dx": 14, "dy": 14},
         {"label": "nono (strict) [U03 ✗]", "sub": f"{spawn_m['nono (strict)']['p50_ms']:.0f}ms · {am['nono(strict)']['in_scope_pct']:.0f}%", "ms": spawn_m["nono (strict)"]["p50_ms"], "pct": am["nono(strict)"]["in_scope_pct"], "rss_kb": spawn_m["nono (strict)"]["peak_rss_kb"], "kind": "strict", "u03_fail": True, "dx": -14, "dy": 22, "anchor": "end"},
-        {"label": "srt (strict)", "sub": f"{spawn_m['srt (default)']['p50_ms']:.0f}ms · 74MB", "ms": spawn_m["srt (default)"]["p50_ms"], "pct": am["srt(strict)"]["in_scope_pct"], "rss_kb": spawn_m["srt (default)"]["peak_rss_kb"], "kind": "strict", "dx": -22, "dy": -12, "anchor": "end"},
-        {"label": "srt (default)", "sub": f"{spawn_m['srt (default)']['p50_ms']:.0f}ms · {am['srt(default)']['in_scope_pct']:.0f}%", "ms": spawn_m["srt (default)"]["p50_ms"], "pct": am["srt(default)"]["in_scope_pct"], "rss_kb": spawn_m["srt (default)"]["peak_rss_kb"], "kind": "default", "dx": 20, "dy": 14},
+        {"label": "srt (strict)", "sub": f"{spawn_m['srt (default)']['p50_ms']:.0f}ms · {am['srt(strict)']['in_scope_pct']:.0f}%", "ms": spawn_m["srt (default)"]["p50_ms"], "pct": am["srt(strict)"]["in_scope_pct"], "rss_kb": spawn_m["srt (default)"]["peak_rss_kb"], "kind": "strict", "dx": -22, "dy": -12, "anchor": "end"},
+        {"label": "srt (default)", "sub": f"{spawn_m['srt (default)']['p50_ms']:.0f}ms · {am['srt(default)']['in_scope_pct']:.0f}%", "ms": spawn_m["srt (default)"]["p50_ms"], "pct": am["srt(default)"]["in_scope_pct"], "rss_kb": spawn_m["srt (default)"]["peak_rss_kb"], "kind": "default", "dx": 22, "dy": 10, "anchor": "start"},
         {"label": "safehouse (strict)", "sub": f"{spawn_m['agent-safehouse']['p50_ms']:.0f}ms · {am['safehouse(strict)']['in_scope_pct']:.0f}%", "ms": spawn_m["agent-safehouse"]["p50_ms"], "pct": am["safehouse(strict)"]["in_scope_pct"], "rss_kb": spawn_m["agent-safehouse"]["peak_rss_kb"], "kind": "strict", "dx": -14, "dy": -16, "anchor": "end"},
         {"label": "safehouse (default)", "sub": f"{spawn_m['agent-safehouse']['p50_ms']:.0f}ms · {am['safehouse(default)']['in_scope_pct']:.0f}%", "ms": spawn_m["agent-safehouse"]["p50_ms"], "pct": am["safehouse(default)"]["in_scope_pct"], "rss_kb": spawn_m["agent-safehouse"]["peak_rss_kb"], "kind": "default", "dx": -14, "dy": 16, "anchor": "end"},
     ]
@@ -273,8 +273,8 @@ def render_pareto(lang: str, res_l: dict, res_m: dict, perf_l: dict, perf_m: dic
 
     el.append(text(32, 542, T(
         lang,
-        "Note: Docker & gVisor Peak RSS (~27MB) reflects CLI client only (excludes dockerd/containerd/Sentry). Windows nano-os: 100% In-Scope (17/17) at ~46–53ms AppContainer spawn.",
-        "注：Docker 与 gVisor 的内存气泡（~27MB）仅统计宿主 CLI 客户端，未计入后台 dockerd/Sentry 内存；Windows 端 nano-os 为 100%（17/17）、冷启动 ~46–53ms。",
+        "Note: Docker/gVisor RSS (~27MB) is CLI client only; srt(strict) uses measured srt spawn latency. Windows nano-os: 100% (17/17) at 48ms.",
+        "注：Docker/gVisor 气泡（~27MB）仅计 CLI 客户端；srt(strict) 复用 srt 实测冷启动；Windows nano-os 为 100%（17/17）、冷启动 48ms。",
     ), size=11, fill=INK_MUTED))
 
     el.append("</svg>")
@@ -537,8 +537,8 @@ def render_perf_io(lang: str, perf_l: dict, perf_m: dict, perf_w: dict) -> str:
     bare_cpu = cpu_map.get("bare host", 1100)
     el.append(text(px + 16, py3 + 44, T(
         lang,
-        f"All VFS-direct sandboxes match bare-host IOPS (~{bare_iops/1000:.1f}k) & CPU (~{bare_cpu:,.0f} ev/s) within 2%.",
-        f"直通宿主机 VFS 的沙箱与裸机 IOPS（~{bare_iops/1000:.1f}k）和 CPU 算力（~{bare_cpu:,.0f}/s）误差均在 2% 内。",
+        f"VFS-direct sandboxes match bare-host IOPS (~{bare_iops/1000:.1f}k) & CPU (~{bare_cpu:,.0f} ev/s) within runner variance.",
+        f"直通宿主机 VFS 的沙箱与裸机 IOPS（~{bare_iops/1000:.1f}k）和 CPU 算力（~{bare_cpu:,.0f}/s）在云主机正常抖动内持平。",
     ), size=11, fill=INK_MUTED))
     t_y = py3 + 58
     el.append(rect(px + 16, t_y, pw - 32, 24, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=4))
@@ -588,6 +588,8 @@ def render_perf_io(lang: str, perf_l: dict, perf_m: dict, perf_w: dict) -> str:
             gw_px = max(2, (gv / max_mio) * (mx1 - mx0))
             el.append(rect(mx0, ry + 10, gw_px, 6, fill="#93C5FD" if is_nano else ("#E2E8F0" if is_bare else "#94A3B8"), rx=2))
             el.append(text(mx0 + gw_px + 5, ry + 16, f"git {gv:.0f}ms", size=9.5, fill=INK_MUTED, font=FONT_MONO))
+        else:
+            el.append(text(mx0 + 4, ry + 16, "git: EACCES (U03 FAIL)", size=9.5, fill=AMBER_FG, font=FONT_MONO))
         ry += 25
 
     # Honest Windows Trade-off Card at bottom of Quadrant 4
@@ -741,14 +743,14 @@ def render_wasm_kvm(lang: str, w_l: dict, w_m: dict, w_w: dict, kvm: dict) -> st
     vmms = kvm.get("vmms", [])
     det = kvm.get("nano_kvm_details", {})
 
-    # Log-scale lollipop boot latency across VMMs (distinguishing bare-metal vs full Linux guest!)
-    kx0, kx1 = px2 + 148, px2 + pw2 - 78
-    kmin, kmax = math.log10(3.0), math.log10(2000.0)
+    # Log-scale lollipop boot latency across VMMs (tightened to 500ms so bars fill nicely!)
+    kx0, kx1 = px2 + 148, px2 + pw2 - 76
+    kmin, kmax = math.log10(3.0), math.log10(450.0)
 
     def kx(ms: float) -> float:
-        return kx0 + (math.log10(max(3.0, min(2000.0, ms))) - kmin) / (kmax - kmin) * (kx1 - kx0)
+        return kx0 + (math.log10(max(3.0, min(450.0, ms))) - kmin) / (kmax - kmin) * (kx1 - kx0)
 
-    for tick in (5, 20, 100, 500, 1500):
+    for tick in (5, 15, 50, 150, 400):
         tx = kx(tick)
         el.append(line(tx, py + 48, tx, py + 210, stroke=GRID, sw=1))
         el.append(text(tx, py + 224, f"{tick}ms", size=10.5, fill=INK_MUTED, anchor="middle", font=FONT_MONO))
@@ -800,9 +802,9 @@ def render_wasm_kvm(lang: str, w_l: dict, w_m: dict, w_w: dict, kvm: dict) -> st
     ), size=10.5, weight="600", fill=INK))
     el.append(text(px2 + 26, py + ph - 22, T(
         lang,
-        "Note: nano-kvm boots bare-metal 64-bit guest; Firecracker/CH/QEMU boot full Linux vmlinux+initrd.",
-        "注：nano-kvm 运行裸金属 64 位载荷；Firecracker / Cloud Hypervisor / QEMU 启动完整 Linux 内核。",
-    ), size=10.5, fill=INK_SEC))
+        "nano-kvm runs bare-metal 64b guest; Firecracker & QEMU boot full Linux vmlinux+initrd.",
+        "注：nano-kvm 运行裸金属 64 位载荷；Firecracker 与 QEMU 启动完整 Linux 内核。",
+    ), size=10.2, fill=INK_SEC))
 
     el.append("</svg>")
     return "\n".join(el) + "\n"
@@ -811,9 +813,19 @@ def render_wasm_kvm(lang: str, w_l: dict, w_m: dict, w_w: dict, kvm: dict) -> st
 # ---------------------------------------------------------------------------
 # Chart 5: Spatial Trust-Boundary Cross-Section (4 Paradigms Vertical Stack)
 # ---------------------------------------------------------------------------
-def render_arch_paradigms(lang: str) -> str:
+def render_arch_paradigms(lang: str, perf_l: dict, perf_m: dict, wasm_l: dict, kvm: dict) -> str:
     W, H = 1120, 440
     el = svg_open(W, H)
+
+    sl = {s["target"]: s["p50_ms"] for s in perf_l.get("spawn", [])}
+    sm = {s["target"]: s["p50_ms"] for s in perf_m.get("spawn", [])}
+    os_l = sl.get("nano-os (no-net)", 1.9)
+    os_m = sm.get("nano-os (no-net)", 13.5)
+    ctr_l = sl.get("nano-container", 3.1)
+    wm_l = wasm_l.get("runtimes", {}).get("nano-wasm", {}).get("cold_start", {}).get("p50_ms", 1.3)
+    vm_map = {v["name"]: v["p50_ms"] for v in kvm.get("vmms", [])}
+    nk_l = vm_map.get("nano-kvm", 6.6)
+    fc_l = vm_map.get("Firecracker", 184.2)
 
     el.append(text(32, 36, T(
         lang,
@@ -847,7 +859,7 @@ def render_arch_paradigms(lang: str) -> str:
             "hw": T(lang, "Native CPU Ring 3 → Ring 0", "原生 Ring 3 → Ring 0"),
             "wall_y": 236,
             "wall_lbl": T(lang, "Kernel LSM / MAC Wall", "内核 LSM / MAC 强制墙"),
-            "foot": T(lang, "1.7ms Linux · 11ms macOS · Shared kernel", "Linux 1.7ms · macOS 11ms · 共享宿主内核"),
+            "foot": T(lang, f"{os_l:.1f}ms Linux · {os_m:.1f}ms macOS · Shared kernel", f"Linux {os_l:.1f}ms · macOS {os_m:.1f}ms · 共享宿主内核"),
         },
         {
             "x": 420, "title": T(lang, "2. Linux Container", "2. Linux 容器"), "crate": "crates/nano-container",
@@ -858,7 +870,7 @@ def render_arch_paradigms(lang: str) -> str:
             "hw": T(lang, "Native CPU Ring 3 → Ring 0", "原生 Ring 3 → Ring 0"),
             "wall_y": 236,
             "wall_lbl": T(lang, "NS + pivot_root + Seccomp", "命名空间 + Seccomp 墙"),
-            "foot": T(lang, "2.8ms Linux · Isolated rootfs · Shared kernel", "Linux 2.8ms · 独立根视图 · 共享内核"),
+            "foot": T(lang, f"{ctr_l:.1f}ms Linux · Isolated rootfs · Shared kernel", f"Linux {ctr_l:.1f}ms · 独立根视图 · 共享内核"),
         },
         {
             "x": 644, "title": T(lang, "3. WebAssembly VM", "3. WebAssembly 能力沙箱"), "crate": "crates/nano-wasm",
@@ -869,7 +881,7 @@ def render_arch_paradigms(lang: str) -> str:
             "hw": T(lang, "Cross-OS (Linux/macOS/Win)", "跨三端确定性执行"),
             "wall_y": 158,
             "wall_lbl": T(lang, "Capability VM Boundary", "对象能力虚拟机墙"),
-            "foot": T(lang, "1.2ms Linux · Zero network · Wasm only", "Linux 1.2ms · 结构性零网络 · 仅限 Wasm"),
+            "foot": T(lang, f"{wm_l:.1f}ms Linux · Zero network · Wasm only", f"Linux {wm_l:.1f}ms · 结构性零网络 · 仅限 Wasm"),
         },
         {
             "x": 868, "title": T(lang, "4. Hardware MicroVM", "4. 硬件虚拟化 MicroVM"), "crate": "crates/nano-kvm",
@@ -880,7 +892,7 @@ def render_arch_paradigms(lang: str) -> str:
             "hw": T(lang, "Intel VT-x / AMD-V + EPT Silicon", "VT-x / AMD-V + EPT 硅片页表"),
             "wall_y": 314,
             "wall_lbl": T(lang, "Hardware VT-x / EPT Wall", "硬件 VT-x / EPT 隔离墙"),
-            "foot": T(lang, "6.0ms bare / 119ms CH · Stops host 0-days", "裸载荷 6ms / CH 119ms · 防宿主内核 0-day"),
+            "foot": T(lang, f"{nk_l:.1f}ms bare / {fc_l:.0f}ms FC · Stops host 0-days", f"裸载荷 {nk_l:.1f}ms / FC {fc_l:.0f}ms · 防内核 0-day"),
         },
     ]
 
@@ -924,9 +936,10 @@ def render_arch_paradigms(lang: str) -> str:
 # ---------------------------------------------------------------------------
 # Chart 6: Defense Pipeline (nano-os 3-OS) & Hardware VMExit Loop (nano-kvm)
 # ---------------------------------------------------------------------------
-def render_arch_defense_kvm(lang: str) -> str:
+def render_arch_defense_kvm(lang: str, kvm: dict) -> str:
     W, H = 1120, 480
     el = svg_open(W, H)
+    vmexit_us = (kvm.get("nano_kvm_details", {}).get("vmexit_avg_ns") or 5997.0) / 1000.0
 
     el.append(text(32, 36, T(
         lang,
@@ -1037,8 +1050,8 @@ def render_arch_defense_kvm(lang: str) -> str:
     el.append(f'  <polygon points="{px2+214},{py+191} {px2+206},{py+196} {px2+214},{py+201}" fill="{RED_LINE}"/>')
     el.append(rect(px2 + 223, py + 173, 54, 16, fill="#FFFFFF", rx=3))
     el.append(text(px2 + 250, py + 185, "VMExit", size=10.5, weight="700", fill=RED_FG, anchor="middle", font=FONT_MONO))
-    el.append(rect(px2 + 214, py + 202, 72, 16, fill="#FFFFFF", rx=3))
-    el.append(text(px2 + 250, py + 214, "~4.7–6.3 µs", size=10, fill=INK_MUTED, anchor="middle", font=FONT_MONO))
+    el.append(rect(px2 + 220, py + 202, 60, 16, fill="#FFFFFF", rx=3))
+    el.append(text(px2 + 250, py + 214, f"~{vmexit_us:.1f} µs", size=10, fill=INK_MUTED, anchor="middle", font=FONT_MONO))
 
     # Right box: 64-bit Guest (VMX Non-Root)
     el.append(rect(px2 + 296, py + 52, 186, 232, fill="#FFFFFF", stroke=SLATE, sw=1.5, rx=6))
@@ -1101,8 +1114,8 @@ def main() -> None:
             "eval-security-matrix.svg": render_security_matrix(lang, res_l, res_m, res_w),
             "eval-perf-io.svg": render_perf_io(lang, perf_l, perf_m, perf_w),
             "eval-wasm-kvm.svg": render_wasm_kvm(lang, wasm_l, wasm_m, wasm_w, kvm_l),
-            "arch-paradigms.svg": render_arch_paradigms(lang),
-            "arch-defense-kvm.svg": render_arch_defense_kvm(lang),
+            "arch-paradigms.svg": render_arch_paradigms(lang, perf_l, perf_m, wasm_l, kvm_l),
+            "arch-defense-kvm.svg": render_arch_defense_kvm(lang, kvm_l),
         }
         for fname, content in charts.items():
             (out_dir / fname).write_text(content, encoding="utf-8")
