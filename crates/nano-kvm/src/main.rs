@@ -69,6 +69,10 @@ fn run_cli() -> Result<u8, String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return Ok(0);
+            }
             "--mode" => {
                 i += 1;
                 mode = args.get(i).ok_or("--mode requires a value")?.clone();
@@ -196,13 +200,14 @@ fn run_linux_x86_64(
             run_escape()?;
         }
         "linux" => {
+            use std::path::Path;
             let kpath = kernel_path.ok_or("--mode linux requires --kernel <vmlinux>")?;
-            let kernel_bytes = std::fs::read(kpath).map_err(|e| format!("read kernel '{kpath}': {e}"))?;
-            let initrd_bytes = match initrd_path {
-                Some(p) => Some(std::fs::read(p).map_err(|e| format!("read initrd '{p}': {e}"))?),
-                None => None,
-            };
-            let r = run_linux_pvh(&kernel_bytes, initrd_bytes.as_deref(), cmdline, timeout_secs)?;
+            let r = run_linux_pvh(
+                Path::new(kpath),
+                initrd_path.map(Path::new),
+                cmdline,
+                timeout_secs,
+            )?;
             let _ = std::io::stdout().write_all(&r.serial_out);
             eprintln!(
                 "nano-kvm: linux stop={:?} setup={}us run={}us exits={}",

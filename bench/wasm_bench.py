@@ -211,9 +211,11 @@ def prepare_sightglass_suite(base_dir: Path) -> dict[str, dict]:
         raw_wasm = wdir / "benchmark.raw.wasm"
         linked_wasm = wdir / "benchmark.linked.wasm"
         try:
-            urllib.request.urlretrieve(f"{SIGHTGLASS_BASE}/{name}/benchmark.wasm", raw_wasm)
+            with urllib.request.urlopen(f"{SIGHTGLASS_BASE}/{name}/benchmark.wasm", timeout=15) as resp:
+                raw_wasm.write_bytes(resp.read())
             if inp_file:
-                urllib.request.urlretrieve(f"{SIGHTGLASS_BASE}/{name}/{inp_file}", wdir / inp_file)
+                with urllib.request.urlopen(f"{SIGHTGLASS_BASE}/{name}/{inp_file}", timeout=15) as resp:
+                    (wdir / inp_file).write_bytes(resp.read())
             r = subprocess.run(
                 [
                     wasm_merge,
@@ -343,7 +345,7 @@ def eval_runtime(
             c.append(str(mod_path))
             return c
         if kind == "wasmer":
-            return [str(binary), "run", "--dir=.", str(mod_path)]
+            return [str(binary), "run", "--volume=.:/home", "--cwd=/home", str(mod_path)]
         raise ValueError(kind)
 
     has_fuel = kind in ("nano-wasm", "wasmtime")
@@ -390,7 +392,13 @@ def eval_runtime(
         "W04_wasi_path_traversal": w04,
     }
 
-    cold = time_cmd(cmd_for(mods["noop"]), str(ws), runs=runs, warmup=3, expect_zero=True)
+    cold = time_cmd(
+        cmd_for(mods["noop"], fuel=0 if kind == "nano-wasm" else None),
+        str(ws),
+        runs=runs,
+        warmup=3,
+        expect_zero=True,
+    )
     fuel_trap = None
     if has_fuel:
         fuel_trap = time_cmd(cmd_for(mods["loop"], fuel=50_000), str(ws), runs=min(runs, 15), warmup=2, expect_zero=False)
@@ -409,6 +417,7 @@ def eval_runtime(
 
     # Official Bytecode Alliance Sightglass real-world suite (fuel disabled on nano-wasm for fair compute parity).
     sg_results: dict[str, dict] = {}
+    raw_sightglass_ok: dict[str, bool] = {}
     sg_runs = max(5, min(runs // 3, 9))
     for sg_name, spec in sightglass.items():
         wdir = spec["work_dir"]
@@ -424,7 +433,9 @@ def eval_runtime(
                 timeout=30,
             )
             raw_out = (r_raw.stdout or "") if spec["stream"] == "stdout" else (r_raw.stderr or "")
-            if r_raw.returncode != 0 or spec["expect"] not in raw_out:
+            ok_raw = r_raw.returncode == 0 and spec["expect"] in raw_out
+            raw_sightglass_ok[sg_name] = ok_raw
+            if not ok_raw:
                 print(f"[wasm-diag] nano-wasm raw Sightglass {sg_name} mismatch rc={r_raw.returncode}", file=sys.stderr)
 
         cmd = cmd_for(
@@ -458,6 +469,7 @@ def eval_runtime(
         "fuel_trap": fuel_trap,
         "compute_2m": compute,
         "sightglass": sg_results,
+        "raw_sightglass_ok": raw_sightglass_ok if kind == "nano-wasm" else None,
         "peak_rss_kb": rss,
         "binary_kb": bin_kb,
     }

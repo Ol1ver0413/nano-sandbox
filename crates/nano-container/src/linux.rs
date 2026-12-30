@@ -22,7 +22,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::rootfs::{setup_and_pivot, PROTECTED_SUBPATHS};
+use crate::rootfs::{setup_and_pivot, PROTECTED_DIRS, PROTECTED_FILES};
 use crate::{seccomp, ContainerConfig};
 
 struct TempGuard {
@@ -43,17 +43,19 @@ impl TempGuard {
         let mut stub_dirs = Vec::new();
         let mut stub_files = Vec::new();
         let git_dir = workspace.join(".git");
-        for rel in PROTECTED_SUBPATHS {
+        for rel in PROTECTED_DIRS {
             let target = workspace.join(rel);
-            if target.exists() || target.starts_with(&git_dir) {
-                continue;
-            }
-            if *rel == ".envrc" {
-                if fs::OpenOptions::new().create_new(true).write(true).open(&target).is_ok() {
-                    stub_files.push(target);
-                }
-            } else if fs::create_dir(&target).is_ok() {
+            if !target.exists() && !target.starts_with(&git_dir) && fs::create_dir(&target).is_ok() {
                 stub_dirs.push(target);
+            }
+        }
+        for rel in PROTECTED_FILES {
+            let target = workspace.join(rel);
+            if !target.exists()
+                && !target.starts_with(&git_dir)
+                && fs::OpenOptions::new().create_new(true).write(true).open(&target).is_ok()
+            {
+                stub_files.push(target);
             }
         }
         Ok(Self { staging, stub_dirs, stub_files })
@@ -72,6 +74,19 @@ impl Drop for TempGuard {
     }
 }
 
+/// Converts a raw `waitpid` status integer into a standard POSIX exit code.
+fn exit_status_code(raw: libc::c_int) -> i32 {
+    let es = ExitStatus::from_raw(raw);
+    es.code().unwrap_or_else(|| es.signal().map(|s| 128 + s).unwrap_or(1))
+}
+
+/// Launches the container inside 6 unprivileged Linux namespaces and returns its exit code.
+///
+/// Args:
+///   cfg: Validated [`ContainerConfig`] specifying workspace, rootfs, limits, and command.
+///
+/// Returns:
+///   Container exit code (`124` on timeout, `126`/`127` on setup/exec failure).
 pub fn run(mut cfg: ContainerConfig) -> Result<u8, String> {
     cfg.workspace = fs::canonicalize(&cfg.workspace)
         .map_err(|e| format!("cannot canonicalize workspace: {e}"))?;
@@ -210,11 +225,10 @@ fn ns_helper(
             unsafe { libc::_exit(1) };
         }
     }
-    let es = ExitStatus::from_raw(status);
-    let code = es.code().unwrap_or_else(|| es.signal().map(|s| 128 + s).unwrap_or(1));
-    unsafe { libc::_exit(code) };
+    unsafe { libc::_exit(exit_status_code(status)) };
 }
 
+/// Runs as PID 1 inside the container PID namespace: pivots rootfs, spawns PID 2, and reaps zombies.
 fn container_pid1(cfg: &ContainerConfig, staging: &Path) -> ! {
     if let Err(e) = setup_and_pivot(cfg, staging) {
         fail_exit(&e);
@@ -235,8 +249,7 @@ fn container_pid1(cfg: &ContainerConfig, staging: &Path) -> ! {
         let mut status: libc::c_int = 0;
         let reaped = unsafe { libc::waitpid(-1, &mut status, 0) };
         if reaped == payload_pid {
-            let es = ExitStatus::from_raw(status);
-            payload_code = es.code().unwrap_or_else(|| es.signal().map(|s| 128 + s).unwrap_or(1));
+            payload_code = exit_status_code(status);
             break;
         }
         if reaped < 0 && io::Error::last_os_error().raw_os_error() == Some(libc::ECHILD) {
@@ -246,19 +259,28 @@ fn container_pid1(cfg: &ContainerConfig, staging: &Path) -> ! {
     unsafe { libc::_exit(payload_code) };
 }
 
+/// Applies fail-closed rlimits + Seccomp-BPF and executes the container command.
 fn exec_payload(cfg: &ContainerConfig) -> ! {
     if let Err(e) = std::env::set_current_dir("/workspace") {
         fail_exit(&format!("chdir /workspace: {e}"));
     }
-    apply_rlimit(libc::RLIMIT_CORE, 0);
+    if let Err(e) = apply_rlimit(libc::RLIMIT_CORE, 0) {
+        fail_exit(&format!("RLIMIT_CORE: {e}"));
+    }
     if let Some(mb) = cfg.max_fsize_mb {
-        apply_rlimit(libc::RLIMIT_FSIZE, mb.saturating_mul(1024 * 1024));
+        if let Err(e) = apply_rlimit(libc::RLIMIT_FSIZE, mb.saturating_mul(1024 * 1024)) {
+            fail_exit(&format!("RLIMIT_FSIZE: {e}"));
+        }
     }
     if let Some(mb) = cfg.max_mem_mb {
-        apply_rlimit(libc::RLIMIT_AS, mb.saturating_mul(1024 * 1024));
+        if let Err(e) = apply_rlimit(libc::RLIMIT_AS, mb.saturating_mul(1024 * 1024)) {
+            fail_exit(&format!("RLIMIT_AS: {e}"));
+        }
     }
     if let Some(n) = cfg.max_procs {
-        apply_rlimit(libc::RLIMIT_NPROC, n);
+        if let Err(e) = apply_rlimit(libc::RLIMIT_NPROC, n) {
+            fail_exit(&format!("RLIMIT_NPROC: {e}"));
+        }
     }
     if let Err(e) = seccomp::apply() {
         fail_exit(&format!("seccomp: {e}"));
@@ -286,15 +308,21 @@ fn exec_payload(cfg: &ContainerConfig) -> ! {
     let mut envp: Vec<*const libc::c_char> = c_envs.iter().map(|s| s.as_ptr()).collect();
     envp.push(std::ptr::null());
 
+    // SAFETY: `argv` and `envp` point to live NUL-terminated `CString` buffers.
     unsafe { libc::execvpe(c_args[0].as_ptr(), argv.as_ptr(), envp.as_ptr()) };
     let _ = writeln!(io::stderr(), "nano-container: exec '{}': {}", cfg.command[0], io::Error::last_os_error());
     unsafe { libc::_exit(127) };
 }
 
-fn apply_rlimit(res: libc::__rlimit_resource_t, val: u64) {
+/// Sets both soft and hard POSIX resource limits fail-closed.
+fn apply_rlimit(res: libc::__rlimit_resource_t, val: u64) -> io::Result<()> {
     let lim = libc::rlimit {
         rlim_cur: val as libc::rlim_t,
         rlim_max: val as libc::rlim_t,
     };
-    unsafe { libc::setrlimit(res, &lim) };
+    if unsafe { libc::setrlimit(res, &lim) } != 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
 }

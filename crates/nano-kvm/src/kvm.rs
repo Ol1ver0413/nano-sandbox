@@ -5,21 +5,25 @@
 //! - [`run_guest`]: Boots a 64-bit Long Mode bare-metal guest in 2 MiB RAM for
 //!   sub-millisecond `VMExit` benchmarking and fail-closed MMIO/I/O escape traps.
 //! - [`run_linux_pvh`]: Boots a real uncompressed Linux `vmlinux` + `initramfs`
-//!   in 128 MiB RAM via the PVH direct-boot protocol (`KVM_CREATE_IRQCHIP` +
-//!   `KVM_CREATE_PIT2` + 16550A COM1 UART + i8042 reset).
+//!   in 128 MiB RAM via PVH (`KVM_CREATE_IRQCHIP` + `KVM_CREATE_PIT2` +
+//!   16550A COM1 UART + fast i8042 reset + zero-copy streaming ELF load).
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 
 use std::ffi::CString;
 use std::io;
 use std::os::unix::io::RawFd;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::guest::{
     write_long_mode_page_tables, BENCH_PORT, CODE_ADDR, GUEST_RAM_SIZE, PML4_ADDR, SERIAL_PORT,
     STACK_TOP,
 };
-use crate::linux_boot::{load_pvh_linux, Uart16550, LINUX_RAM_SIZE};
+use crate::linux_boot::{load_pvh_linux_from_files, Uart16550, LINUX_RAM_SIZE, MAX_SERIAL_BYTES};
 
 const KVM_API_VERSION: i32 = 12;
 
@@ -49,6 +53,29 @@ const KVM_EXIT_IO_IN: u8 = 0;
 const KVM_EXIT_IO_OUT: u8 = 1;
 const KVM_PIT_SPEAKER_DUMMY: u32 = 1;
 const COM1_IRQ: u32 = 4;
+
+// Verified offsets inside Linux x86_64 `struct kvm_run` (<linux/kvm.h>).
+const KVM_RUN_EXIT_REASON_OFF: usize = 8;
+const KVM_RUN_UNION_OFF: usize = 32;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct KvmRunIo {
+    direction: u8,
+    size: u8,
+    port: u16,
+    count: u32,
+    data_offset: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct KvmRunMmio {
+    phys_addr: u64,
+    data: [u8; 8],
+    len: u32,
+    is_write: u8,
+}
 
 #[repr(C)]
 struct KvmUserspaceMemoryRegion {
@@ -143,6 +170,7 @@ struct OwnedFd(RawFd);
 impl Drop for OwnedFd {
     fn drop(&mut self) {
         if self.0 >= 0 {
+            // SAFETY: `self.0` is an exclusively owned file descriptor.
             unsafe { libc::close(self.0) };
         }
     }
@@ -154,7 +182,8 @@ struct MmapGuard {
     len: usize,
 }
 impl MmapGuard {
-    fn alloc_anon(len: usize) -> Result<Self, String> {
+    fn alloc_anon(len: usize, hint_hugepage: bool) -> Result<Self, String> {
+        // SAFETY: Standard anonymous private mapping; return value checked against MAP_FAILED.
         let p = unsafe {
             libc::mmap(
                 std::ptr::null_mut(),
@@ -168,10 +197,15 @@ impl MmapGuard {
         if p == libc::MAP_FAILED {
             return Err(format!("mmap guest RAM: {}", io::Error::last_os_error()));
         }
+        if hint_hugepage {
+            // Best-effort transparent hugepages cut nested EPT page-fault exits.
+            unsafe { libc::madvise(p, len, libc::MADV_HUGEPAGE) };
+        }
         Ok(Self { ptr: p as *mut u8, len })
     }
 
     fn map_fd(fd: RawFd, len: usize) -> Result<Self, String> {
+        // SAFETY: `fd` is a valid KVM vCPU descriptor and `len` is from KVM_GET_VCPU_MMAP_SIZE.
         let p = unsafe {
             libc::mmap(
                 std::ptr::null_mut(),
@@ -188,14 +222,117 @@ impl MmapGuard {
         Ok(Self { ptr: p as *mut u8, len })
     }
 
+    /// Returns a mutable byte view over the mapped guest RAM region.
     fn as_mut_slice(&mut self) -> &mut [u8] {
+        // SAFETY: `ptr` is valid for `len` bytes and exclusively owned by `self`.
         unsafe { std::slice::from_raw_parts_mut(self.ptr, self.len) }
+    }
+
+    /// Reads `kvm_run.exit_reason` safely from the shared vCPU page.
+    fn exit_reason(&self) -> u32 {
+        // SAFETY: `len > 64` is verified in `create_vcpu`; offset 8 is 4-byte aligned.
+        unsafe { *(self.ptr.add(KVM_RUN_EXIT_REASON_OFF) as *const u32) }
+    }
+
+    /// Reads `kvm_run.io` header from offset 32 of the shared vCPU page.
+    fn read_io(&self) -> KvmRunIo {
+        // SAFETY: `len > 64` and `KVM_RUN_UNION_OFF` (32) is 8-byte aligned.
+        unsafe { *(self.ptr.add(KVM_RUN_UNION_OFF) as *const KvmRunIo) }
+    }
+
+    /// Reads `kvm_run.mmio` header from offset 32 of the shared vCPU page.
+    fn read_mmio(&self) -> KvmRunMmio {
+        // SAFETY: `len > 64` and `KVM_RUN_UNION_OFF` (32) is 8-byte aligned.
+        unsafe { *(self.ptr.add(KVM_RUN_UNION_OFF) as *const KvmRunMmio) }
+    }
+
+    /// Returns a bounds-checked mutable slice into the `kvm_run` I/O data buffer.
+    fn io_data_mut(&mut self, io: &KvmRunIo) -> Option<&mut [u8]> {
+        let off = usize::try_from(io.data_offset).ok()?;
+        let total = (io.size as usize).checked_mul(io.count as usize)?;
+        let end = off.checked_add(total)?;
+        if end > self.len {
+            return None;
+        }
+        // SAFETY: `off..end` is verified inside `0..self.len`.
+        Some(unsafe { std::slice::from_raw_parts_mut(self.ptr.add(off), total) })
+    }
+
+    /// Zeroes/fills the 8-byte `kvm_run.mmio.data` read buffer in-place.
+    fn fill_mmio_read(&mut self, len: usize, byte: u8) {
+        let n = len.min(8);
+        // SAFETY: `KVM_RUN_UNION_OFF + 8` (`mmio.data`) is within the 64-byte header.
+        let dst = unsafe { std::slice::from_raw_parts_mut(self.ptr.add(KVM_RUN_UNION_OFF + 8), n) };
+        dst.fill(byte);
     }
 }
 impl Drop for MmapGuard {
     fn drop(&mut self) {
         if !self.ptr.is_null() && self.len > 0 {
+            // SAFETY: `ptr` and `len` originated from `libc::mmap` above.
             unsafe { libc::munmap(self.ptr as *mut libc::c_void, self.len) };
+        }
+    }
+}
+
+/// Interruptible wall-clock watchdog that kicks `KVM_RUN` out via `SIGUSR1`.
+///
+/// Guarantees a guest executing `cli; hlt` or an infinite CPU loop cannot hang
+/// inside `ioctl(KVM_RUN)` past `timeout_secs` while adding zero per-VMExit
+/// clock syscalls to the hot path.
+struct KvmWatchdog {
+    timed_out: Arc<AtomicBool>,
+    done: Arc<(Mutex<bool>, Condvar)>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+extern "C" fn noop_sigusr1(_: libc::c_int) {}
+
+impl KvmWatchdog {
+    fn start(timeout_secs: u64) -> Self {
+        // Install non-restarting SIGUSR1 handler so `ioctl(KVM_RUN)` returns EINTR.
+        unsafe {
+            let mut sa: libc::sigaction = std::mem::zeroed();
+            sa.sa_sigaction = noop_sigusr1 as *const () as usize;
+            sa.sa_flags = 0; // No SA_RESTART: interrupt KVM_RUN cleanly
+            libc::sigaction(libc::SIGUSR1, &sa, std::ptr::null_mut());
+        }
+        let target_tid = unsafe { libc::pthread_self() };
+        let timed_out = Arc::new(AtomicBool::new(false));
+        let done = Arc::new((Mutex::new(false), Condvar::new()));
+        let timed_bg = Arc::clone(&timed_out);
+        let done_bg = Arc::clone(&done);
+        let dur = Duration::from_secs(timeout_secs.max(1));
+
+        let handle = thread::spawn(move || {
+            let (lock, cvar) = &*done_bg;
+            let guard = lock.lock().unwrap();
+            let (guard, _) = cvar.wait_timeout(guard, dur).unwrap();
+            if !*guard {
+                timed_bg.store(true, Ordering::Release);
+                // SAFETY: `target_tid` stays alive until `KvmWatchdog::drop` joins this thread.
+                unsafe { libc::pthread_kill(target_tid, libc::SIGUSR1) };
+            }
+        });
+        Self {
+            timed_out,
+            done,
+            handle: Some(handle),
+        }
+    }
+
+    fn is_timed_out(&self) -> bool {
+        self.timed_out.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for KvmWatchdog {
+    fn drop(&mut self) {
+        let (lock, cvar) = &*self.done;
+        *lock.lock().unwrap() = true;
+        cvar.notify_all();
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
         }
     }
 }
@@ -205,7 +342,7 @@ impl Drop for MmapGuard {
 pub enum VmStop {
     /// Guest executed `HLT` cleanly.
     Halted,
-    /// Guest requested clean hardware reset (i8042 `0x64 <- 0xfe`, `0xCF9`, or shutdown).
+    /// Guest triggered hardware reset (i8042 `0x64 <- 0xfe`, `0xCF9`, or shutdown).
     Reset,
     /// Guest attempted unmapped physical memory access (`KVM_EXIT_MMIO`).
     BlockedMmio(u64),
@@ -220,14 +357,19 @@ pub enum VmStop {
 /// Execution telemetry returned by [`run_guest`] and [`run_linux_pvh`].
 #[derive(Debug)]
 pub struct VmReport {
+    /// Terminal stop condition of the guest VM.
     pub stop: VmStop,
+    /// Captured COM1 serial console output (capped at `MAX_SERIAL_BYTES`).
     pub serial_out: Vec<u8>,
+    /// Total hardware `VMExit` transitions handled by the VMM.
     pub vm_exits: u64,
+    /// VM + memory + vCPU setup duration in microseconds.
     pub setup_us: u128,
+    /// Active `KVM_RUN` execution duration in microseconds.
     pub run_us: u128,
 }
 
-/// Opens `/dev/kvm`, verifies API v12, and creates a fresh VM file descriptor.
+/// Opens `/dev/kvm`, verifies API v12, and creates a fresh VM descriptor.
 fn open_kvm_and_create_vm() -> Result<(OwnedFd, OwnedFd), String> {
     let dev_path = CString::new("/dev/kvm").unwrap();
     let kvm_fd = OwnedFd(unsafe { libc::open(dev_path.as_ptr(), libc::O_RDWR | libc::O_CLOEXEC) });
@@ -279,7 +421,7 @@ fn create_vcpu(kvm_fd: RawFd, vm_fd: RawFd) -> Result<(OwnedFd, MmapGuard), Stri
 
 /// Boots a fresh 64-bit Long Mode bare-metal guest in 2 MiB RAM.
 ///
-/// Runs with strict fail-closed I/O port and MMIO filtering: only `SERIAL_PORT`
+/// Enforces strict fail-closed I/O port and MMIO filtering: only `SERIAL_PORT`
 /// (`0x3F8`) and `BENCH_PORT` (`0x3F9`) are permitted; all other I/O or unmapped
 /// MMIO accesses halt the VM immediately.
 ///
@@ -288,14 +430,20 @@ fn create_vcpu(kvm_fd: RawFd, vm_fd: RawFd) -> Result<(OwnedFd, MmapGuard), Stri
 ///
 /// Returns:
 ///   `Ok(VmReport)` containing stop reason, serial output, exit count, and timings.
+///
+/// Errors:
+///   Returns `Err(String)` if `/dev/kvm` setup fails or `code` exceeds guest RAM.
 pub fn run_guest(code: &[u8]) -> Result<VmReport, String> {
     let t_setup = Instant::now();
-    if (CODE_ADDR as usize) + code.len() > GUEST_RAM_SIZE {
+    if (CODE_ADDR as usize)
+        .checked_add(code.len())
+        .is_none_or(|end| end > GUEST_RAM_SIZE)
+    {
         return Err("guest payload exceeds 2 MiB guest RAM".into());
     }
 
     let (kvm_fd, vm_fd) = open_kvm_and_create_vm()?;
-    let mut ram = MmapGuard::alloc_anon(GUEST_RAM_SIZE)?;
+    let mut ram = MmapGuard::alloc_anon(GUEST_RAM_SIZE, false)?;
     {
         let slice = ram.as_mut_slice();
         write_long_mode_page_tables(slice);
@@ -303,16 +451,20 @@ pub fn run_guest(code: &[u8]) -> Result<VmReport, String> {
     }
     register_guest_ram(vm_fd.0, &ram)?;
 
-    let (vcpu_fd, run_page) = create_vcpu(kvm_fd.0, vm_fd.0)?;
+    let (vcpu_fd, mut run_page) = create_vcpu(kvm_fd.0, vm_fd.0)?;
     configure_cpuid(kvm_fd.0, vcpu_fd.0)?;
     configure_long_mode(vcpu_fd.0)?;
     let setup_us = t_setup.elapsed().as_micros();
 
+    let watchdog = KvmWatchdog::start(10);
     let t_run = Instant::now();
     let mut serial_out = Vec::new();
     let mut vm_exits: u64 = 0;
 
     let stop = loop {
+        if watchdog.is_timed_out() {
+            break VmStop::TimedOut;
+        }
         if unsafe { libc::ioctl(vcpu_fd.0, KVM_RUN, 0) } < 0 {
             let err = io::Error::last_os_error();
             if err.kind() == io::ErrorKind::Interrupted {
@@ -322,31 +474,22 @@ pub fn run_guest(code: &[u8]) -> Result<VmReport, String> {
         }
         vm_exits += 1;
 
-        let exit_reason = unsafe { *(run_page.ptr.add(8) as *const u32) };
-        match exit_reason {
+        match run_page.exit_reason() {
             KVM_EXIT_HLT => break VmStop::Halted,
             KVM_EXIT_IO => {
-                let direction = unsafe { *run_page.ptr.add(32) };
-                let port = unsafe { *(run_page.ptr.add(34) as *const u16) };
-                let count = unsafe { *(run_page.ptr.add(36) as *const u32) };
-                let data_offset = unsafe { *(run_page.ptr.add(40) as *const u64) } as usize;
-                if direction == KVM_EXIT_IO_OUT && port == SERIAL_PORT {
-                    if data_offset + (count as usize) <= run_page.len {
-                        let bytes = unsafe {
-                            std::slice::from_raw_parts(run_page.ptr.add(data_offset), count as usize)
-                        };
-                        serial_out.extend_from_slice(bytes);
+                let io_ev = run_page.read_io();
+                if io_ev.direction == KVM_EXIT_IO_OUT && io_ev.port == SERIAL_PORT {
+                    if let Some(bytes) = run_page.io_data_mut(&io_ev) {
+                        let room = MAX_SERIAL_BYTES.saturating_sub(serial_out.len());
+                        serial_out.extend_from_slice(&bytes[..bytes.len().min(room)]);
                     }
-                } else if direction == KVM_EXIT_IO_OUT && port == BENCH_PORT {
+                } else if io_ev.direction == KVM_EXIT_IO_OUT && io_ev.port == BENCH_PORT {
                     // Validated bench exit — counted via `vm_exits`.
                 } else {
-                    break VmStop::BlockedIoPort(port);
+                    break VmStop::BlockedIoPort(io_ev.port);
                 }
             }
-            KVM_EXIT_MMIO => {
-                let phys_addr = unsafe { *(run_page.ptr.add(32) as *const u64) };
-                break VmStop::BlockedMmio(phys_addr);
-            }
+            KVM_EXIT_MMIO => break VmStop::BlockedMmio(run_page.read_mmio().phys_addr),
             other => break VmStop::UnexpectedExit(other),
         }
     };
@@ -362,22 +505,27 @@ pub fn run_guest(code: &[u8]) -> Result<VmReport, String> {
 
 /// Boots a real uncompressed Linux `vmlinux` ELF64 kernel via PVH in 128 MiB RAM.
 ///
-/// Configures in-kernel IRQCHIP (IOAPIC/PIC/LAPIC) and PIT2, loads the ELF
-/// kernel and optional `initramfs` into isolated guest memory, enters 32-bit
-/// flat protected mode per the PVH specification (`EBX = &hvm_start_info`),
-/// emulates COM1 16550A serial output, and exits cleanly on guest reset.
+/// Configures in-kernel IRQCHIP (IOAPIC/PIC/LAPIC) and PIT2, streams the kernel
+/// and optional `initramfs` directly into isolated guest memory, enters 32-bit
+/// flat protected mode (`EBX = &hvm_start_info`), emulates COM1 16550A serial
+/// output + fast i8042 reset (`IN 0x64 -> 0x00`, `OUT 0x64 0xFE -> Reset`), and
+/// exits cleanly when the guest reboots or halts.
+///
+/// Note: Unlike bare-metal `run_guest` (fail-closed on every unknown port),
+/// Linux probes legacy ISA/PCI ports during boot; standard MicroVMs silence
+/// unemulated legacy probes (`0xFF` floating bus, `0x00` for i8042/RTC status).
 ///
 /// Args:
-///   kernel_elf: Raw bytes of a PVH-enabled uncompressed Linux `vmlinux`.
-///   initrd: Optional raw `initramfs.cpio` bytes mounted as the root filesystem.
-///   cmdline: Kernel boot command line (e.g., `"console=ttyS0 reboot=k panic=1"`).
-///   timeout_secs: Wall-clock safety cap so a misbehaving kernel cannot hang.
+///   kernel_path: Host path to a PVH-enabled uncompressed Linux `vmlinux`.
+///   initrd_path: Optional host path to `initramfs.cpio`.
+///   cmdline: Kernel command line (e.g., `"console=ttyS0 reboot=k panic=1"`).
+///   timeout_secs: Hard wall-clock timeout enforced via `SIGUSR1` watchdog.
 ///
 /// Returns:
 ///   `Ok(VmReport)` containing stop reason, captured serial output, and timings.
 pub fn run_linux_pvh(
-    kernel_elf: &[u8],
-    initrd: Option<&[u8]>,
+    kernel_path: &Path,
+    initrd_path: Option<&Path>,
     cmdline: &str,
     timeout_secs: u64,
 ) -> Result<VmReport, String> {
@@ -401,22 +549,22 @@ pub fn run_linux_pvh(
         return Err(format!("KVM_CREATE_PIT2: {}", io::Error::last_os_error()));
     }
 
-    let mut ram = MmapGuard::alloc_anon(LINUX_RAM_SIZE)?;
-    let loaded = load_pvh_linux(ram.as_mut_slice(), kernel_elf, initrd, cmdline)?;
+    let mut ram = MmapGuard::alloc_anon(LINUX_RAM_SIZE, true)?;
+    let loaded = load_pvh_linux_from_files(ram.as_mut_slice(), kernel_path, initrd_path, cmdline)?;
     register_guest_ram(vm_fd.0, &ram)?;
 
-    let (vcpu_fd, run_page) = create_vcpu(kvm_fd.0, vm_fd.0)?;
+    let (vcpu_fd, mut run_page) = create_vcpu(kvm_fd.0, vm_fd.0)?;
     configure_cpuid(kvm_fd.0, vcpu_fd.0)?;
     configure_pvh_protected_mode(vcpu_fd.0, loaded.entry_paddr, loaded.start_info_paddr)?;
     let setup_us = t_setup.elapsed().as_micros();
 
+    let watchdog = KvmWatchdog::start(timeout_secs);
     let t_run = Instant::now();
-    let deadline = Duration::from_secs(timeout_secs.max(1));
     let mut uart = Uart16550::default();
     let mut vm_exits: u64 = 0;
 
     let stop = loop {
-        if t_run.elapsed() > deadline {
+        if watchdog.is_timed_out() {
             break VmStop::TimedOut;
         }
         if unsafe { libc::ioctl(vcpu_fd.0, KVM_RUN, 0) } < 0 {
@@ -428,25 +576,17 @@ pub fn run_linux_pvh(
         }
         vm_exits += 1;
 
-        let exit_reason = unsafe { *(run_page.ptr.add(8) as *const u32) };
-        match exit_reason {
+        match run_page.exit_reason() {
             KVM_EXIT_HLT => break VmStop::Halted,
             KVM_EXIT_SHUTDOWN => break VmStop::Reset,
             KVM_EXIT_IO => {
-                let direction = unsafe { *run_page.ptr.add(32) };
-                let size = unsafe { *run_page.ptr.add(33) } as usize;
-                let port = unsafe { *(run_page.ptr.add(34) as *const u16) };
-                let count = unsafe { *(run_page.ptr.add(36) as *const u32) } as usize;
-                let data_offset = unsafe { *(run_page.ptr.add(40) as *const u64) } as usize;
-                let total_bytes = size.saturating_mul(count);
-                if data_offset + total_bytes > run_page.len {
-                    break VmStop::UnexpectedExit(exit_reason);
-                }
-                let data = unsafe { std::slice::from_raw_parts_mut(run_page.ptr.add(data_offset), total_bytes) };
-
-                if (0x03F8..=0x03FF).contains(&port) {
-                    let reg = port - 0x03F8;
-                    if direction == KVM_EXIT_IO_OUT {
+                let io_ev = run_page.read_io();
+                let Some(data) = run_page.io_data_mut(&io_ev) else {
+                    break VmStop::UnexpectedExit(KVM_EXIT_IO);
+                };
+                if (0x03F8..=0x03FF).contains(&io_ev.port) {
+                    let reg = io_ev.port - 0x03F8;
+                    if io_ev.direction == KVM_EXIT_IO_OUT {
                         let mut raise_irq = false;
                         for &b in data.iter() {
                             raise_irq |= uart.write_reg(reg, b);
@@ -454,27 +594,36 @@ pub fn run_linux_pvh(
                         if raise_irq {
                             pulse_irq(vm_fd.0, COM1_IRQ);
                         }
-                    } else if direction == KVM_EXIT_IO_IN {
+                    } else if io_ev.direction == KVM_EXIT_IO_IN {
                         for b in data.iter_mut() {
                             *b = uart.read_reg(reg);
                         }
                     }
-                } else if direction == KVM_EXIT_IO_OUT
-                    && ((port == 0x0064 && data.first() == Some(&0xFE))
-                        || (port == 0x0CF9 && data.first().is_some_and(|v| (v & 0x06) != 0)))
+                } else if io_ev.port == 0x0064 {
+                    // i8042 keyboard controller: status IN -> 0x00 (input buffer empty so
+                    // Linux `kb_wait()` exits in 1 read instead of spinning 65,536×),
+                    // OUT 0xFE -> clean CPU reset.
+                    if io_ev.direction == KVM_EXIT_IO_IN {
+                        data.fill(0x00);
+                    } else if data.first() == Some(&0xFE) {
+                        break VmStop::Reset;
+                    }
+                } else if io_ev.port == 0x0CF9
+                    && io_ev.direction == KVM_EXIT_IO_OUT
+                    && data.first().is_some_and(|v| (v & 0x06) != 0)
                 {
                     break VmStop::Reset;
-                } else if direction == KVM_EXIT_IO_IN {
-                    // Unmapped legacy x86 ports read as floating high bus (0xFF).
-                    data.fill(0xFF);
+                } else if io_ev.port == 0x0071 && io_ev.direction == KVM_EXIT_IO_IN {
+                    // CMOS RTC: returning 0x00 clears RTC_VRT & RTC_UIP so Linux skips slow RTC polling.
+                    data.fill(0x00);
+                } else if io_ev.direction == KVM_EXIT_IO_IN {
+                    data.fill(0xFF); // Unmapped legacy x86 floating bus.
                 }
             }
             KVM_EXIT_MMIO => {
-                let len = (unsafe { *(run_page.ptr.add(48) as *const u32) } as usize).min(8);
-                let is_write = unsafe { *run_page.ptr.add(52) };
-                if is_write == 0 {
-                    let data = unsafe { std::slice::from_raw_parts_mut(run_page.ptr.add(40), len) };
-                    data.fill(0xFF);
+                let mmio = run_page.read_mmio();
+                if mmio.is_write == 0 {
+                    run_page.fill_mmio_read(mmio.len as usize, 0xFF);
                 }
             }
             other => break VmStop::UnexpectedExit(other),
@@ -500,8 +649,7 @@ fn pulse_irq(vm_fd: RawFd, irq: u32) {
     }
 }
 
-/// Exposes host-supported CPUID features (including `LM`, `PAE`, and KVM leaf)
-/// to the vCPU via `KVM_GET_SUPPORTED_CPUID` + `KVM_SET_CPUID2`.
+/// Exposes host-supported CPUID features clamped to a single vCPU topology.
 fn configure_cpuid(kvm_fd: RawFd, vcpu_fd: RawFd) -> Result<(), String> {
     let mut cpuid = Box::new(KvmCpuid2Buf {
         nent: 256,
@@ -511,9 +659,12 @@ fn configure_cpuid(kvm_fd: RawFd, vcpu_fd: RawFd) -> Result<(), String> {
     if unsafe { libc::ioctl(kvm_fd, KVM_GET_SUPPORTED_CPUID, cpuid.as_mut()) } < 0 {
         return Err(format!("KVM_GET_SUPPORTED_CPUID: {}", io::Error::last_os_error()));
     }
-    for entry in &mut cpuid.entries[..cpuid.nent as usize] {
+    let count = (cpuid.nent as usize).min(cpuid.entries.len());
+    for entry in &mut cpuid.entries[..count] {
         if entry.function == 1 {
-            entry.ecx |= 1 << 31; // Hypervisor present bit
+            entry.ecx |= 1 << 31;                   // Hypervisor present
+            entry.edx &= !(1 << 28);                // Clear HTT (1 logical vCPU)
+            entry.ebx = (entry.ebx & 0x0000_FFFF) | (1 << 16); // APIC ID=0, 1 logical CPU
         }
     }
     if unsafe { libc::ioctl(vcpu_fd, KVM_SET_CPUID2, cpuid.as_ref()) } < 0 {
@@ -522,28 +673,31 @@ fn configure_cpuid(kvm_fd: RawFd, vcpu_fd: RawFd) -> Result<(), String> {
     Ok(())
 }
 
-/// Configures vCPU registers for 64-bit Long Mode bare-metal entry.
-fn configure_long_mode(vcpu_fd: RawFd) -> Result<(), String> {
-    let mut sregs = KvmSregs::default();
-    if unsafe { libc::ioctl(vcpu_fd, KVM_GET_SREGS, &mut sregs) } < 0 {
-        return Err(format!("KVM_GET_SREGS: {}", io::Error::last_os_error()));
+/// Constructs a flat 4 GiB x86 segment descriptor (shared by Long Mode and PVH).
+fn flat_segment(selector: u16, type_: u8, db: u8, l: u8) -> KvmSegment {
+    KvmSegment {
+        base: 0,
+        limit: 0xFFFF_FFFF,
+        selector,
+        type_,
+        present: 1,
+        dpl: 0,
+        db,
+        s: 1,
+        l,
+        g: 1,
+        ..Default::default()
     }
+}
 
-    sregs.cr3 = PML4_ADDR;
-    sregs.cr4 = 1 << 5; // PAE
-    sregs.efer = (1 << 8) | (1 << 10); // LME | LMA
-    sregs.cr0 = (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) | (1 << 31); // PE|MP|ET|NE|PG
-
-    let code_seg = KvmSegment {
-        base: 0, limit: 0xFFFF_FFFF, selector: 0x08,
-        type_: 11, present: 1, dpl: 0, db: 0, s: 1, l: 1, g: 1,
-        ..Default::default()
-    };
-    let data_seg = KvmSegment {
-        base: 0, limit: 0xFFFF_FFFF, selector: 0x10,
-        type_: 3, present: 1, dpl: 0, db: 1, s: 1, l: 0, g: 1,
-        ..Default::default()
-    };
+/// Writes flat segment selectors, TSS/LDT, `sregs`, and `regs` onto a vCPU.
+fn apply_vcpu_regs(
+    vcpu_fd: RawFd,
+    sregs: &mut KvmSregs,
+    code_seg: KvmSegment,
+    data_seg: KvmSegment,
+    regs: &KvmRegs,
+) -> Result<(), String> {
     sregs.cs = code_seg;
     sregs.ds = data_seg;
     sregs.es = data_seg;
@@ -551,29 +705,51 @@ fn configure_long_mode(vcpu_fd: RawFd) -> Result<(), String> {
     sregs.gs = data_seg;
     sregs.ss = data_seg;
     sregs.tr = KvmSegment {
-        base: 0, limit: 0xFFFF, selector: 0x18, type_: 11, present: 1,
+        base: 0,
+        limit: 0xFFFF,
+        selector: 0x18,
+        type_: 11,
+        present: 1,
         ..Default::default()
     };
     sregs.ldt.unusable = 1;
-
-    if unsafe { libc::ioctl(vcpu_fd, KVM_SET_SREGS, &sregs) } < 0 {
+    if unsafe { libc::ioctl(vcpu_fd, KVM_SET_SREGS, sregs) } < 0 {
         return Err(format!("KVM_SET_SREGS: {}", io::Error::last_os_error()));
     }
+    if unsafe { libc::ioctl(vcpu_fd, KVM_SET_REGS, regs) } < 0 {
+        return Err(format!("KVM_SET_REGS: {}", io::Error::last_os_error()));
+    }
+    Ok(())
+}
+
+/// Configures vCPU registers for 64-bit Long Mode bare-metal entry (`CR0.PG=1, CS.L=1`).
+fn configure_long_mode(vcpu_fd: RawFd) -> Result<(), String> {
+    let mut sregs = KvmSregs::default();
+    if unsafe { libc::ioctl(vcpu_fd, KVM_GET_SREGS, &mut sregs) } < 0 {
+        return Err(format!("KVM_GET_SREGS: {}", io::Error::last_os_error()));
+    }
+    sregs.cr3 = PML4_ADDR;
+    sregs.cr4 = 1 << 5; // PAE
+    sregs.efer = (1 << 8) | (1 << 10); // LME | LMA
+    sregs.cr0 = (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) | (1 << 31); // PE|MP|ET|NE|PG
+
     let regs = KvmRegs {
         rip: CODE_ADDR,
         rsp: STACK_TOP,
         rflags: 0x2,
         ..Default::default()
     };
-    if unsafe { libc::ioctl(vcpu_fd, KVM_SET_REGS, &regs) } < 0 {
-        return Err(format!("KVM_SET_REGS: {}", io::Error::last_os_error()));
-    }
-    Ok(())
+    apply_vcpu_regs(
+        vcpu_fd,
+        &mut sregs,
+        flat_segment(0x08, 11, 0, 1), // 64-bit code segment
+        flat_segment(0x10, 3, 1, 0),  // flat data segment
+        &regs,
+    )
 }
 
-/// Configures vCPU registers per the PVH 32-bit flat protected-mode contract:
-/// `CR0.PE = 1`, `CR0.PG = 0`, flat 4 GiB code/data segments, `RIP = entry`,
-/// and `EBX = start_info_paddr`.
+/// Configures vCPU registers per the PVH 32-bit flat protected-mode contract
+/// (`CR0.PE=1, CR0.PG=0, RIP=entry_paddr, EBX=start_info_paddr`).
 fn configure_pvh_protected_mode(
     vcpu_fd: RawFd,
     entry_paddr: u64,
@@ -583,47 +759,24 @@ fn configure_pvh_protected_mode(
     if unsafe { libc::ioctl(vcpu_fd, KVM_GET_SREGS, &mut sregs) } < 0 {
         return Err(format!("KVM_GET_SREGS: {}", io::Error::last_os_error()));
     }
-
     sregs.cr0 = 0x1; // Protected mode enabled, paging disabled
     sregs.cr3 = 0;
     sregs.cr4 = 0;
     sregs.efer = 0;
 
-    let flat_code = KvmSegment {
-        base: 0, limit: 0xFFFF_FFFF, selector: 0x08,
-        type_: 11, present: 1, dpl: 0, db: 1, s: 1, l: 0, g: 1,
-        ..Default::default()
-    };
-    let flat_data = KvmSegment {
-        base: 0, limit: 0xFFFF_FFFF, selector: 0x10,
-        type_: 3, present: 1, dpl: 0, db: 1, s: 1, l: 0, g: 1,
-        ..Default::default()
-    };
-    sregs.cs = flat_code;
-    sregs.ds = flat_data;
-    sregs.es = flat_data;
-    sregs.fs = flat_data;
-    sregs.gs = flat_data;
-    sregs.ss = flat_data;
-    sregs.tr = KvmSegment {
-        base: 0, limit: 0xFFFF, selector: 0x18, type_: 11, present: 1,
-        ..Default::default()
-    };
-    sregs.ldt.unusable = 1;
-
-    if unsafe { libc::ioctl(vcpu_fd, KVM_SET_SREGS, &sregs) } < 0 {
-        return Err(format!("KVM_SET_SREGS: {}", io::Error::last_os_error()));
-    }
     let regs = KvmRegs {
         rip: entry_paddr,
         rbx: start_info_paddr,
         rflags: 0x2,
         ..Default::default()
     };
-    if unsafe { libc::ioctl(vcpu_fd, KVM_SET_REGS, &regs) } < 0 {
-        return Err(format!("KVM_SET_REGS: {}", io::Error::last_os_error()));
-    }
-    Ok(())
+    apply_vcpu_regs(
+        vcpu_fd,
+        &mut sregs,
+        flat_segment(0x08, 11, 1, 0), // 32-bit flat code segment
+        flat_segment(0x10, 3, 1, 0),  // 32-bit flat data segment
+        &regs,
+    )
 }
 
 #[cfg(test)]
@@ -635,6 +788,8 @@ mod tests {
         assert_eq!(std::mem::size_of::<KvmUserspaceMemoryRegion>(), 32);
         assert_eq!(std::mem::size_of::<KvmPitConfig>(), 64);
         assert_eq!(std::mem::size_of::<KvmIrqLevel>(), 8);
+        assert_eq!(std::mem::size_of::<KvmRunIo>(), 16);
+        assert_eq!(std::mem::size_of::<KvmRunMmio>(), 24);
         assert_eq!(std::mem::size_of::<KvmRegs>(), 144);
         assert_eq!(std::mem::size_of::<KvmSregs>(), 312);
     }

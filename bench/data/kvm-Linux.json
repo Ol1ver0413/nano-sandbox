@@ -3,40 +3,60 @@
   "arch": "x86_64",
   "runs": 8,
   "nano_kvm_details": {
-    "warm_setup_ms": 0.648,
-    "vmexit_avg_ns": 5996.8,
+    "warm_setup_ms": 0.622,
+    "vmexit_avg_ns": 7076.4,
     "escape_traps_passed": 2,
     "escape_traps_total": 2
   },
   "vmms": [
     {
-      "name": "nano-kvm",
+      "name": "nano-kvm (bare-metal)",
       "version": "0.0.0 (libc)",
       "guest_type": "bare-metal 64-bit payload",
-      "p50_ms": 6.61,
-      "p95_ms": 10.01,
-      "mean_ms": 6.8,
-      "peak_rss_kb": 2192.0,
-      "binary_kb": 365.8
+      "p50_ms": 6.0,
+      "p95_ms": 7.99,
+      "mean_ms": 6.33,
+      "peak_rss_kb": 2268.0,
+      "binary_kb": 382.0
+    },
+    {
+      "name": "nano-kvm (Linux PVH)",
+      "version": "0.0.0 (libc PVH)",
+      "guest_type": "Linux vmlinux + initramfs",
+      "p50_ms": 730.85,
+      "p95_ms": 808.98,
+      "mean_ms": 744.38,
+      "peak_rss_kb": 109096.0,
+      "binary_kb": 382.0
     },
     {
       "name": "Firecracker",
       "version": "Firecracker v1.19.0",
       "guest_type": "Linux vmlinux + initramfs",
-      "p50_ms": 184.21,
-      "p95_ms": 187.36,
-      "mean_ms": 184.1,
-      "peak_rss_kb": 61072.0,
+      "p50_ms": 175.2,
+      "p95_ms": 177.88,
+      "mean_ms": 175.2,
+      "peak_rss_kb": 61200.0,
       "binary_kb": 3937.9
+    },
+    {
+      "name": "Cloud Hypervisor",
+      "version": "cloud-hypervisor v55.0",
+      "guest_type": "Linux vmlinux + initramfs",
+      "p50_ms": 105.03,
+      "p95_ms": 111.03,
+      "mean_ms": 106.37,
+      "peak_rss_kb": 75668.0,
+      "binary_kb": 7528.8
     },
     {
       "name": "QEMU-KVM",
       "version": "QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
       "guest_type": "Linux vmlinux + initramfs",
-      "p50_ms": 175.81,
-      "p95_ms": 180.89,
-      "mean_ms": 175.21,
-      "peak_rss_kb": 150360.0,
+      "p50_ms": 159.9,
+      "p95_ms": 165.01,
+      "mean_ms": 159.02,
+      "peak_rss_kb": 152576.0,
       "binary_kb": 25800.5
     }
   ]

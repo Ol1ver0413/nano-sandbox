@@ -41,10 +41,38 @@ impl From<&Policy> for ChildLimits {
     }
 }
 
+/// Lifecycle termination result returned by [`wait_with_lifecycle`].
 pub enum WaitOutcome {
+    /// Child process exited normally or was terminated by a signal.
     Exited(ExitStatus),
+    /// Child process group exceeded `--timeout` and was killed with `SIGKILL`.
     TimedOut,
+    /// Child process group exceeded a resource cap (`--max-mem-mb` / `--max-procs`).
     LimitExceeded(&'static str),
+}
+
+impl WaitOutcome {
+    /// Converts a lifecycle outcome into a standard POSIX CLI exit code.
+    ///
+    /// Returns:
+    ///   Child exit code (`128 + sig` for signals), `124` on timeout, or `137`
+    ///   on resource-limit termination.
+    pub fn into_exit_code(self) -> u8 {
+        match self {
+            Self::Exited(status) => status
+                .code()
+                .unwrap_or_else(|| status.signal().map(|s| 128 + s).unwrap_or(1))
+                as u8,
+            Self::TimedOut => {
+                eprintln!("nano-sandbox: command timed out");
+                124
+            }
+            Self::LimitExceeded(reason) => {
+                eprintln!("nano-sandbox: {reason}");
+                137
+            }
+        }
+    }
 }
 
 static ACTIVE_CHILD_PGID: AtomicI32 = AtomicI32::new(0);
@@ -142,7 +170,9 @@ pub fn wait_with_lifecycle(child_pid: libc::pid_t, policy: &Policy) -> Result<Wa
                 if let Some(dl) = deadline {
                     if Instant::now() >= dl {
                         reason_bg.store(1, Ordering::Release);
-                        unsafe { libc::kill(-child_pid, libc::SIGKILL) };
+                        if child_pid > 1 {
+                            unsafe { libc::kill(-child_pid, libc::SIGKILL) };
+                        }
                         break;
                     }
                 }
@@ -150,7 +180,9 @@ pub fn wait_with_lifecycle(child_pid: libc::pid_t, policy: &Policy) -> Result<Wa
                 if max_mem_bytes.is_some() || max_procs.is_some() {
                     if let Some(code) = check_macos_pgrp_limits(child_pid, max_mem_bytes, max_procs) {
                         reason_bg.store(code, Ordering::Release);
-                        unsafe { libc::kill(-child_pid, libc::SIGKILL) };
+                        if child_pid > 1 {
+                            unsafe { libc::kill(-child_pid, libc::SIGKILL) };
+                        }
                         break;
                     }
                 }
@@ -186,8 +218,8 @@ pub fn wait_with_lifecycle(child_pid: libc::pid_t, policy: &Policy) -> Result<Wa
     };
 
     // Immediately sweep the entire process group so no detached grandchildren survive (P27).
-    unsafe {
-        libc::kill(-child_pid, libc::SIGKILL);
+    if child_pid > 1 {
+        unsafe { libc::kill(-child_pid, libc::SIGKILL) };
     }
     ACTIVE_CHILD_PGID.store(0, Ordering::Release);
 
@@ -249,11 +281,12 @@ fn check_macos_pgrp_limits(
         }
     }
     if let Some(mem_limit) = max_mem_bytes {
+        const RI_PHYS_FOOTPRINT_IDX: usize = 9; // Darwin rusage_info_v2 offset 72 bytes.
         let mut total_bytes: u64 = 0;
-        let mut rusage = [0u64; 64]; // rusage_info_v2: ri_phys_footprint is u64 index 9 (offset 72).
+        let mut rusage = [0u64; 64];
         for &pid in &pids[..count] {
             if pid > 0 && unsafe { proc_pid_rusage(pid, RUSAGE_INFO_V2, rusage.as_mut_ptr()) } == 0 {
-                total_bytes = total_bytes.saturating_add(rusage[9]);
+                total_bytes = total_bytes.saturating_add(rusage[RI_PHYS_FOOTPRINT_IDX]);
             }
         }
         if total_bytes > mem_limit {

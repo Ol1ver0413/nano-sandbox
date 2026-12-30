@@ -68,8 +68,8 @@ def build_tiny_initramfs(work_dir: Path) -> Path:
         )
         assert p1.stdout is not None
         p1.stdout.close()
-        p2.communicate()
-        p1.wait()
+        p2.communicate(timeout=30)
+        p1.wait(timeout=10)
         if p2.returncode != 0:
             raise RuntimeError("cpio failed")
     return cpio_path
@@ -107,8 +107,10 @@ def bench_vm(
             t0 = time.perf_counter()
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
             elapsed = (time.perf_counter() - t0) * 1000.0
-            if expect_token in ((r.stdout or "") + "\n" + (r.stderr or "")):
-                samples.append(elapsed)
+            if r.returncode != 0 or expect_token not in ((r.stdout or "") + "\n" + (r.stderr or "")):
+                print(f"[kvm-diag] {name} failed mid-run rc={r.returncode}", file=sys.stderr)
+                return None
+            samples.append(elapsed)
         if not samples:
             return None
         samples.sort()
@@ -279,7 +281,7 @@ def main() -> None:
                         "-nographic", "-no-reboot", "-nodefaults", "-serial", "stdio",
                         "-kernel", str(vmlinux),
                         "-initrd", str(initrd),
-                        "-append", "console=ttyS0 reboot=k panic=1 quiet rdinit=/init",
+                        "-append", "console=ttyS0 reboot=k panic=1 pci=off quiet rdinit=/init",
                     ],
                     "GUEST_BOOT_OK",
                     runs=args.runs,

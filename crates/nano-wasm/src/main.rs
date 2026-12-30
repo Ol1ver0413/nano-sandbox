@@ -68,6 +68,10 @@ fn run_cli() -> Result<u8, String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return Ok(0);
+            }
             "--" => {
                 guest_args.extend(args[i + 1..].iter().cloned());
                 break;
@@ -92,6 +96,9 @@ fn run_cli() -> Result<u8, String> {
                     .ok_or("--max-mem-mb requires MiB")?
                     .parse()
                     .map_err(|_| "invalid --max-mem-mb value")?;
+                if max_mem_mb == 0 {
+                    return Err("--max-mem-mb must be >= 1".into());
+                }
             }
             "--report-bench" => report_bench = true,
             "--self-test" => self_test = true,

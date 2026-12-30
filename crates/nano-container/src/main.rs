@@ -1,6 +1,6 @@
 //! Chapter C0: CLI Entry Point (`nano-container`).
 //!
-//! Paradigm 2 — Full Linux Container Sandbox built from raw kernel syscalls (~450 LOC).
+//! Paradigm 2 — Full Linux Container Sandbox built from raw kernel syscalls (~820 LOC).
 //! Demonstrates everything Docker/runc actually does under the hood:
 //! - 6 unprivileged Linux namespaces (`USER`, `MOUNT`, `PID`, `UTS`, `IPC`, `NET`)
 //! - Real `pivot_root` + `umount2("/.oldroot", MNT_DETACH)` (defeats `bwrap` CVE-2026-87766)
@@ -61,6 +61,24 @@ fn main() -> ExitCode {
     }
 }
 
+/// Parses a strictly positive `u64` CLI flag value (`>= 1`).
+fn parse_positive_u64(args: &[String], i: &mut usize, flag: &str) -> Result<u64, String> {
+    *i += 1;
+    let val: u64 = args
+        .get(*i)
+        .ok_or_else(|| format!("{flag} requires a positive integer"))?
+        .parse()
+        .map_err(|_| format!("invalid {flag}"))?;
+    if val == 0 {
+        return Err(format!("{flag} must be >= 1"));
+    }
+    Ok(val)
+}
+
+/// Parses CLI flags and launches the Linux container runtime.
+///
+/// Returns:
+///   Process exit code (`0` on success, `124` on timeout, `126`/`127` on exec errors).
 fn run_cli() -> Result<u8, String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
@@ -103,42 +121,10 @@ fn run_cli() -> Result<u8, String> {
                 i += 1;
                 cfg.hostname = args.get(i).ok_or("--hostname requires a value")?.clone();
             }
-            "--timeout" => {
-                i += 1;
-                cfg.timeout_secs = Some(
-                    args.get(i)
-                        .ok_or("--timeout requires seconds")?
-                        .parse()
-                        .map_err(|_| "invalid --timeout")?,
-                );
-            }
-            "--max-procs" => {
-                i += 1;
-                cfg.max_procs = Some(
-                    args.get(i)
-                        .ok_or("--max-procs requires an integer")?
-                        .parse()
-                        .map_err(|_| "invalid --max-procs")?,
-                );
-            }
-            "--max-mem-mb" => {
-                i += 1;
-                cfg.max_mem_mb = Some(
-                    args.get(i)
-                        .ok_or("--max-mem-mb requires MiB")?
-                        .parse()
-                        .map_err(|_| "invalid --max-mem-mb")?,
-                );
-            }
-            "--max-fsize-mb" => {
-                i += 1;
-                cfg.max_fsize_mb = Some(
-                    args.get(i)
-                        .ok_or("--max-fsize-mb requires MiB")?
-                        .parse()
-                        .map_err(|_| "invalid --max-fsize-mb")?,
-                );
-            }
+            "--timeout" => cfg.timeout_secs = Some(parse_positive_u64(&args, &mut i, "--timeout")?),
+            "--max-procs" => cfg.max_procs = Some(parse_positive_u64(&args, &mut i, "--max-procs")?),
+            "--max-mem-mb" => cfg.max_mem_mb = Some(parse_positive_u64(&args, &mut i, "--max-mem-mb")?),
+            "--max-fsize-mb" => cfg.max_fsize_mb = Some(parse_positive_u64(&args, &mut i, "--max-fsize-mb")?),
             "--cgroup-dir" => {
                 i += 1;
                 cfg.cgroup_dir = Some(PathBuf::from(args.get(i).ok_or("--cgroup-dir requires a path")?));

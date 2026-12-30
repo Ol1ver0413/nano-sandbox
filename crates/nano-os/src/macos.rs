@@ -20,13 +20,13 @@
 use std::collections::BTreeSet;
 use std::ffi::{c_char, c_int, CString};
 use std::net::TcpListener;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
 use crate::env::build_clean_env;
-use crate::limits::{apply_child_rlimits, wait_with_lifecycle, ChildLimits, WaitOutcome};
+use crate::limits::{apply_child_rlimits, wait_with_lifecycle, ChildLimits};
 use crate::policy::{ancestor_dirs, Policy};
 use crate::proxy::ProxyHandle;
 
@@ -190,23 +190,7 @@ pub fn run(policy: Policy) -> Result<u8, String> {
 
     let outcome = wait_with_lifecycle(child_pid, &policy)?;
     drop(child);
-
-    match outcome {
-        WaitOutcome::Exited(status) => {
-            let code = status
-                .code()
-                .unwrap_or_else(|| status.signal().map(|s| 128 + s).unwrap_or(1));
-            Ok(code as u8)
-        }
-        WaitOutcome::TimedOut => {
-            eprintln!("nano-sandbox: command timed out");
-            Ok(124)
-        }
-        WaitOutcome::LimitExceeded(reason) => {
-            eprintln!("nano-sandbox: {reason}");
-            Ok(137)
-        }
-    }
+    Ok(outcome.into_exit_code())
 }
 
 #[cfg(test)]

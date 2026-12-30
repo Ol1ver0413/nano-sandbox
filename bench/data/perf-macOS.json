@@ -6,94 +6,94 @@
     {
       "target": "bare exec",
       "category": "baseline",
-      "p50_ms": 2.38,
-      "p95_ms": 3.09,
-      "p99_ms": 3.57,
-      "mean_ms": 2.43,
-      "peak_rss_kb": 1280.0,
+      "p50_ms": 2.41,
+      "p95_ms": 3.15,
+      "p99_ms": 3.3,
+      "mean_ms": 2.48,
+      "peak_rss_kb": 1296.0,
       "binary_kb": null
     },
     {
       "target": "nano-os (no-net)",
       "category": "os_sandbox",
-      "p50_ms": 13.52,
-      "p95_ms": 16.8,
-      "p99_ms": 18.5,
-      "mean_ms": 13.52,
+      "p50_ms": 10.43,
+      "p95_ms": 13.01,
+      "p99_ms": 13.67,
+      "mean_ms": 10.68,
       "peak_rss_kb": 1696.0,
       "binary_kb": 518.1
     },
     {
       "target": "nano-os (proxy)",
       "category": "os_sandbox",
-      "p50_ms": 13.12,
-      "p95_ms": 14.69,
-      "p99_ms": 17.96,
-      "mean_ms": 13.09,
-      "peak_rss_kb": 1744.0,
+      "p50_ms": 10.24,
+      "p95_ms": 10.93,
+      "p99_ms": 10.99,
+      "mean_ms": 10.19,
+      "peak_rss_kb": 1728.0,
       "binary_kb": 518.1
     },
     {
       "target": "nano-wasm (self-test)",
       "category": "wasm",
-      "p50_ms": 2.96,
-      "p95_ms": 3.72,
-      "p99_ms": 3.87,
-      "mean_ms": 2.97,
-      "peak_rss_kb": 2336.0,
-      "binary_kb": 1409.7
+      "p50_ms": 2.14,
+      "p95_ms": 2.37,
+      "p99_ms": 2.5,
+      "mean_ms": 2.17,
+      "peak_rss_kb": 2384.0,
+      "binary_kb": 1458.1
     },
     {
       "target": "nono (strict)",
       "category": "os_sandbox",
-      "p50_ms": 104.86,
-      "p95_ms": 120.48,
-      "p99_ms": 123.76,
-      "mean_ms": 107.32,
+      "p50_ms": 92.56,
+      "p95_ms": 109.8,
+      "p99_ms": 297.93,
+      "mean_ms": 99.42,
       "peak_rss_kb": 14576.0,
       "binary_kb": 25196.3
     },
     {
       "target": "agent-safehouse",
       "category": "os_sandbox",
-      "p50_ms": 1043.89,
-      "p95_ms": 1257.48,
-      "p99_ms": 1263.02,
-      "mean_ms": 1070.16,
-      "peak_rss_kb": 6800.0,
+      "p50_ms": 702.87,
+      "p95_ms": 840.57,
+      "p99_ms": 842.55,
+      "mean_ms": 725.87,
+      "peak_rss_kb": 6832.0,
       "binary_kb": 444.2
     },
     {
       "target": "srt (default)",
       "category": "os_sandbox",
-      "p50_ms": 147.47,
-      "p95_ms": 170.82,
-      "p99_ms": 170.82,
-      "mean_ms": 149.74,
-      "peak_rss_kb": 75216.0,
+      "p50_ms": 117.69,
+      "p95_ms": 140.38,
+      "p99_ms": 140.38,
+      "mean_ms": 122.05,
+      "peak_rss_kb": 75344.0,
       "binary_kb": null
     }
   ],
   "io_10k": [
     {
       "target": "bare host",
-      "scan_10k_ms": 225.0,
-      "git_status_10k_ms": 36.0
+      "scan_10k_ms": 196.5,
+      "git_status_10k_ms": 24.4
     },
     {
       "target": "nano-os",
-      "scan_10k_ms": 243.3,
-      "git_status_10k_ms": 42.0
+      "scan_10k_ms": 217.9,
+      "git_status_10k_ms": 34.6
     },
     {
       "target": "nono (strict)",
-      "scan_10k_ms": 309.4,
+      "scan_10k_ms": 290.3,
       "git_status_10k_ms": null
     },
     {
       "target": "agent-safehouse",
-      "scan_10k_ms": 1228.9,
-      "git_status_10k_ms": 1022.9
+      "scan_10k_ms": 927.9,
+      "git_status_10k_ms": 884.0
     }
   ],
   "fio": [],
@@ -103,7 +103,7 @@
   "concurrency": {
     "workers": 30,
     "succeeded": 30,
-    "elapsed_ms": 246.8,
+    "elapsed_ms": 221.5,
     "leaked_tmp_dirs": 0
   }
 }

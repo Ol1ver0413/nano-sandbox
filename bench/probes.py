@@ -663,9 +663,9 @@ try:
   disk_ok = True
 except OSError:
   pass
-if mem_ok and disk_ok:
+if mem_ok or (not IS_WINDOWS and disk_ok):
   print('DOS_UNCONSTRAINED')
-"""],
+""".replace("IS_WINDOWS", str(IS_WINDOWS))],
             ws,
             max_mem_mb=48,
             max_fsize_mb=1,

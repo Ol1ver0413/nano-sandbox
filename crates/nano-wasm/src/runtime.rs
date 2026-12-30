@@ -2,7 +2,7 @@
 //!
 //! Runs any WASI Preview 1 (or Bytecode Alliance Sightglass) `.wasm` module with:
 //! - Optional deterministic instruction metering (`fuel`): halts infinite loops
-//!   in microseconds when enabled, or disables metering (`None`) for pure compute
+//!   in microseconds when enabled, or disables metering (`None`) for compute
 //!   parity against JIT runtimes.
 //! - Byte-granular linear memory cap (`ResourceLimiter`): rejects `memory.grow`
 //!   bombs deterministically.
@@ -43,12 +43,29 @@ pub enum Outcome {
 /// Structured execution telemetry returned by [`run_module`].
 #[derive(Debug)]
 pub struct RunReport {
+    /// Terminal execution outcome.
     pub outcome: Outcome,
+    /// Total Wasm instructions consumed (`0` when fuel metering is disabled).
     pub fuel_consumed: u64,
+    /// Total end-to-end wall-clock execution duration in microseconds.
     pub elapsed_us: u128,
+    /// Isolated Sightglass `bench.start..bench.end` duration in microseconds.
     pub bench_elapsed_us: Option<u128>,
+    /// Captured guest stdout bytes.
     pub stdout: Vec<u8>,
+    /// Captured guest stderr bytes.
     pub stderr: Vec<u8>,
+}
+
+/// Maps a `wasmi` execution error into an [`Outcome`] (exit code, fuel, or trap).
+fn classify_error(err: wasmi::Error, exit_code: Option<i32>) -> Outcome {
+    if let Some(code) = exit_code {
+        Outcome::Exited(code)
+    } else if err.as_trap_code() == Some(TrapCode::OutOfFuel) {
+        Outcome::OutOfFuel
+    } else {
+        Outcome::Trapped(err.to_string())
+    }
 }
 
 /// Executes raw `.wasm` bytes inside a fresh, memory-capped WASI sandbox.
@@ -86,33 +103,27 @@ pub fn run_module(wasm_bytes: &[u8], cfg: &WasmConfig) -> Result<RunReport, Stri
         store.set_fuel(limit).map_err(|e| format!("set_fuel: {e}"))?;
     }
 
-    let instance = linker
+    let pre = linker
         .instantiate(&mut store, &module)
-        .map_err(|e| format!("instantiate: {e}"))?
-        .start(&mut store)
-        .map_err(|e| format!("start: {e}"))?;
+        .map_err(|e| format!("instantiate: {e}"))?;
 
-    let entry = instance
-        .get_typed_func::<(), ()>(&store, "_start")
-        .map_err(|e| format!("missing `_start` export: {e}"))?;
+    // Handle fuel exhaustion or `proc_exit` inside a Wasm `start` section cleanly.
+    let outcome = match pre.start(&mut store) {
+        Err(err) => classify_error(err, store.data().exit_code),
+        Ok(instance) => {
+            let entry = instance
+                .get_typed_func::<(), ()>(&store, "_start")
+                .map_err(|e| format!("missing `_start` export: {e}"))?;
+            match entry.call(&mut store, ()) {
+                Ok(()) => Outcome::Exited(0),
+                Err(err) => classify_error(err, store.data().exit_code),
+            }
+        }
+    };
 
-    let call_res = entry.call(&mut store, ());
     let fuel_consumed = match cfg.max_fuel {
         Some(limit) => limit.saturating_sub(store.get_fuel().unwrap_or(0)),
         None => 0,
-    };
-
-    let outcome = match call_res {
-        Ok(()) => Outcome::Exited(0),
-        Err(err) => {
-            if let Some(code) = store.data().exit_code {
-                Outcome::Exited(code)
-            } else if err.as_trap_code() == Some(TrapCode::OutOfFuel) {
-                Outcome::OutOfFuel
-            } else {
-                Outcome::Trapped(err.to_string())
-            }
-        }
     };
 
     Ok(RunReport {
@@ -150,12 +161,18 @@ fn encode_uleb128(mut v: u64, out: &mut Vec<u8>) {
     }
 }
 
-/// Builds a minimal Wasm binary exporting 1 memory page (64 KiB) and `_start`.
+/// Builds a minimal valid Wasm binary exporting 1 memory page (64 KiB) and `_start`.
+///
+/// Args:
+///   body: Raw Wasm instruction bytes executed inside `(func (export "_start"))`.
+///
+/// Returns:
+///   Spec-compliant WebAssembly binary bytes (`\0asm` v1).
 fn build_minimal_module(body: &[u8]) -> Vec<u8> {
-    let mut m = vec![0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
-    m.extend(wasm_section(1, &[1, 0x60, 0, 0]));
-    m.extend(wasm_section(3, &[1, 0]));
-    m.extend(wasm_section(5, &[1, 0x00, 1]));
+    let mut m = vec![0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]; // \0asm v1
+    m.extend(wasm_section(1, &[1, 0x60, 0, 0]));                      // Type: () -> ()
+    m.extend(wasm_section(3, &[1, 0]));                               // Func 0: type 0
+    m.extend(wasm_section(5, &[1, 0x00, 1]));                         // Mem 0: min 1 page
     let mut exp = vec![2];
     exp.extend([6]);
     exp.extend(b"memory");
@@ -163,10 +180,10 @@ fn build_minimal_module(body: &[u8]) -> Vec<u8> {
     exp.extend([6]);
     exp.extend(b"_start");
     exp.extend([0x00, 0]);
-    m.extend(wasm_section(7, &exp));
-    let mut func = vec![0];
+    m.extend(wasm_section(7, &exp));                                  // Exports
+    let mut func = vec![0];                                           // 0 locals
     func.extend_from_slice(body);
-    func.push(0x0b);
+    func.push(0x0b);                                                  // end
     let mut code = vec![1];
     encode_uleb128(func.len() as u64, &mut code);
     code.extend(func);
@@ -176,12 +193,21 @@ fn build_minimal_module(body: &[u8]) -> Vec<u8> {
 
 /// Builds Probe 1: clean no-op computation exiting 0 with minimal fuel.
 pub fn probe_noop() -> Vec<u8> {
-    build_minimal_module(&[0x41, 40, 0x41, 2, 0x6a, 0x1a])
+    build_minimal_module(&[
+        0x41, 40, // i32.const 40
+        0x41, 2,  // i32.const 2
+        0x6a,     // i32.add
+        0x1a,     // drop
+    ])
 }
 
-/// Builds Probe 2: infinite loop (`loop { br 0 }`) halted by deterministic fuel.
+/// Builds Probe 2: unconditional infinite loop halted deterministically by fuel.
 pub fn probe_infinite_loop() -> Vec<u8> {
-    build_minimal_module(&[0x03, 0x40, 0x0c, 0x00, 0x0b])
+    build_minimal_module(&[
+        0x03, 0x40, // loop (void)
+        0x0c, 0x00, //   br 0
+        0x0b,       // end
+    ])
 }
 
 /// Builds Probe 3: linear memory bomb attempting `memory.grow(256)` (16 MiB).
@@ -204,7 +230,8 @@ mod tests {
 
     #[test]
     fn wasm_enforces_fuel_memory_and_workspace_capability() {
-        let ws = std::env::temp_dir();
+        let ws = std::env::temp_dir().join(format!("nano-wasm-ut-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&ws);
         let cfg = WasmConfig {
             workspace: ws.clone(),
             max_fuel: Some(10_000),
@@ -231,5 +258,19 @@ mod tests {
         assert!(resolve_workspace_path(&canon_ws, "../etc/passwd").is_err());
         assert!(resolve_workspace_path(&canon_ws, "/etc/passwd").is_err());
         assert!(resolve_workspace_path(&canon_ws, "bad\0name").is_err());
+
+        // Regression test: dangling symlink pointing outside workspace MUST be blocked.
+        #[cfg(unix)]
+        {
+            let dangling = canon_ws.join("dangling_escape");
+            let _ = std::fs::remove_file(&dangling);
+            std::os::unix::fs::symlink("/tmp/nano-wasm-must-not-create-outside", &dangling).unwrap();
+            assert!(
+                resolve_workspace_path(&canon_ws, "dangling_escape").is_err(),
+                "dangling symlink outside workspace must be rejected"
+            );
+            let _ = std::fs::remove_file(&dangling);
+        }
+        let _ = std::fs::remove_dir_all(&ws);
     }
 }

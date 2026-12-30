@@ -5,30 +5,37 @@
 //! layers:
 //! - Linear memory bounds & `ResourceLimiter` cap (blocks `memory.grow` DoS).
 //! - Single preopened workspace directory (`fd = 3`, virtual path `"."`):
-//!   `path_open` and `path_filestat_get` canonicalize and reject absolute paths,
-//!   `..` traversal, NUL bytes, and symlinks escaping `--workspace`.
+//!   `resolve_workspace_path` rejects absolute paths, `..` traversal, NUL
+//!   bytes, dangling symlinks, and symlinks escaping `--workspace`.
+//!   *(Production note: host-side symlink races can be closed further with
+//!   `cap-std` / Linux `openat2(RESOLVE_BENEATH)`.)*
+//! - Bounded host resources: `MAX_OPEN_FDS = 64`, `MAX_STDIO_BYTES = 16 MiB`,
+//!   `MAX_IOVS = 1024`, zero-alloc in-place `random_get`, and stack-buffered
+//!   `fd_write` so a single WASI call cannot OOM the host.
 //! - Zero host environment variables (`environ_sizes_get` returns 0) and zero
 //!   network imports (network exfiltration is structurally unrepresentable).
 //! - Native Bytecode Alliance Sightglass timing hooks (`bench.start` / `bench.end`).
 
 use std::collections::BTreeMap;
 use std::fs::{File, Metadata, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use wasmi::{Caller, Engine, Linker, Memory, StoreLimits, StoreLimitsBuilder};
 
-// Standard WASI Preview 1 errno constants.
-pub const ERRNO_SUCCESS: i32 = 0;
-pub const ERRNO_ACCES: i32 = 2;
-pub const ERRNO_BADF: i32 = 8;
-pub const ERRNO_INVAL: i32 = 28;
-pub const ERRNO_IO: i32 = 29;
-pub const ERRNO_NOENT: i32 = 44;
-pub const ERRNO_SPIPE: i32 = 70;
+// Standard WASI Preview 1 errno constants (module-private).
+const ERRNO_SUCCESS: i32 = 0;
+const ERRNO_ACCES: i32 = 2;
+const ERRNO_BADF: i32 = 8;
+const ERRNO_EXIST: i32 = 20;
+const ERRNO_INVAL: i32 = 28;
+const ERRNO_IO: i32 = 29;
+const ERRNO_MFILE: i32 = 33;
+const ERRNO_NOENT: i32 = 44;
+const ERRNO_SPIPE: i32 = 70;
 
-// WASI Preview 1 file types and open flags.
+// WASI Preview 1 file types, open flags, and host resource caps.
 const FILETYPE_CHARACTER_DEVICE: u8 = 2;
 const FILETYPE_DIRECTORY: u8 = 3;
 const FILETYPE_REGULAR_FILE: u8 = 4;
@@ -38,20 +45,32 @@ const OFLAG_EXCL: i32 = 1 << 2;
 const OFLAG_TRUNC: i32 = 1 << 3;
 const RIGHT_FD_WRITE: i64 = 1 << 6;
 const ALL_FILE_RIGHTS: u64 = 0x1FFF_FFFF;
+const MAX_OPEN_FDS: usize = 64;
+const MAX_IOVS: usize = 1024;
+const MAX_STDIO_BYTES: usize = 16 * 1024 * 1024;
+const MAX_READ_CHUNK: usize = 64 * 1024;
 
-/// Host-side state bound to each `wasmi::Store<HostState>`.
+/// Host-side capability state bound to each `wasmi::Store<HostState>`.
 ///
-/// Tracks the canonicalized workspace capability root, memory/instance limits,
-/// open guest file descriptors, captured stdio streams, and optional Sightglass
-/// benchmark phase timestamps.
+/// Tracks the canonicalized workspace root, linear-memory/instance limits,
+/// bounded open file table, capped stdio capture buffers, and optional
+/// Sightglass phase timestamps.
 pub struct HostState {
+    /// Canonical host directory mapped to preopened WASI `fd = 3`.
     pub workspace: PathBuf,
+    /// `wasmi` resource limiter enforcing `--max-mem-mb`.
     pub limits: StoreLimits,
+    /// Guest `argv` exposed via `args_sizes_get` / `args_get`.
     pub args: Vec<String>,
+    /// Captured guest stdout (capped at `MAX_STDIO_BYTES`).
     pub stdout: Vec<u8>,
+    /// Captured guest stderr (capped at `MAX_STDIO_BYTES`).
     pub stderr: Vec<u8>,
+    /// Exit status recorded by `proc_exit`.
     pub exit_code: Option<i32>,
+    /// Start timestamp recorded by Sightglass `bench.start`.
     pub bench_started: Option<Instant>,
+    /// Elapsed microseconds recorded between `bench.start` and `bench.end`.
     pub bench_elapsed_us: Option<u128>,
     files: BTreeMap<u32, File>,
     next_fd: u32,
@@ -67,8 +86,8 @@ impl HostState {
     ///   args: Guest command-line arguments (`argv[0]` is typically module name).
     ///
     /// Returns:
-    ///   Initialized `HostState` with stdio (`0..=2`), preopen (`3`), and empty
-    ///   file table starting at `fd = 4`.
+    ///   Initialized `HostState` with stdio (`0..=2`), preopen (`3`), and an
+    ///   empty file table starting at `fd = 4`.
     pub fn new(workspace: PathBuf, max_mem_bytes: usize, args: Vec<String>) -> Self {
         let limits = StoreLimitsBuilder::new()
             .memory_size(max_mem_bytes)
@@ -95,10 +114,11 @@ impl HostState {
         }
     }
 
-    /// Generates the next pseudo-random 64-bit value via SplitMix64.
+    /// Generates the next 64-bit pseudo-random word via SplitMix64.
     ///
-    /// Returns:
-    ///   A 64-bit word suitable for WASI `random_get` (e.g., HashMap seeding).
+    /// Note: Non-cryptographic PRNG intended for `HashMap` seeding and
+    /// deterministic benchmarks; production hosts should back `random_get`
+    /// with OS `getrandom(2)`.
     fn next_u64(&mut self) -> u64 {
         self.rng_state = self.rng_state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.rng_state;
@@ -106,20 +126,28 @@ impl HostState {
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
     }
+
+    /// Appends bytes to captured stdout/stderr while enforcing `MAX_STDIO_BYTES`.
+    fn push_stdio(dst: &mut Vec<u8>, data: &[u8]) -> Result<(), i32> {
+        if dst.len().saturating_add(data.len()) > MAX_STDIO_BYTES {
+            return Err(ERRNO_IO);
+        }
+        dst.extend_from_slice(data);
+        Ok(())
+    }
 }
 
 /// Strictly resolves a guest relative path inside the preopened workspace.
 ///
-/// Rejects empty strings, embedded NUL bytes, absolute/prefix paths, `..`
-/// parent-directory components, and symlinks whose canonical target escapes
-/// `workspace`.
+/// Rejects empty paths, embedded NUL bytes, absolute/prefix paths, `..`
+/// components, **dangling symlinks**, and symlinks pointing outside `workspace`.
 ///
 /// Args:
 ///   workspace: Canonicalized host workspace root.
 ///   raw: Guest-supplied UTF-8 path string relative to `fd = 3`.
 ///
 /// Returns:
-///   `Ok(PathBuf)` confined inside `workspace`, or `Err(wasi_errno)`.
+///   `Ok(PathBuf)` canonicalized strictly inside `workspace`, or `Err(wasi_errno)`.
 pub fn resolve_workspace_path(workspace: &Path, raw: &str) -> Result<PathBuf, i32> {
     if raw.is_empty() || raw.bytes().any(|b| b == 0) {
         return Err(ERRNO_INVAL);
@@ -134,19 +162,40 @@ pub fn resolve_workspace_path(workspace: &Path, raw: &str) -> Result<PathBuf, i3
             }
         }
     }
-    let check_target = if joined.exists() {
-        std::fs::canonicalize(&joined).map_err(|_| ERRNO_ACCES)?
+
+    // Use `symlink_metadata` (never `exists()`) so dangling symlinks pointing
+    // outside the workspace cannot bypass canonicalization during `O_CREAT`.
+    if let Ok(meta) = std::fs::symlink_metadata(&joined) {
+        if meta.file_type().is_symlink() {
+            let canon = std::fs::canonicalize(&joined).map_err(|_| ERRNO_ACCES)?;
+            if !canon.starts_with(workspace) {
+                return Err(ERRNO_ACCES);
+            }
+            return Ok(canon);
+        }
+        let canon = std::fs::canonicalize(&joined).map_err(|_| ERRNO_ACCES)?;
+        if !canon.starts_with(workspace) {
+            return Err(ERRNO_ACCES);
+        }
+        Ok(canon)
     } else {
         let parent = joined.parent().ok_or(ERRNO_ACCES)?;
-        std::fs::canonicalize(parent).map_err(|_| ERRNO_NOENT)?
-    };
-    if !check_target.starts_with(workspace) {
-        return Err(ERRNO_ACCES);
+        let file_name = joined.file_name().ok_or(ERRNO_INVAL)?;
+        let canon_parent = std::fs::canonicalize(parent).map_err(|_| ERRNO_NOENT)?;
+        if !canon_parent.starts_with(workspace) {
+            return Err(ERRNO_ACCES);
+        }
+        Ok(canon_parent.join(file_name))
     }
-    Ok(joined)
 }
 
-/// Extracts the guest's exported linear `"memory"` handle from a host callback.
+/// Converts a Wasm32 `i32` guest pointer to an unsigned `usize` without sign-extension.
+#[inline]
+fn guest_ptr(p: i32) -> usize {
+    (p as u32) as usize
+}
+
+/// Extracts the guest's exported linear `"memory"` handle.
 fn guest_mem(caller: &Caller<'_, HostState>) -> Result<Memory, wasmi::Error> {
     caller
         .get_export("memory")
@@ -154,30 +203,43 @@ fn guest_mem(caller: &Caller<'_, HostState>) -> Result<Memory, wasmi::Error> {
         .ok_or_else(|| wasmi::Error::new("missing exported linear memory"))
 }
 
-/// Reads a UTF-8 guest string slice from linear memory with a 4 KiB safety cap.
-fn read_guest_path(
-    caller: &Caller<'_, HostState>,
-    mem: &Memory,
-    ptr: i32,
-    len: i32,
-) -> Result<String, i32> {
-    if ptr < 0 || len < 0 || len > 4096 {
+/// Writes a little-endian `u32` into guest linear memory at `ptr`.
+fn write_u32(caller: &mut Caller<'_, HostState>, mem: &Memory, ptr: i32, val: u32) -> Result<(), i32> {
+    mem.write(caller, guest_ptr(ptr), &val.to_le_bytes())
+        .map_err(|_| ERRNO_INVAL)
+}
+
+/// Writes a little-endian `u64` into guest linear memory at `ptr`.
+fn write_u64(caller: &mut Caller<'_, HostState>, mem: &Memory, ptr: i32, val: u64) -> Result<(), i32> {
+    mem.write(caller, guest_ptr(ptr), &val.to_le_bytes())
+        .map_err(|_| ERRNO_INVAL)
+}
+
+/// Reads the `idx`-th `(buf_ptr, buf_len)` WASI `ciovec`/`iovec` entry safely.
+fn read_iovec(caller: &Caller<'_, HostState>, mem: &Memory, iovs: i32, idx: usize) -> Result<(usize, usize), i32> {
+    let off = idx
+        .checked_mul(8)
+        .and_then(|d| guest_ptr(iovs).checked_add(d))
+        .ok_or(ERRNO_INVAL)?;
+    let mut hdr = [0u8; 8];
+    mem.read(caller, off, &mut hdr).map_err(|_| ERRNO_INVAL)?;
+    let ptr = u32::from_le_bytes(hdr[0..4].try_into().unwrap()) as usize;
+    let len = u32::from_le_bytes(hdr[4..8].try_into().unwrap()) as usize;
+    Ok((ptr, len))
+}
+
+/// Reads a UTF-8 guest path string from linear memory (capped at 4 KiB).
+fn read_guest_path(caller: &Caller<'_, HostState>, mem: &Memory, ptr: i32, len: i32) -> Result<String, i32> {
+    if len < 0 || len > 4096 {
         return Err(ERRNO_INVAL);
     }
     let mut raw = vec![0u8; len as usize];
-    mem.read(caller, ptr as usize, &mut raw)
+    mem.read(caller, guest_ptr(ptr), &mut raw)
         .map_err(|_| ERRNO_INVAL)?;
     String::from_utf8(raw).map_err(|_| ERRNO_INVAL)
 }
 
 /// Serializes a 64-byte WASI Preview 1 `filestat` struct into guest memory.
-///
-/// Args:
-///   caller: Active `wasmi` host callback context.
-///   mem: Guest linear memory handle.
-///   buf_ptr: Guest pointer to a 64-byte `filestat` buffer.
-///   filetype: WASI `filetype` discriminant (character device, directory, or file).
-///   meta: Optional host `Metadata` supplying file size and modification time.
 fn write_filestat(
     caller: &mut Caller<'_, HostState>,
     mem: &Memory,
@@ -192,29 +254,27 @@ fn write_filestat(
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0);
-    // Layout: dev(0..8), ino(8..16), filetype(16), pad(17..24),
-    //         nlink(24..32), size(32..40), atim(40..48), mtim(48..56), ctim(56..64).
     buf[16] = filetype;
     buf[24..32].copy_from_slice(&1u64.to_le_bytes());
     buf[32..40].copy_from_slice(&size.to_le_bytes());
     buf[40..48].copy_from_slice(&mtime_ns.to_le_bytes());
     buf[48..56].copy_from_slice(&mtime_ns.to_le_bytes());
     buf[56..64].copy_from_slice(&mtime_ns.to_le_bytes());
-    if mem.write(caller, buf_ptr as usize, &buf).is_err() {
+    if mem.write(caller, guest_ptr(buf_ptr), &buf).is_err() {
         return ERRNO_INVAL;
     }
     ERRNO_SUCCESS
 }
 
-/// Registers the capability-checked `wasi_snapshot_preview1` and Sightglass
-/// `bench` imports on a fresh `wasmi::Linker`.
+/// Registers capability-checked `wasi_snapshot_preview1` and Sightglass `bench`
+/// imports on a fresh `wasmi::Linker`.
 ///
 /// Args:
 ///   engine: Shared `wasmi::Engine` used to validate host function signatures.
 ///
 /// Returns:
-///   A configured `Linker<HostState>` ready to instantiate any WASI Preview 1
-///   or Sightglass benchmark module.
+///   Configured `Linker<HostState>` ready to instantiate WASI Preview 1 or
+///   Sightglass `.wasm` modules.
 ///
 /// Errors:
 ///   Returns `wasmi::Error` if any host binding fails to register.
@@ -229,7 +289,6 @@ pub fn register_wasi(engine: &Engine) -> Result<Linker<HostState>, wasmi::Error>
 
 /// Registers file-descriptor I/O, seek, preopen, and metadata WASI imports.
 fn register_fd_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
-    // fd_write(fd, iovs_ptr, iovs_len, nwritten_ptr) -> errno
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "fd_write",
@@ -239,26 +298,38 @@ fn register_fd_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
          iovs_len: i32,
          nwritten_ptr: i32|
          -> Result<i32, wasmi::Error> {
+            if iovs_len < 0 || (iovs_len as usize) > MAX_IOVS {
+                return Ok(ERRNO_INVAL);
+            }
             let mem = guest_mem(&caller)?;
             let mut total: u32 = 0;
-            let mut scratch = vec![0u8; 64 * 1024];
-            for idx in 0..iovs_len.max(0) as usize {
-                let mut hdr = [0u8; 8];
-                if mem.read(&caller, (iovs as usize) + idx * 8, &mut hdr).is_err() {
-                    return Ok(ERRNO_INVAL);
-                }
-                let ptr = u32::from_le_bytes(hdr[0..4].try_into().unwrap()) as usize;
-                let mut rem = u32::from_le_bytes(hdr[4..8].try_into().unwrap()) as usize;
+            let mut scratch = [0u8; 8192];
+            for idx in 0..iovs_len as usize {
+                let (ptr, mut rem) = match read_iovec(&caller, &mem, iovs, idx) {
+                    Ok(v) => v,
+                    Err(e) => return Ok(e),
+                };
                 let mut off = 0usize;
                 while rem > 0 {
                     let take = rem.min(scratch.len());
-                    if mem.read(&caller, ptr + off, &mut scratch[..take]).is_err() {
+                    let Some(src_addr) = ptr.checked_add(off) else {
+                        return Ok(ERRNO_INVAL);
+                    };
+                    if mem.read(&caller, src_addr, &mut scratch[..take]).is_err() {
                         return Ok(ERRNO_INVAL);
                     }
                     let st = caller.data_mut();
                     match fd {
-                        1 => st.stdout.extend_from_slice(&scratch[..take]),
-                        2 => st.stderr.extend_from_slice(&scratch[..take]),
+                        1 => {
+                            if let Err(e) = HostState::push_stdio(&mut st.stdout, &scratch[..take]) {
+                                return Ok(e);
+                            }
+                        }
+                        2 => {
+                            if let Err(e) = HostState::push_stdio(&mut st.stderr, &scratch[..take]) {
+                                return Ok(e);
+                            }
+                        }
                         n if n >= 4 => match st.files.get_mut(&(n as u32)) {
                             Some(f) => {
                                 if f.write_all(&scratch[..take]).is_err() {
@@ -274,12 +345,10 @@ fn register_fd_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
                     total = total.saturating_add(take as u32);
                 }
             }
-            let _ = mem.write(&mut caller, nwritten_ptr as usize, &total.to_le_bytes());
-            Ok(ERRNO_SUCCESS)
+            Ok(write_u32(&mut caller, &mem, nwritten_ptr, total).err().unwrap_or(ERRNO_SUCCESS))
         },
     )?;
 
-    // fd_read(fd, iovs_ptr, iovs_len, nread_ptr) -> errno
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "fd_read",
@@ -289,41 +358,58 @@ fn register_fd_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
          iovs_len: i32,
          nread_ptr: i32|
          -> Result<i32, wasmi::Error> {
+            if iovs_len < 0 || (iovs_len as usize) > MAX_IOVS {
+                return Ok(ERRNO_INVAL);
+            }
             let mem = guest_mem(&caller)?;
+            let mem_len = mem.data_size(&caller);
             let mut total: u32 = 0;
-            for idx in 0..iovs_len.max(0) as usize {
-                let mut hdr = [0u8; 8];
-                if mem.read(&caller, (iovs as usize) + idx * 8, &mut hdr).is_err() {
+            let mut buf = [0u8; MAX_READ_CHUNK];
+            for idx in 0..iovs_len as usize {
+                let (ptr, mut rem) = match read_iovec(&caller, &mem, iovs, idx) {
+                    Ok(v) => v,
+                    Err(e) => return Ok(e),
+                };
+                if ptr.checked_add(rem).is_none_or(|end| end > mem_len) {
                     return Ok(ERRNO_INVAL);
                 }
-                let ptr = u32::from_le_bytes(hdr[0..4].try_into().unwrap()) as usize;
-                let len = u32::from_le_bytes(hdr[4..8].try_into().unwrap()) as usize;
-                if len == 0 || fd == 0 {
+                if rem == 0 || fd == 0 {
                     continue;
                 }
-                let cap = len.min(4 * 1024 * 1024);
-                let mut buf = vec![0u8; cap];
-                let n = match caller.data_mut().files.get_mut(&(fd as u32)) {
-                    Some(f) => f.read(&mut buf).map_err(|_| ERRNO_IO),
-                    None => Err(ERRNO_BADF),
-                };
-                let Ok(n) = n else {
-                    return Ok(n.unwrap_err());
-                };
-                if mem.write(&mut caller, ptr, &buf[..n]).is_err() {
-                    return Ok(ERRNO_INVAL);
+                let mut off = 0usize;
+                let mut short_read = false;
+                while rem > 0 {
+                    let take = rem.min(buf.len());
+                    let n = match caller.data_mut().files.get_mut(&(fd as u32)) {
+                        Some(f) => f.read(&mut buf[..take]).map_err(|_| ERRNO_IO),
+                        None => Err(ERRNO_BADF),
+                    };
+                    let Ok(n) = n else {
+                        return Ok(n.unwrap_err());
+                    };
+                    if n == 0 {
+                        short_read = true;
+                        break;
+                    }
+                    if mem.write(&mut caller, ptr + off, &buf[..n]).is_err() {
+                        return Ok(ERRNO_INVAL);
+                    }
+                    off += n;
+                    rem -= n;
+                    total = total.saturating_add(n as u32);
+                    if n < take {
+                        short_read = true;
+                        break;
+                    }
                 }
-                total = total.saturating_add(n as u32);
-                if n < cap {
+                if short_read {
                     break;
                 }
             }
-            let _ = mem.write(&mut caller, nread_ptr as usize, &total.to_le_bytes());
-            Ok(ERRNO_SUCCESS)
+            Ok(write_u32(&mut caller, &mem, nread_ptr, total).err().unwrap_or(ERRNO_SUCCESS))
         },
     )?;
 
-    // fd_seek(fd, offset, whence, newoffset_ptr) -> errno
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "fd_seek",
@@ -333,11 +419,14 @@ fn register_fd_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
          whence: i32,
          newoffset_ptr: i32|
          -> Result<i32, wasmi::Error> {
+            if fd < 0 {
+                return Ok(ERRNO_BADF);
+            }
             if fd <= 2 {
                 return Ok(ERRNO_SPIPE);
             }
             let seek_pos = match whence {
-                0 => SeekFrom::Start(offset.max(0) as u64),
+                0 if offset >= 0 => SeekFrom::Start(offset as u64),
                 1 => SeekFrom::Current(offset),
                 2 => SeekFrom::End(offset),
                 _ => return Ok(ERRNO_INVAL),
@@ -350,16 +439,17 @@ fn register_fd_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
                 return Ok(pos.unwrap_err());
             };
             let mem = guest_mem(&caller)?;
-            let _ = mem.write(&mut caller, newoffset_ptr as usize, &pos.to_le_bytes());
-            Ok(ERRNO_SUCCESS)
+            Ok(write_u64(&mut caller, &mem, newoffset_ptr, pos).err().unwrap_or(ERRNO_SUCCESS))
         },
     )?;
 
-    // fd_tell(fd, offset_ptr) -> errno
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "fd_tell",
         |mut caller: Caller<'_, HostState>, fd: i32, offset_ptr: i32| -> Result<i32, wasmi::Error> {
+            if fd < 0 {
+                return Ok(ERRNO_BADF);
+            }
             let pos = match caller.data_mut().files.get_mut(&(fd as u32)) {
                 Some(f) => f.stream_position().map_err(|_| ERRNO_IO),
                 None => Err(ERRNO_BADF),
@@ -368,12 +458,10 @@ fn register_fd_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
                 return Ok(pos.unwrap_err());
             };
             let mem = guest_mem(&caller)?;
-            let _ = mem.write(&mut caller, offset_ptr as usize, &pos.to_le_bytes());
-            Ok(ERRNO_SUCCESS)
+            Ok(write_u64(&mut caller, &mem, offset_ptr, pos).err().unwrap_or(ERRNO_SUCCESS))
         },
     )?;
 
-    // fd_prestat_get(fd, prestat_ptr) -> errno (only fd=3 is preopened as ".")
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "fd_prestat_get",
@@ -383,16 +471,14 @@ fn register_fd_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
             }
             let mem = guest_mem(&caller)?;
             let mut buf = [0u8; 8];
-            // tag = 0 (PREOPENTYPE_DIR), pr_name_len = 1 (".")
-            buf[4..8].copy_from_slice(&1u32.to_le_bytes());
-            if mem.write(&mut caller, prestat_ptr as usize, &buf).is_err() {
+            buf[4..8].copy_from_slice(&1u32.to_le_bytes()); // tag=DIR(0), pr_name_len=1 (".")
+            if mem.write(&mut caller, guest_ptr(prestat_ptr), &buf).is_err() {
                 return Ok(ERRNO_INVAL);
             }
             Ok(ERRNO_SUCCESS)
         },
     )?;
 
-    // fd_prestat_dir_name(fd, path_ptr, path_len) -> errno
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "fd_prestat_dir_name",
@@ -408,14 +494,13 @@ fn register_fd_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
                 return Ok(ERRNO_INVAL);
             }
             let mem = guest_mem(&caller)?;
-            if mem.write(&mut caller, path_ptr as usize, b".").is_err() {
+            if mem.write(&mut caller, guest_ptr(path_ptr), b".").is_err() {
                 return Ok(ERRNO_INVAL);
             }
             Ok(ERRNO_SUCCESS)
         },
     )?;
 
-    // fd_fdstat_get(fd, stat_ptr) -> errno (24-byte WASI fdstat struct)
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "fd_fdstat_get",
@@ -431,14 +516,13 @@ fn register_fd_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
             buf[0] = filetype;
             buf[8..16].copy_from_slice(&ALL_FILE_RIGHTS.to_le_bytes());
             buf[16..24].copy_from_slice(&ALL_FILE_RIGHTS.to_le_bytes());
-            if mem.write(&mut caller, stat_ptr as usize, &buf).is_err() {
+            if mem.write(&mut caller, guest_ptr(stat_ptr), &buf).is_err() {
                 return Ok(ERRNO_INVAL);
             }
             Ok(ERRNO_SUCCESS)
         },
     )?;
 
-    // fd_filestat_get(fd, buf_ptr) -> errno
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "fd_filestat_get",
@@ -464,7 +548,6 @@ fn register_fd_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
         },
     )?;
 
-    // fd_close(fd) -> errno
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "fd_close",
@@ -472,7 +555,7 @@ fn register_fd_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
             if (0..=2).contains(&fd) {
                 return ERRNO_SUCCESS;
             }
-            if caller.data_mut().files.remove(&(fd as u32)).is_some() {
+            if fd >= 4 && caller.data_mut().files.remove(&(fd as u32)).is_some() {
                 ERRNO_SUCCESS
             } else {
                 ERRNO_BADF
@@ -481,34 +564,16 @@ fn register_fd_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
     )?;
 
     // Benign metadata/sync no-ops required by WASI libc runtimes.
-    linker.func_wrap(
-        "wasi_snapshot_preview1",
-        "fd_fdstat_set_flags",
-        |_c: Caller<'_, HostState>, _fd: i32, _flags: i32| -> i32 { ERRNO_SUCCESS },
-    )?;
-    linker.func_wrap(
-        "wasi_snapshot_preview1",
-        "fd_advise",
-        |_c: Caller<'_, HostState>, _fd: i32, _off: i64, _len: i64, _adv: i32| -> i32 {
-            ERRNO_SUCCESS
-        },
-    )?;
-    linker.func_wrap(
-        "wasi_snapshot_preview1",
-        "fd_sync",
-        |_c: Caller<'_, HostState>, _fd: i32| -> i32 { ERRNO_SUCCESS },
-    )?;
-    linker.func_wrap(
-        "wasi_snapshot_preview1",
-        "fd_datasync",
-        |_c: Caller<'_, HostState>, _fd: i32| -> i32 { ERRNO_SUCCESS },
-    )?;
+    linker.func_wrap("wasi_snapshot_preview1", "fd_fdstat_set_flags", |_: Caller<'_, HostState>, _: i32, _: i32| ERRNO_SUCCESS)?;
+    linker.func_wrap("wasi_snapshot_preview1", "fd_advise", |_: Caller<'_, HostState>, _: i32, _: i64, _: i64, _: i32| ERRNO_SUCCESS)?;
+    linker.func_wrap("wasi_snapshot_preview1", "fd_sync", |_: Caller<'_, HostState>, _: i32| ERRNO_SUCCESS)?;
+    linker.func_wrap("wasi_snapshot_preview1", "fd_datasync", |_: Caller<'_, HostState>, _: i32| ERRNO_SUCCESS)?;
     Ok(())
 }
 
 /// Registers workspace-confined path resolution imports (`path_open`, `path_filestat_get`).
 fn register_path_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
-    // path_open(dirfd, dirflags, path_ptr, path_len, oflags, rights_base, rights_inh, fdflags, opened_fd_ptr) -> errno
+    // Textbook simplification: only preopened workspace root `dirfd == 3` is accepted.
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "path_open",
@@ -526,6 +591,9 @@ fn register_path_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error>
             if dirfd != 3 {
                 return Ok(ERRNO_ACCES);
             }
+            if caller.data().files.len() >= MAX_OPEN_FDS {
+                return Ok(ERRNO_MFILE);
+            }
             let mem = guest_mem(&caller)?;
             let path_str = match read_guest_path(&caller, &mem, path_ptr, path_len) {
                 Ok(s) => s,
@@ -535,6 +603,7 @@ fn register_path_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error>
                 Ok(p) => p,
                 Err(code) => return Ok(code),
             };
+
             let create = (oflags & OFLAG_CREAT) != 0;
             let excl = (oflags & OFLAG_EXCL) != 0;
             let trunc = (oflags & OFLAG_TRUNC) != 0;
@@ -544,27 +613,45 @@ fn register_path_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error>
             let file = if want_dir {
                 File::open(&target)
             } else {
-                OpenOptions::new()
-                    .read(true)
-                    .write(want_write)
-                    .create(create)
-                    .create_new(create && excl)
-                    .truncate(trunc)
-                    .open(&target)
-                    .or_else(|_| File::open(&target))
+                let mut opts = OpenOptions::new();
+                opts.read(true).write(want_write);
+                if create && excl {
+                    opts.create_new(true);
+                } else {
+                    opts.create(create).truncate(trunc);
+                }
+                match opts.open(&target) {
+                    Ok(f) => Ok(f),
+                    // Only allow read-only fallback when caller requested default open (not create/excl/trunc).
+                    Err(_) if !create && !excl && !trunc => File::open(&target),
+                    Err(e) => Err(e),
+                }
             };
-            let Ok(f) = file else {
-                return Ok(ERRNO_NOENT);
+            let f = match file {
+                Ok(f) => f,
+                Err(e) => {
+                    return Ok(match e.kind() {
+                        ErrorKind::AlreadyExists => ERRNO_EXIST,
+                        ErrorKind::PermissionDenied => ERRNO_ACCES,
+                        ErrorKind::NotFound => ERRNO_NOENT,
+                        _ => ERRNO_IO,
+                    });
+                }
+            };
+
+            let Some(next_fd) = caller.data().next_fd.checked_add(1) else {
+                return Ok(ERRNO_MFILE);
             };
             let fd = caller.data().next_fd;
-            caller.data_mut().next_fd += 1;
+            if write_u32(&mut caller, &mem, opened_fd_ptr, fd).is_err() {
+                return Ok(ERRNO_INVAL);
+            }
+            caller.data_mut().next_fd = next_fd;
             caller.data_mut().files.insert(fd, f);
-            let _ = mem.write(&mut caller, opened_fd_ptr as usize, &fd.to_le_bytes());
             Ok(ERRNO_SUCCESS)
         },
     )?;
 
-    // path_filestat_get(dirfd, flags, path_ptr, path_len, buf_ptr) -> errno
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "path_filestat_get",
@@ -603,7 +690,6 @@ fn register_path_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error>
 
 /// Registers process lifecycle, argv, zero-env hygiene, clock, and entropy imports.
 fn register_process_and_env_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error> {
-    // proc_exit(code) -> trap with captured exit status
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "proc_exit",
@@ -613,53 +699,51 @@ fn register_process_and_env_ops(linker: &mut Linker<HostState>) -> Result<(), wa
         },
     )?;
 
-    // environ_sizes_get / environ_get -> always expose 0 host env vars (zero ambient secrets).
+    // Always expose 0 host environment variables (zero ambient secret leakage).
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "environ_sizes_get",
         |mut caller: Caller<'_, HostState>, count_ptr: i32, size_ptr: i32| -> Result<i32, wasmi::Error> {
             let mem = guest_mem(&caller)?;
-            let _ = mem.write(&mut caller, count_ptr as usize, &0u32.to_le_bytes());
-            let _ = mem.write(&mut caller, size_ptr as usize, &0u32.to_le_bytes());
+            if write_u32(&mut caller, &mem, count_ptr, 0).is_err()
+                || write_u32(&mut caller, &mem, size_ptr, 0).is_err()
+            {
+                return Ok(ERRNO_INVAL);
+            }
             Ok(ERRNO_SUCCESS)
         },
     )?;
-    linker.func_wrap(
-        "wasi_snapshot_preview1",
-        "environ_get",
-        |_c: Caller<'_, HostState>, _argv: i32, _buf: i32| -> i32 { ERRNO_SUCCESS },
-    )?;
+    linker.func_wrap("wasi_snapshot_preview1", "environ_get", |_: Caller<'_, HostState>, _: i32, _: i32| ERRNO_SUCCESS)?;
 
-    // args_sizes_get / args_get -> pass configured guest argv cleanly.
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "args_sizes_get",
         |mut caller: Caller<'_, HostState>, count_ptr: i32, size_ptr: i32| -> Result<i32, wasmi::Error> {
             let mem = guest_mem(&caller)?;
             let count = caller.data().args.len() as u32;
-            let buf_size: u32 = caller
-                .data()
-                .args
-                .iter()
-                .map(|a| (a.len() + 1) as u32)
-                .sum();
-            let _ = mem.write(&mut caller, count_ptr as usize, &count.to_le_bytes());
-            let _ = mem.write(&mut caller, size_ptr as usize, &buf_size.to_le_bytes());
+            let buf_size: u32 = caller.data().args.iter().map(|a| (a.len() + 1) as u32).sum();
+            if write_u32(&mut caller, &mem, count_ptr, count).is_err()
+                || write_u32(&mut caller, &mem, size_ptr, buf_size).is_err()
+            {
+                return Ok(ERRNO_INVAL);
+            }
             Ok(ERRNO_SUCCESS)
         },
     )?;
+
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "args_get",
         |mut caller: Caller<'_, HostState>, argv_ptr: i32, argv_buf_ptr: i32| -> Result<i32, wasmi::Error> {
             let mem = guest_mem(&caller)?;
             let args = caller.data().args.clone();
-            let mut cur_buf = argv_buf_ptr as usize;
+            let argv_base = guest_ptr(argv_ptr);
+            let mut cur_buf = guest_ptr(argv_buf_ptr);
             for (idx, arg) in args.iter().enumerate() {
-                if mem
-                    .write(&mut caller, (argv_ptr as usize) + idx * 4, &(cur_buf as u32).to_le_bytes())
-                    .is_err()
-                {
+                let Some(slot) = idx.checked_mul(4).and_then(|d| argv_base.checked_add(d)) else {
+                    return Ok(ERRNO_INVAL);
+                };
+                if mem.write(&mut caller, slot, &(cur_buf as u32).to_le_bytes()).is_err() {
                     return Ok(ERRNO_INVAL);
                 }
                 let mut bytes = arg.as_bytes().to_vec();
@@ -667,13 +751,16 @@ fn register_process_and_env_ops(linker: &mut Linker<HostState>) -> Result<(), wa
                 if mem.write(&mut caller, cur_buf, &bytes).is_err() {
                     return Ok(ERRNO_INVAL);
                 }
-                cur_buf += bytes.len();
+                let Some(next_buf) = cur_buf.checked_add(bytes.len()) else {
+                    return Ok(ERRNO_INVAL);
+                };
+                cur_buf = next_buf;
             }
             Ok(ERRNO_SUCCESS)
         },
     )?;
 
-    // random_get(buf_ptr, buf_len) -> fill guest memory with SplitMix64 entropy.
+    // Zero-allocation in-place fill after bounds-checking guest linear memory.
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "random_get",
@@ -682,52 +769,45 @@ fn register_process_and_env_ops(linker: &mut Linker<HostState>) -> Result<(), wa
                 return Ok(ERRNO_INVAL);
             }
             let mem = guest_mem(&caller)?;
-            let mut out = vec![0u8; buf_len as usize];
-            for chunk in out.chunks_mut(8) {
-                let word = caller.data_mut().next_u64().to_le_bytes();
-                chunk.copy_from_slice(&word[..chunk.len()]);
-            }
-            if mem.write(&mut caller, buf_ptr as usize, &out).is_err() {
+            let start = guest_ptr(buf_ptr);
+            let len = buf_len as usize;
+            let Some(end) = start.checked_add(len) else {
                 return Ok(ERRNO_INVAL);
+            };
+            if end > mem.data_size(&caller) {
+                return Ok(ERRNO_INVAL);
+            }
+            let (data, st) = mem.data_and_store_mut(&mut caller);
+            for chunk in data[start..end].chunks_mut(8) {
+                let word = st.next_u64().to_le_bytes();
+                chunk.copy_from_slice(&word[..chunk.len()]);
             }
             Ok(ERRNO_SUCCESS)
         },
     )?;
 
-    // clock_time_get / clock_res_get / sched_yield.
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "clock_time_get",
-        |mut caller: Caller<'_, HostState>,
-         _clock_id: i32,
-         _precision: i64,
-         time_ptr: i32|
-         -> Result<i32, wasmi::Error> {
+        |mut caller: Caller<'_, HostState>, _clock_id: i32, _prec: i64, time_ptr: i32| -> Result<i32, wasmi::Error> {
             let mem = guest_mem(&caller)?;
             let ns = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map(|d| d.as_nanos() as u64)
                 .unwrap_or(0);
-            if mem.write(&mut caller, time_ptr as usize, &ns.to_le_bytes()).is_err() {
-                return Ok(ERRNO_INVAL);
-            }
-            Ok(ERRNO_SUCCESS)
+            Ok(write_u64(&mut caller, &mem, time_ptr, ns).err().unwrap_or(ERRNO_SUCCESS))
         },
     )?;
+
     linker.func_wrap(
         "wasi_snapshot_preview1",
         "clock_res_get",
         |mut caller: Caller<'_, HostState>, _clock_id: i32, res_ptr: i32| -> Result<i32, wasmi::Error> {
             let mem = guest_mem(&caller)?;
-            let _ = mem.write(&mut caller, res_ptr as usize, &1_000u64.to_le_bytes());
-            Ok(ERRNO_SUCCESS)
+            Ok(write_u64(&mut caller, &mem, res_ptr, 1_000).err().unwrap_or(ERRNO_SUCCESS))
         },
     )?;
-    linker.func_wrap(
-        "wasi_snapshot_preview1",
-        "sched_yield",
-        |_c: Caller<'_, HostState>| -> i32 { ERRNO_SUCCESS },
-    )?;
+    linker.func_wrap("wasi_snapshot_preview1", "sched_yield", |_: Caller<'_, HostState>| ERRNO_SUCCESS)?;
     Ok(())
 }
 

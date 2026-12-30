@@ -7,7 +7,7 @@
 //! 3. [`payload_escape_mmio`]: writes to unmapped GPA `0x0040_0000` (`KVM_EXIT_MMIO`).
 //! 4. [`payload_escape_ioport`]: writes to forbidden I/O port `0x0064`.
 
-#![allow(dead_code)]
+#![cfg_attr(not(all(target_os = "linux", target_arch = "x86_64")), allow(dead_code))]
 
 pub const GUEST_RAM_SIZE: usize = 2 * 1024 * 1024;
 pub const PML4_ADDR: u64 = 0x1000;
@@ -29,6 +29,7 @@ pub const UNMAPPED_MMIO_ADDR: u64 = 0x0040_0000;
 /// Args:
 ///   ram: Zero-initialized guest physical RAM slice (>= `0x4000` bytes).
 pub fn write_long_mode_page_tables(ram: &mut [u8]) {
+    assert!(ram.len() >= 0x3018, "guest RAM too small for 64-bit page tables");
     const PRESENT_RW: u64 = 0x03;
     const PRESENT_RW_PS2M: u64 = 0x83; // Present | Writable | 2 MiB PageSize
 

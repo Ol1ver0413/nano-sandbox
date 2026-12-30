@@ -33,14 +33,11 @@ const ETC_RO_ENTRIES: &[&str] = &[
 
 const DEV_ENTRIES: &[&str] = &["/dev/null", "/dev/zero", "/dev/urandom", "/dev/random"];
 
-pub const PROTECTED_SUBPATHS: &[&str] = &[
-    ".git/hooks",
-    ".git/config",
-    ".claude",
-    ".cursor",
-    ".vscode",
-    ".envrc",
-];
+/// Protected workspace subdirectories mounted read-only inside the container.
+pub const PROTECTED_DIRS: &[&str] = &[".git/hooks", ".claude", ".cursor", ".vscode"];
+
+/// Protected workspace files mounted read-only inside the container.
+pub const PROTECTED_FILES: &[&str] = &[".git/config", ".envrc"];
 
 fn cstr(p: &Path) -> Result<CString, String> {
     CString::new(p.as_os_str().as_bytes()).map_err(|_| format!("NUL byte in path: {}", p.display()))
@@ -213,13 +210,13 @@ fn assemble_minimal_tmpfs_root(staging: &Path, host_ws: &Path) -> Result<PathBuf
         let _ = bind_mount(src, &dst, false);
     }
 
-    // Bind host workspace RW at `/workspace`, then lock protected trust-handoff subpaths RO.
+    // Bind host workspace RW at `/workspace`, then lock protected trust-handoff subpaths RO (fail-closed).
     let ws_dst = staging.join("workspace");
     bind_mount(host_ws, &ws_dst, false)?;
-    for rel in PROTECTED_SUBPATHS {
+    for rel in PROTECTED_DIRS.iter().chain(PROTECTED_FILES.iter()) {
         let target = ws_dst.join(rel);
         if target.exists() {
-            let _ = bind_mount(&target, &target, true);
+            bind_mount(&target, &target, true)?;
         }
     }
 

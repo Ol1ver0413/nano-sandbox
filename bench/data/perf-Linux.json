@@ -6,246 +6,246 @@
     {
       "target": "bare exec",
       "category": "baseline",
-      "p50_ms": 0.51,
-      "p95_ms": 0.55,
-      "p99_ms": 0.55,
-      "mean_ms": 0.51,
-      "peak_rss_kb": 1324.0,
+      "p50_ms": 0.42,
+      "p95_ms": 0.47,
+      "p99_ms": 0.5,
+      "mean_ms": 0.42,
+      "peak_rss_kb": 1320.0,
       "binary_kb": null
     },
     {
       "target": "nano-os (no-net)",
       "category": "os_sandbox",
-      "p50_ms": 1.9,
-      "p95_ms": 2.87,
-      "p99_ms": 3.15,
-      "mean_ms": 2.04,
-      "peak_rss_kb": 2344.0,
+      "p50_ms": 1.7,
+      "p95_ms": 1.75,
+      "p99_ms": 1.79,
+      "mean_ms": 1.7,
+      "peak_rss_kb": 2408.0,
       "binary_kb": 478.9
     },
     {
       "target": "nano-os (proxy)",
       "category": "os_sandbox",
-      "p50_ms": 2.66,
-      "p95_ms": 3.14,
-      "p99_ms": 3.21,
-      "mean_ms": 2.74,
-      "peak_rss_kb": 2408.0,
+      "p50_ms": 2.43,
+      "p95_ms": 2.86,
+      "p99_ms": 3.17,
+      "mean_ms": 2.44,
+      "peak_rss_kb": 2360.0,
       "binary_kb": 478.9
     },
     {
       "target": "nano-wasm (self-test)",
       "category": "wasm",
-      "p50_ms": 0.95,
-      "p95_ms": 1.21,
-      "p99_ms": 2.41,
-      "mean_ms": 1.02,
-      "peak_rss_kb": 3440.0,
-      "binary_kb": 1541.3
+      "p50_ms": 0.83,
+      "p95_ms": 0.99,
+      "p99_ms": 0.99,
+      "mean_ms": 0.84,
+      "peak_rss_kb": 3456.0,
+      "binary_kb": 1579.0
     },
     {
       "target": "nano-container",
       "category": "container",
-      "p50_ms": 3.13,
-      "p95_ms": 3.43,
-      "p99_ms": 3.61,
-      "mean_ms": 3.15,
-      "peak_rss_kb": 2256.0,
+      "p50_ms": 2.89,
+      "p95_ms": 4.03,
+      "p99_ms": 4.12,
+      "mean_ms": 2.94,
+      "peak_rss_kb": 2336.0,
       "binary_kb": 409.9
     },
     {
       "target": "nano-kvm (64b VM boot)",
       "category": "microvm",
       "p50_ms": 6.0,
-      "p95_ms": 8.01,
-      "p99_ms": 10.96,
-      "mean_ms": 6.4,
-      "peak_rss_kb": 2320.0,
-      "binary_kb": 365.8
+      "p95_ms": 7.97,
+      "p99_ms": 8.03,
+      "mean_ms": 6.17,
+      "peak_rss_kb": 2264.0,
+      "binary_kb": 382.0
     },
     {
       "target": "bwrap (strict)",
       "category": "os_sandbox",
-      "p50_ms": 5.25,
-      "p95_ms": 5.58,
-      "p99_ms": 5.59,
-      "mean_ms": 5.24,
-      "peak_rss_kb": 2228.0,
+      "p50_ms": 4.65,
+      "p95_ms": 4.93,
+      "p99_ms": 4.94,
+      "mean_ms": 4.67,
+      "peak_rss_kb": 2232.0,
       "binary_kb": 70.5
     },
     {
       "target": "firejail (strict)",
       "category": "os_sandbox",
-      "p50_ms": 36.95,
-      "p95_ms": 37.07,
-      "p99_ms": 37.3,
-      "mean_ms": 36.96,
-      "peak_rss_kb": 3572.0,
+      "p50_ms": 35.71,
+      "p95_ms": 35.82,
+      "p99_ms": 36.23,
+      "mean_ms": 35.73,
+      "peak_rss_kb": 3524.0,
       "binary_kb": 463.9
     },
     {
       "target": "nono (strict)",
       "category": "os_sandbox",
-      "p50_ms": 21.81,
-      "p95_ms": 23.2,
-      "p99_ms": 23.95,
-      "mean_ms": 21.89,
-      "peak_rss_kb": 20008.0,
+      "p50_ms": 19.63,
+      "p95_ms": 20.33,
+      "p99_ms": 22.19,
+      "mean_ms": 19.72,
+      "peak_rss_kb": 19952.0,
       "binary_kb": 36554.6
     },
     {
       "target": "srt (default)",
       "category": "os_sandbox",
-      "p50_ms": 232.41,
-      "p95_ms": 308.87,
-      "p99_ms": 308.87,
-      "mean_ms": 246.36,
-      "peak_rss_kb": 83260.0,
+      "p50_ms": 182.02,
+      "p95_ms": 259.75,
+      "p99_ms": 259.75,
+      "mean_ms": 206.56,
+      "peak_rss_kb": 80872.0,
       "binary_kb": null
     },
     {
       "target": "docker (strict)",
       "category": "container",
-      "p50_ms": 142.1,
-      "p95_ms": 161.55,
-      "p99_ms": 161.55,
-      "mean_ms": 142.0,
+      "p50_ms": 110.99,
+      "p95_ms": 138.45,
+      "p99_ms": 138.45,
+      "mean_ms": 114.46,
       "peak_rss_kb": 27348.0,
       "binary_kb": null
     },
     {
       "target": "gvisor (runsc)",
       "category": "container",
-      "p50_ms": 165.25,
-      "p95_ms": 183.97,
-      "p99_ms": 183.97,
-      "mean_ms": 165.86,
-      "peak_rss_kb": 27216.0,
+      "p50_ms": 140.78,
+      "p95_ms": 159.07,
+      "p99_ms": 159.07,
+      "mean_ms": 145.25,
+      "peak_rss_kb": 27424.0,
       "binary_kb": 19379.7
     }
   ],
   "io_10k": [
     {
       "target": "bare host",
-      "scan_10k_ms": 190.9,
-      "git_status_10k_ms": 23.5
+      "scan_10k_ms": 133.7,
+      "git_status_10k_ms": 16.7
     },
     {
       "target": "nano-os",
-      "scan_10k_ms": 144.5,
-      "git_status_10k_ms": 19.3
+      "scan_10k_ms": 107.1,
+      "git_status_10k_ms": 14.6
     },
     {
       "target": "nano-container",
-      "scan_10k_ms": 143.4,
-      "git_status_10k_ms": 20.5
+      "scan_10k_ms": 103.2,
+      "git_status_10k_ms": 15.8
     },
     {
       "target": "bwrap (strict)",
-      "scan_10k_ms": 137.8,
-      "git_status_10k_ms": 23.0
+      "scan_10k_ms": 102.5,
+      "git_status_10k_ms": 18.4
     },
     {
       "target": "firejail (strict)",
-      "scan_10k_ms": 156.8,
-      "git_status_10k_ms": 37.1
+      "scan_10k_ms": 118.6,
+      "git_status_10k_ms": 36.0
     },
     {
       "target": "nono (strict)",
-      "scan_10k_ms": 185.9,
+      "scan_10k_ms": 134.5,
       "git_status_10k_ms": null
     },
     {
       "target": "docker (strict)",
-      "scan_10k_ms": 330.5,
-      "git_status_10k_ms": 166.3
+      "scan_10k_ms": 259.4,
+      "git_status_10k_ms": 139.3
     },
     {
       "target": "gvisor (runsc)",
-      "scan_10k_ms": 952.9,
-      "git_status_10k_ms": 408.8
+      "scan_10k_ms": 686.7,
+      "git_status_10k_ms": 316.4
     }
   ],
   "fio": [
     {
       "target": "bare host",
-      "rand4k_iops": 8297.0,
-      "seq128k_write_mb_s": 127.6
+      "rand4k_iops": 8608.0,
+      "seq128k_write_mb_s": 129.6
     },
     {
       "target": "nano-os",
-      "rand4k_iops": 8895.0,
-      "seq128k_write_mb_s": 132.6
+      "rand4k_iops": 8691.0,
+      "seq128k_write_mb_s": 134.5
     },
     {
       "target": "nano-container",
-      "rand4k_iops": 8287.0,
-      "seq128k_write_mb_s": 131.9
+      "rand4k_iops": 8752.0,
+      "seq128k_write_mb_s": 134.5
     },
     {
       "target": "bwrap (strict)",
-      "rand4k_iops": 8070.0,
-      "seq128k_write_mb_s": 130.3
+      "rand4k_iops": 8763.0,
+      "seq128k_write_mb_s": 134.6
     },
     {
       "target": "firejail (strict)",
-      "rand4k_iops": 8369.0,
-      "seq128k_write_mb_s": 132.9
+      "rand4k_iops": 8680.0,
+      "seq128k_write_mb_s": 133.5
     },
     {
       "target": "docker (strict)",
-      "rand4k_iops": 8487.0,
-      "seq128k_write_mb_s": 124.5
+      "rand4k_iops": 8738.0,
+      "seq128k_write_mb_s": 134.7
     },
     {
       "target": "gvisor (runsc)",
-      "rand4k_iops": 139203.0,
-      "seq128k_write_mb_s": 8251.1
+      "rand4k_iops": 188203.0,
+      "seq128k_write_mb_s": 14625.4
     }
   ],
   "sysbench_cpu": [
     {
       "target": "bare host",
-      "cpu_events_per_sec": 1667.4
+      "cpu_events_per_sec": 2104.7
     },
     {
       "target": "nano-os",
-      "cpu_events_per_sec": 1669.4
+      "cpu_events_per_sec": 2107.1
     },
     {
       "target": "nano-container",
-      "cpu_events_per_sec": 1668.7
+      "cpu_events_per_sec": 2092.6
     },
     {
       "target": "bwrap (strict)",
-      "cpu_events_per_sec": 1666.9
+      "cpu_events_per_sec": 2101.4
     },
     {
       "target": "firejail (strict)",
-      "cpu_events_per_sec": 1668.2
+      "cpu_events_per_sec": 2103.2
     },
     {
       "target": "docker (strict)",
-      "cpu_events_per_sec": 1670.2
+      "cpu_events_per_sec": 2092.6
     },
     {
       "target": "gvisor (runsc)",
-      "cpu_events_per_sec": 1627.0
+      "cpu_events_per_sec": 2059.8
     }
   ],
-  "kvm_vmexit_ns": 6217.2,
+  "kvm_vmexit_ns": 5629.5,
   "kvm": {
-    "vmexit_avg_ns": 6217.2,
-    "warm_setup_ms": 0.587,
+    "vmexit_avg_ns": 5629.5,
+    "warm_setup_ms": 0.504,
     "self_test_ok": true,
     "escape_traps_passed": 2,
     "escape_traps_total": 2,
-    "binary_kb": 365.8
+    "binary_kb": 382.0
   },
   "concurrency": {
     "workers": 30,
     "succeeded": 30,
-    "elapsed_ms": 359.7,
+    "elapsed_ms": 267.8,
     "leaked_tmp_dirs": 0
   }
 }

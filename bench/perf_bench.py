@@ -141,16 +141,16 @@ def run_fio_benchmark(targets: list[tuple[str, list[str]]], fio_dir: Path) -> li
                 j1 = json.loads(r1.stdout[r1.stdout.index("{"):])
                 job = j1["jobs"][0]
                 rand_iops = round(job["read"]["iops"] + job["write"]["iops"], 0)
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"[perf-diag] fio rand4k failed for {label}: {exc}", file=sys.stderr)
         try:
             r2 = subprocess.run(seq_cmd, cwd=str(sub), capture_output=True, text=True, timeout=30)
             if r2.returncode == 0:
                 j2 = json.loads(r2.stdout[r2.stdout.index("{"):])
                 job = j2["jobs"][0]
                 seq_mb_s = round(job["write"]["bw_bytes"] / (1024.0 * 1024.0), 1)
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"[perf-diag] fio seq128k failed for {label}: {exc}", file=sys.stderr)
         shutil.rmtree(sub, ignore_errors=True)
         if rand_iops is not None or seq_mb_s is not None:
             rows.append({"target": label, "rand4k_iops": rand_iops, "seq128k_write_mb_s": seq_mb_s})
@@ -168,8 +168,8 @@ def run_sysbench_cpu(targets: list[tuple[str, list[str]]], ws: Path) -> list[dic
             m = re.search(r"events per second:\s+([0-9.]+)", r.stdout)
             if r.returncode == 0 and m:
                 rows.append({"target": label, "cpu_events_per_sec": round(float(m.group(1)), 1)})
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"[perf-diag] sysbench failed for {label}: {exc}", file=sys.stderr)
     return rows
 
 
