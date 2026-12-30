@@ -15,7 +15,7 @@
   <text x="300.0" y="124.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#2563EB" text-anchor="middle">crates/nano-os</text>
   <text x="300.0" y="140.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">git · python · cargo</text>
   <rect x="196.0" y="166.0" width="208.0" height="56.0" rx="5" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1" stroke-dasharray="3,3"/>
-  <text x="300.0" y="198.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">No VM / Direct exec</text>
+  <text x="300.0" y="198.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="400" fill="#64748B" text-anchor="middle">No VM / Direct exec</text>
   <rect x="196.0" y="244.0" width="208.0" height="56.0" rx="5" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
   <text x="300.0" y="276.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="500" fill="#0F172A" text-anchor="middle">Landlock · Seatbelt · AppContainer</text>
   <rect x="196.0" y="322.0" width="208.0" height="42.0" rx="5" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
@@ -23,13 +23,14 @@
   <line x1="192.0" y1="236.0" x2="408.0" y2="236.0" stroke="#DC2626" stroke-width="2.6" stroke-dasharray="6,3"/>
   <rect x="218.0" y="226.0" width="164.0" height="20.0" rx="4" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.0"/>
   <text x="300.0" y="239.4" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.8" font-weight="600" fill="#991B1B" text-anchor="middle">Kernel LSM / MAC Wall</text>
-  <text x="300.0" y="396.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#475569" text-anchor="middle">2.3ms Linux · 11.4ms macOS · Shared kernel</text>
+  <text x="300.0" y="389.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.8" font-weight="700" fill="#0F172A" text-anchor="middle">2.3ms Linux · 11.4ms macOS</text>
+  <text x="300.0" y="404.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Shared host kernel</text>
   <rect x="420.0" y="88.0" width="208.0" height="60.0" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
   <text x="524.0" y="108.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="middle">2. Linux Container</text>
   <text x="524.0" y="124.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">crates/nano-container</text>
   <text x="524.0" y="140.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">Linux ELF (PID 2)</text>
   <rect x="420.0" y="166.0" width="208.0" height="56.0" rx="5" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="524.0" y="198.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#0F172A" text-anchor="middle">6 Namespaces · pivot_root · PID 1</text>
+  <text x="524.0" y="198.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="600" fill="#0F172A" text-anchor="middle">6 Namespaces · pivot_root · PID 1</text>
   <rect x="420.0" y="244.0" width="208.0" height="56.0" rx="5" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
   <text x="524.0" y="276.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="500" fill="#0F172A" text-anchor="middle">Shared Host Linux Kernel + Seccomp</text>
   <rect x="420.0" y="322.0" width="208.0" height="42.0" rx="5" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
@@ -37,13 +38,14 @@
   <line x1="416.0" y1="236.0" x2="632.0" y2="236.0" stroke="#DC2626" stroke-width="2.6" stroke-dasharray="6,3"/>
   <rect x="442.0" y="226.0" width="164.0" height="20.0" rx="4" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.0"/>
   <text x="524.0" y="239.4" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.8" font-weight="600" fill="#991B1B" text-anchor="middle">NS + pivot_root + Seccomp</text>
-  <text x="524.0" y="396.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#475569" text-anchor="middle">4.3ms Linux · Isolated rootfs · Shared kernel</text>
+  <text x="524.0" y="389.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.8" font-weight="700" fill="#0F172A" text-anchor="middle">4.3ms Linux · Isolated rootfs</text>
+  <text x="524.0" y="404.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Shared host kernel</text>
   <rect x="644.0" y="88.0" width="208.0" height="60.0" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
   <text x="748.0" y="108.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="middle">3. WebAssembly VM</text>
   <text x="748.0" y="124.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">crates/nano-wasm</text>
   <text x="748.0" y="140.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">.wasm Bytecode</text>
   <rect x="644.0" y="166.0" width="208.0" height="56.0" rx="5" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="748.0" y="198.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#0F172A" text-anchor="middle">wasmi VM · Fuel · Memory Cap · WASI</text>
+  <text x="748.0" y="198.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="600" fill="#0F172A" text-anchor="middle">wasmi · Fuel · Mem Cap · WASI</text>
   <rect x="644.0" y="244.0" width="208.0" height="56.0" rx="5" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
   <text x="748.0" y="276.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="500" fill="#0F172A" text-anchor="middle">Mediated Host Syscalls Only</text>
   <rect x="644.0" y="322.0" width="208.0" height="42.0" rx="5" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
@@ -51,13 +53,14 @@
   <line x1="640.0" y1="158.0" x2="856.0" y2="158.0" stroke="#DC2626" stroke-width="2.6" stroke-dasharray="6,3"/>
   <rect x="666.0" y="148.0" width="164.0" height="20.0" rx="4" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.0"/>
   <text x="748.0" y="161.4" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.8" font-weight="600" fill="#991B1B" text-anchor="middle">Capability VM Boundary</text>
-  <text x="748.0" y="396.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#475569" text-anchor="middle">1.3ms Linux · Zero network · Wasm only</text>
+  <text x="748.0" y="389.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.8" font-weight="700" fill="#0F172A" text-anchor="middle">1.3ms Linux · Zero network</text>
+  <text x="748.0" y="404.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Wasm bytecode only</text>
   <rect x="868.0" y="88.0" width="208.0" height="60.0" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
   <text x="972.0" y="108.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="middle">4. Hardware MicroVM</text>
   <text x="972.0" y="124.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="middle">crates/nano-kvm</text>
   <text x="972.0" y="140.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle">Guest Code (VMX Non-Root)</text>
   <rect x="868.0" y="166.0" width="208.0" height="56.0" rx="5" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
-  <text x="972.0" y="198.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#0F172A" text-anchor="middle">Dedicated Guest Kernel / Ring 0</text>
+  <text x="972.0" y="198.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="600" fill="#0F172A" text-anchor="middle">Dedicated Guest Kernel / Ring 0</text>
   <rect x="868.0" y="244.0" width="208.0" height="56.0" rx="5" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
   <text x="972.0" y="276.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="500" fill="#0F172A" text-anchor="middle">Host KVM + Userspace VMM Loop</text>
   <rect x="868.0" y="322.0" width="208.0" height="42.0" rx="5" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
@@ -65,7 +68,8 @@
   <line x1="864.0" y1="314.0" x2="1080.0" y2="314.0" stroke="#DC2626" stroke-width="2.6" stroke-dasharray="6,3"/>
   <rect x="890.0" y="304.0" width="164.0" height="20.0" rx="4" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.0"/>
   <text x="972.0" y="317.4" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.8" font-weight="600" fill="#991B1B" text-anchor="middle">Hardware VT-x / EPT Wall</text>
-  <text x="972.0" y="396.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#475569" text-anchor="middle">8.9ms bare / 109ms Linux · Stops host 0-days</text>
+  <text x="972.0" y="389.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.8" font-weight="700" fill="#0F172A" text-anchor="middle">8.9ms bare / 109ms Linux</text>
+  <text x="972.0" y="404.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="9.6" font-weight="400" fill="#475569" text-anchor="middle">Stops host kernel 0-days</text>
   <line x1="196.0" y1="414.0" x2="1076.0" y2="414.0" stroke="#E2E8F0" stroke-width="1.5"/>
   <text x="196.0" y="430.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="start">← Higher tool compatibility · Lower latency</text>
   <text x="1076.0" y="430.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="400" fill="#64748B" text-anchor="end">Stronger kernel isolation · Higher I/O crossing cost →</text>

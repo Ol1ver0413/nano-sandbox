@@ -5,6 +5,8 @@ A bottom-up textbook for three readers at once:
 - **Agent Infra Engineers**: trace how those 6 blocks assemble cleanly onto OS kernels, Linux containers, WebAssembly VMs, and hardware KVM MicroVMs.
 - **Agent Sandbox Interview Candidates**: master the 12 core systems-design & security questions asked in production sandbox teams — every answer anchored to exact code and measured benchmarks.
 
+![Agent Sandbox Modular Assembly](assets/arch-modules.svg)
+
 ![Four Isolation Paradigms](assets/arch-paradigms.svg)
 
 ---
@@ -98,7 +100,7 @@ Read the building blocks first (`Ch 0 → Ch 3a`), then read your host OS engine
 3. **Ch C2 — Seccomp-BPF (`seccomp.rs`, 134 LOC)**: `build_filter()`, `apply()` — `AUDIT_ARCH` check (blocking 32-bit `int 0x80` syscall bypass) + blocking `io_uring`, `ptrace`, `bpf`, `unshare`, `mount`, `TIOCSTI`, and sockets.
 4. **Ch C3 — Namespace & PID 1 Orchestration (`linux.rs`, 332 LOC)**: `run()` → `ns_helper()` (6 unprivileged namespaces: `USER|MOUNT|PID|UTS|IPC|NET`) → `container_pid1()` (reaps zombies; kernel atomically destroys entire PID namespace when PID 1 exits) → `exec_payload()` (`PID 2` applies `setrlimit` + Seccomp + `execvpe`).
 
-#### Afternoon — Track 3: Capability VM Without Kernel Syscalls (`crates/nano-wasm/src/`, 1,443 LOC total)
+#### Afternoon — Track 3: Capability VM Without Kernel Syscalls (`crates/nano-wasm/src/`, 1,450 LOC total)
 1. **Ch W0 — CLI & Built-In Probes (`main.rs`, 194 LOC)**: `run_cli()` and `--self-test` harness.
 2. **Ch W1 — Capability WASI Boundary (`wasi.rs`, 307 LOC; ABI in `wasi_abi.rs` `Ch W1a`; FD I/O & libc shims in `wasi_fd.rs` `Ch W1b`)**:
    - `HostState` + `register_wasi()` (5-line assembly ToC).
@@ -142,9 +144,11 @@ Our first working PVH boot on GitHub Actions `/dev/kvm` took `730.9 ms` and `109
 2. **~45 MiB wasted RSS**: `std::fs::read(vmlinux)` kept an uncompressed kernel copy on the host heap during `KVM_RUN`. Streaming `PT_LOAD` segments directly from `File` (`linux_boot.rs`) dropped RSS from `109 MiB` to `66.3 MiB`.
 3. **CMOS RTC polling (`IN 0x71`) & EPT faults**: Returning `0x00` on port `0x71` clears `RTC_UIP`/`RTC_VRT`, while `MADV_HUGEPAGE` (`kvm_uapi.rs`) reduces nested EPT violations.
 
+![Track 4 Hardware MicroVM Same-Kernel Linux PVH](assets/eval-kvm.svg)
+
 ### Case Study B: Sightglass Wasm — Interpreter vs. JIT Trade-Off
 
-![Sightglass Wasm & 4-VMM Same-Kernel Linux PVH](assets/eval-wasm-kvm.svg)
+![Track 3 Official Sightglass Wasm Runtimes](assets/eval-wasm.svg)
 
 Running official Bytecode Alliance **Sightglass** (`noop`, `bz2`, `pulldown-cmark`, `rust-json`) across `nano-wasm`, `wasmtime`, `wazero`, and `wasmer` quantifies the classic VM trade-off:
 - **Short-lived tool calls (`sg/noop`)**: `nano-wasm` (`1.31 ms`, `3.1 MiB` RSS, `1.5 MiB` bin) beats `wasmtime` (`9.33 ms`) by **7.1×** and `wasmer` (`32.14 ms`) by **24.5×** because it skips Cranelift JIT initialization.

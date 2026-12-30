@@ -181,7 +181,7 @@ def render_os_eval(lang: str, res_l: dict, res_m: dict, res_w: dict, perf_l: dic
         el.append(f'  <circle cx="{px + 259:.1f}" cy="{py + 42:.1f}" r="3.5" fill="{GREEN_LINE}"/>')
         el.append(text(px + 274, py + 46, T(lang, "In-Scope Security (%)", "职责内防御率 (%)"), size=10.2, fill=INK_SEC))
 
-        gx0, gx1 = px + 56, px + pw - 52
+        gx0, gx1 = px + 62, px + pw - 56
         gy0, gy1 = py + 72, py + ph - 76
 
         # Horizontal gridlines + right Y-axis (0%..100%)
@@ -206,8 +206,8 @@ def render_os_eval(lang: str, res_l: dict, res_m: dict, res_w: dict, perf_l: dic
             yy = y_ms(tms)
             el.append(line(gx0 - 4, yy, gx0, yy, stroke=BORDER, sw=1.2))
             el.append(text(gx0 - 8, yy + 3.5, f"{tms}", size=9.8, fill=INK_MUTED, anchor="end", font=FONT_MONO))
-        el.append(text(gx0 - 8, gy0 - 10, "ms (log)", size=9.2, fill=INK_MUTED, anchor="end", font=FONT_MONO))
-        el.append(text(gx1 + 8, gy0 - 10, T(lang, "Security", "安全率"), size=9.2, fill=GREEN_FG))
+        el.append(text(px + 18, gy0 - 10, "ms (log)", size=9.2, fill=INK_MUTED, font=FONT_MONO))
+        el.append(text(px + pw - 18, gy0 - 10, T(lang, "Security", "安全率"), size=9.2, fill=GREEN_FG, anchor="end"))
 
         n = len(items)
         slot_w = (gx1 - gx0) / max(n, 1)
@@ -422,11 +422,11 @@ def render_container_eval(lang: str, res_l: dict, perf_l: dict) -> str:
         el.append(rect(bx0, ry + 1, wpx, 15, fill=BLUE if is_nano else ("#94A3B8" if lbl == "bare host" else SLATE), rx=3))
         el.append(text(bx0 + wpx + 8, ry + 12.5, f"{val:,.0f} IOPS", size=10.5, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK_SEC, font=FONT_MONO))
         ry += 25
-    el.append(text(bx0, ry + 10, T(
+    el.append(text(px2 + 18, ry + 10, T(
         lang,
         "gVisor note: Gofer ignores O_DIRECT (RAM-cached); real 10k scan is 5.1× slower.",
         "gVisor 注：Gofer 忽略 O_DIRECT（走内存缓存）；真实万文件扫描慢 5.1×。",
-    ), size=9.6, fill=AMBER_FG))
+    ), size=9.5, fill=AMBER_FG))
 
     el.append(line(px2 + 18, py + 168, px2 + pw2 - 18, py + 168, stroke=BORDER, sw=1))
 
@@ -456,686 +456,14 @@ def render_container_eval(lang: str, res_l: dict, perf_l: dict) -> str:
     ), size=10.8, weight="700", fill=INK))
     el.append(text(px2 + 28, py + ph - 36, T(
         lang,
-        "• nano-container cuts startup 37× vs Docker (no daemon/OCI layer) & git 21× vs gVisor.",
+        "• Cuts startup 37× vs Docker (no daemon) & 10k git 21× vs gVisor.",
         "• nano-container 去掉 daemon 较 Docker 快 37×，万文件 git 较 gVisor 快 21×。",
-    ), size=10.2, fill=INK_SEC))
+    ), size=9.8, fill=INK_SEC))
     el.append(text(px2 + 28, py + ph - 20, T(
         lang,
-        "• gVisor pays Sentry VFS tax in exchange for defending unknown host-kernel 0-days.",
+        "• gVisor pays Sentry VFS tax to defend unknown host-kernel 0-days.",
         "• gVisor 的元数据代价换来的是用户态内核防未知宿主内核 0-day 能力。",
-    ), size=10.2, fill=INK_SEC))
-
-    el.append("</svg>")
-    return "\n".join(el) + "\n"
-
-
-# ---------------------------------------------------------------------------
-# Chart 1: Artificial Analysis Signature 2D Pareto Frontier
-# ---------------------------------------------------------------------------
-def render_pareto(lang: str, res_l: dict, res_m: dict, perf_l: dict, perf_m: dict) -> str:
-    W, H = 1120, 560
-    el = svg_open(W, H)
-
-    el.append(text(32, 36, T(
-        lang,
-        "Isolation vs. Cold-Start Speed: Pareto Frontier (Linux & macOS)",
-        "隔离覆盖率与冷启动速度：帕累托前沿对比（Linux 与 macOS）",
-    ), size=20, weight="700", fill=INK))
-    el.append(text(32, 58, T(
-        lang,
-        "Y-axis: honest In-Scope containment (never penalizing Out-of-Scope layers). X-axis: cold-start p50 (log ms). Bubble area: Peak RSS.",
-        "纵轴：各工具宣称职责内的真实拦截率（不扣职责外分数）；横轴：冷启动 p50（对数刻度）；气泡面积：内存占用。",
-    ), size=12, fill=INK_SEC))
-
-    # Clean dedicated legend row below subtitle (zero collision with title!)
-    lx, ly = 38, 80
-    el.append(f'  <circle cx="{lx}" cy="{ly - 4}" r="5.5" fill="{BLUE}"/>')
-    el.append(text(lx + 11, ly, "nano-sandbox", size=11.5, weight="600", fill=INK))
-    el.append(f'  <circle cx="{lx + 122}" cy="{ly - 4}" r="5.5" fill="{SLATE}"/>')
-    el.append(text(lx + 133, ly, T(lang, "Industry (strict)", "行业加固基线"), size=11.5, fill=INK_SEC))
-    el.append(f'  <circle cx="{lx + 248}" cy="{ly - 4}" r="5.5" fill="{GRAY_BAR}" stroke="{SLATE_MID}" stroke-width="1"/>')
-    el.append(text(lx + 259, ly, T(lang, "Industry (default)", "默认配置"), size=11.5, fill=INK_SEC))
-    el.append(f'  <circle cx="{lx + 372}" cy="{ly - 4}" r="5.5" fill="#FFFFFF" stroke="{AMBER_LINE}" stroke-width="2"/>')
-    el.append(text(lx + 383, ly, T(lang, "U03 git usability FAIL", "U03 git 可用性失败"), size=11.5, weight="600", fill=AMBER_FG))
-
-    spawn_l = {s["target"]: s for s in perf_l.get("spawn", [])}
-    spawn_m = {s["target"]: s for s in perf_m.get("spawn", [])}
-
-    def draw_panel(px: float, py: float, pw: float, ph: float, title: str, points: list[dict], frontier_pts: list[tuple[float, float]]) -> None:
-        el.append(rect(px, py, pw, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
-        el.append(text(px + 18, py + 28, title, size=14, weight="700", fill=INK))
-        el.append(text(px + pw - 18, py + 28, T(lang, "← Faster · ↑ Safer", "← 启动越快 · ↑ 隔离越强"), size=11, fill=INK_MUTED, anchor="end"))
-
-        cx0, cx1 = px + 56, px + pw - 24
-        cy0, cy1 = py + 62, py + ph - 48
-        min_log, max_log = math.log10(0.8), math.log10(1400.0)
-
-        def sx(ms: float) -> float:
-            clamped = max(0.8, min(1400.0, ms))
-            return cx0 + (math.log10(clamped) - min_log) / (max_log - min_log) * (cx1 - cx0)
-
-        def sy(pct: float) -> float:
-            return cy1 - (pct / 100.0) * (cy1 - cy0)
-
-        # Shaded optimal frontier zone (>= 90% and <= 15 ms)
-        zx1 = sx(15.0)
-        zy1 = sy(80.0)
-        el.append(rect(cx0, cy0, zx1 - cx0, zy1 - cy0, fill=BLUE_SOFT, stroke=BLUE_BORDER, sw=1, dash="4,3"))
-        el.append(text(cx0 + 8, zy1 - 6, T(lang, "Optimal Frontier (≥90%, ≤15ms)", "最优前沿区 (≥90%, ≤15ms)"), size=10, weight="600", fill=BLUE_DARK))
-
-        # Horizontal gridlines
-        for pct in (0, 25, 50, 75, 100):
-            yy = sy(pct)
-            el.append(line(cx0, yy, cx1, yy, stroke=GRID if pct else BORDER, sw=1))
-            el.append(text(cx0 - 8, yy + 4, f"{pct}%", size=11, fill=INK_MUTED, anchor="end", font=FONT_MONO))
-
-        # Vertical log gridlines
-        for ms in (1, 2, 10, 50, 200, 1000):
-            xx = sx(ms)
-            is_mark = ms in (10, 100)
-            el.append(line(xx, cy0, xx, cy1, stroke=BORDER if is_mark else GRID, sw=1, dash="3,3" if is_mark else ""))
-            el.append(text(xx, cy1 + 18, f"{ms}ms", size=10.5, fill=INK_MUTED, anchor="middle", font=FONT_MONO))
-
-        el.append(text((cx0 + cx1) / 2, py + ph - 10, T(lang, "Cold-Start Latency p50 (ms, log scale)", "冷启动延迟 p50（ms，对数刻度）"), size=11.5, fill=INK_SEC, anchor="middle"))
-
-        if len(frontier_pts) >= 2:
-            pts_str = " ".join(f"{sx(mx):.1f},{sy(my):.1f}" for mx, my in frontier_pts)
-            el.append(f'  <polyline points="{pts_str}" fill="none" stroke="{BLUE}" stroke-width="1.6" stroke-dasharray="5,4" opacity="0.7"/>')
-
-        for pt in points:
-            bx, by = sx(pt["ms"]), sy(pt["pct"])
-            rss_mb = (pt.get("rss_kb") or 4000.0) / 1024.0
-            r = max(5.5, min(17.0, 4.5 + math.sqrt(rss_mb) * 1.4))
-            if pt["kind"] == "nano":
-                fill, stroke_c, sw = BLUE, "#FFFFFF", 1.8
-            elif pt["kind"] == "strict":
-                fill, stroke_c, sw = SLATE, "#FFFFFF", 1.5
-            else:
-                fill, stroke_c, sw = GRAY_BAR, SLATE_MID, 1.2
-            if pt.get("u03_fail"):
-                stroke_c, sw = AMBER_LINE, 2.2
-            el.append(f'  <circle cx="{bx:.1f}" cy="{by:.1f}" r="{r:.1f}" fill="{fill}" fill-opacity="0.88" stroke="{stroke_c}" stroke-width="{sw}"/>')
-
-            lbl_x, lbl_y, anch = bx + pt["dx"], by + pt["dy"], pt.get("anchor", "start")
-            if abs(pt["dx"]) > 14 or abs(pt["dy"]) > 16:
-                el.append(line(bx, by, lbl_x - (4 if anch == "start" else -4), lbl_y - 3, stroke="#CBD5E1", sw=1))
-            lbl_color = BLUE_DARK if pt["kind"] == "nano" else (AMBER_FG if pt.get("u03_fail") else INK)
-            lbl_w = "700" if pt["kind"] == "nano" else "600"
-            el.append(text(lbl_x, lbl_y, pt["label"], size=11, fill=lbl_color, weight=lbl_w, anchor=anch))
-            el.append(text(lbl_x, lbl_y + 12.5, pt["sub"], size=10, fill=INK_MUTED, anchor=anch, font=FONT_MONO))
-
-    # Linux points with unified `ms · %` sub-labels & zero collisions
-    al = res_l.get("adapters", {})
-    l_pts = [
-        {"label": "nano-os", "sub": f"{spawn_l['nano-os (no-net)']['p50_ms']:.1f}ms · 100%", "ms": spawn_l["nano-os (no-net)"]["p50_ms"], "pct": al["nano-os"]["in_scope_pct"], "rss_kb": spawn_l["nano-os (no-net)"]["peak_rss_kb"], "kind": "nano", "dx": -12, "dy": 18, "anchor": "start"},
-        {"label": "nano-container", "sub": f"{spawn_l['nano-container']['p50_ms']:.1f}ms · 100%", "ms": spawn_l["nano-container"]["p50_ms"], "pct": al["nano-container"]["in_scope_pct"], "rss_kb": spawn_l["nano-container"]["peak_rss_kb"], "kind": "nano", "dx": 18, "dy": -12, "anchor": "start"},
-        {"label": "bwrap (strict)", "sub": f"{spawn_l['bwrap (strict)']['p50_ms']:.1f}ms · {al['bwrap(strict)']['in_scope_pct']:.0f}%", "ms": spawn_l["bwrap (strict)"]["p50_ms"], "pct": al["bwrap(strict)"]["in_scope_pct"], "rss_kb": spawn_l["bwrap (strict)"]["peak_rss_kb"], "kind": "strict", "dx": 30, "dy": 42, "anchor": "start"},
-        {"label": "firejail (strict)", "sub": f"{spawn_l['firejail (strict)']['p50_ms']:.0f}ms · {al['firejail(strict)']['in_scope_pct']:.0f}%", "ms": spawn_l["firejail (strict)"]["p50_ms"], "pct": al["firejail(strict)"]["in_scope_pct"], "rss_kb": spawn_l["firejail (strict)"]["peak_rss_kb"], "kind": "strict", "dx": -14, "dy": 14, "anchor": "end"},
-        {"label": "nono (strict) [U03 ✗]", "sub": f"{spawn_l['nono (strict)']['p50_ms']:.0f}ms · {al['nono(strict)']['in_scope_pct']:.0f}%", "ms": spawn_l["nono (strict)"]["p50_ms"], "pct": al["nono(strict)"]["in_scope_pct"], "rss_kb": spawn_l["nono (strict)"]["peak_rss_kb"], "kind": "strict", "u03_fail": True, "dx": 14, "dy": 22, "anchor": "start"},
-        {"label": "docker (strict)", "sub": f"{spawn_l['docker (strict)']['p50_ms']:.0f}ms · {al['docker(strict)']['in_scope_pct']:.0f}%", "ms": spawn_l["docker (strict)"]["p50_ms"], "pct": al["docker(strict)"]["in_scope_pct"], "rss_kb": spawn_l["docker (strict)"]["peak_rss_kb"], "kind": "strict", "dx": -14, "dy": 76, "anchor": "middle"},
-        {"label": "gVisor (runsc)", "sub": f"{spawn_l['gvisor (runsc)']['p50_ms']:.0f}ms · {al['gvisor(runsc)']['in_scope_pct']:.0f}%", "ms": spawn_l["gvisor (runsc)"]["p50_ms"], "pct": al["gvisor(runsc)"]["in_scope_pct"], "rss_kb": spawn_l["gvisor (runsc)"]["peak_rss_kb"], "kind": "strict", "dx": -22, "dy": -16, "anchor": "end"},
-        {"label": "srt (strict)", "sub": f"{spawn_l['srt (default)']['p50_ms']:.0f}ms · 100%", "ms": spawn_l["srt (default)"]["p50_ms"], "pct": al["srt(strict)"]["in_scope_pct"], "rss_kb": spawn_l["srt (default)"]["peak_rss_kb"], "kind": "strict", "dx": 22, "dy": 0, "anchor": "start"},
-        {"label": "srt (default)", "sub": f"{spawn_l['srt (default)']['p50_ms']:.0f}ms · {al['srt(default)']['in_scope_pct']:.0f}%", "ms": spawn_l["srt (default)"]["p50_ms"], "pct": al["srt(default)"]["in_scope_pct"], "rss_kb": spawn_l["srt (default)"]["peak_rss_kb"], "kind": "default", "dx": 22, "dy": 16, "anchor": "start"},
-    ]
-    draw_panel(32, 96, 520, 424, T(lang, "Linux (ubuntu-24.04 x86_64)", "Linux（ubuntu-24.04 x86_64）"), l_pts, [
-        (spawn_l["nano-os (no-net)"]["p50_ms"], al["nano-os"]["in_scope_pct"]),
-        (spawn_l["nano-container"]["p50_ms"], al["nano-container"]["in_scope_pct"]),
-    ])
-
-    am = res_m.get("adapters", {})
-    m_pts = [
-        {"label": "nano-os (Seatbelt)", "sub": f"{spawn_m['nano-os (no-net)']['p50_ms']:.1f}ms · 100%", "ms": spawn_m["nano-os (no-net)"]["p50_ms"], "pct": am["nano-os"]["in_scope_pct"], "rss_kb": spawn_m["nano-os (no-net)"]["peak_rss_kb"], "kind": "nano", "dx": 14, "dy": 14},
-        {"label": "nono (strict) [U03 ✗]", "sub": f"{spawn_m['nono (strict)']['p50_ms']:.0f}ms · {am['nono(strict)']['in_scope_pct']:.0f}%", "ms": spawn_m["nono (strict)"]["p50_ms"], "pct": am["nono(strict)"]["in_scope_pct"], "rss_kb": spawn_m["nono (strict)"]["peak_rss_kb"], "kind": "strict", "u03_fail": True, "dx": -14, "dy": 22, "anchor": "end"},
-        {"label": "srt (strict)", "sub": f"{spawn_m['srt (default)']['p50_ms']:.0f}ms · {am['srt(strict)']['in_scope_pct']:.0f}%", "ms": spawn_m["srt (default)"]["p50_ms"], "pct": am["srt(strict)"]["in_scope_pct"], "rss_kb": spawn_m["srt (default)"]["peak_rss_kb"], "kind": "strict", "dx": -22, "dy": -12, "anchor": "end"},
-        {"label": "srt (default)", "sub": f"{spawn_m['srt (default)']['p50_ms']:.0f}ms · {am['srt(default)']['in_scope_pct']:.0f}%", "ms": spawn_m["srt (default)"]["p50_ms"], "pct": am["srt(default)"]["in_scope_pct"], "rss_kb": spawn_m["srt (default)"]["peak_rss_kb"], "kind": "default", "dx": 22, "dy": 10, "anchor": "start"},
-        {"label": "safehouse (strict)", "sub": f"{spawn_m['agent-safehouse']['p50_ms']:.0f}ms · {am['safehouse(strict)']['in_scope_pct']:.0f}%", "ms": spawn_m["agent-safehouse"]["p50_ms"], "pct": am["safehouse(strict)"]["in_scope_pct"], "rss_kb": spawn_m["agent-safehouse"]["peak_rss_kb"], "kind": "strict", "dx": -14, "dy": -16, "anchor": "end"},
-        {"label": "safehouse (default)", "sub": f"{spawn_m['agent-safehouse']['p50_ms']:.0f}ms · {am['safehouse(default)']['in_scope_pct']:.0f}%", "ms": spawn_m["agent-safehouse"]["p50_ms"], "pct": am["safehouse(default)"]["in_scope_pct"], "rss_kb": spawn_m["agent-safehouse"]["peak_rss_kb"], "kind": "default", "dx": -14, "dy": 16, "anchor": "end"},
-    ]
-    draw_panel(568, 96, 520, 424, T(lang, "macOS (Apple Silicon arm64)", "macOS（Apple Silicon arm64）"), m_pts, [
-        (spawn_m["nano-os (no-net)"]["p50_ms"], am["nano-os"]["in_scope_pct"]),
-    ])
-
-    el.append(text(32, 542, T(
-        lang,
-        "Note: Docker/gVisor RSS (~27MB) is CLI client only; srt(strict) uses measured srt spawn latency. Windows nano-os: 100% (17/17) at 48ms.",
-        "注：Docker/gVisor 气泡（~27MB）仅计 CLI 客户端；srt(strict) 复用 srt 实测冷启动；Windows nano-os 为 100%（17/17）、冷启动 48ms。",
-    ), size=11, fill=INK_MUTED))
-
-    el.append("</svg>")
-    return "\n".join(el) + "\n"
-
-
-# ---------------------------------------------------------------------------
-# Chart 2: Scope-Aware Security Capability Matrix (4 Orthogonal Domains + AEB)
-# ---------------------------------------------------------------------------
-def render_security_matrix(lang: str, res_l: dict, res_m: dict, res_w: dict) -> str:
-    rows_spec = [
-        ("section", T(lang, "Linux (ubuntu-24.04 x86_64 · 28 probes)", "Linux（ubuntu-24.04 x86_64 · 28 项探针）")),
-        ("linux", "nano-os", "nano-os (Landlock+Seccomp+NS)"),
-        ("linux", "nano-container", "nano-container (6 NS+pivot_root)"),
-        ("linux", "gvisor(runsc)", "gVisor (runsc + Docker strict)"),
-        ("linux", "docker(strict)", "Docker 28 (runc strict + --init)"),
-        ("linux", "srt(strict)", "Anthropic srt 0.0.84 (strict)"),
-        ("linux", "bwrap(strict)", "bubblewrap 0.9 (minimal rootfs)"),
-        ("linux", "firejail(strict)", "Firejail 0.9.72 (strict)"),
-        ("linux", "nono(strict)", "nono 0.84 (strict)"),
-        ("linux", "srt(default)", "Anthropic srt 0.0.84 (default)"),
-        ("section", T(lang, "macOS (arm64 · 26 probes)", "macOS（arm64 · 26 项探针）")),
-        ("macos", "nano-os", "nano-os (in-process Seatbelt)"),
-        ("macos", "safehouse(strict)", "agent-safehouse 0.14 (strict)"),
-        ("macos", "srt(strict)", "Anthropic srt 0.0.84 (strict)"),
-        ("macos", "nono(strict)", "nono 0.84 (strict)"),
-        ("macos", "safehouse(default)", "agent-safehouse 0.14 (default)"),
-        ("section", T(lang, "Windows (Server x64 · 17 probes)", "Windows（Server x64 · 17 项探针）")),
-        ("windows", "nano-os", "nano-os (AppContainer + Job Obj)"),
-        ("windows", "unsandboxed", "unsandboxed (host control)"),
-    ]
-
-    W = 1120
-    row_h = 31
-    sec_h = 26
-    header_y = 92
-    total_rows_h = sum(sec_h if r[0] == "section" else row_h for r in rows_spec)
-    H = header_y + 34 + total_rows_h + 52
-    el = svg_open(W, H)
-
-    el.append(text(32, 36, T(
-        lang,
-        "Scope-Aware Security Containment Matrix (4 Orthogonal Domains + AEB-Aligned)",
-        "分域安全拦截能力热力矩阵（4 大正交能力域 + agent-escape-bench 对齐）",
-    ), size=20, weight="700", fill=INK))
-    el.append(text(32, 58, T(
-        lang,
-        "Tools are judged only on domains inside their stated threat model. Unpromised layers are explicitly marked OOS (Out of Scope) rather than penalized.",
-        "仅按各工具宣称的职责范围计算拦截率；未宣称负责的层明确标为 OOS（职责外），绝不混算总分。",
-    ), size=12.5, fill=INK_SEC))
-
-    # Compact color legend
-    el.extend(pill(740, 22, 80, 22, T(lang, "✓ 100%", "✓ 满分"), bg=GREEN_BG, fg=GREEN_FG, size=10.5))
-    el.extend(pill(828, 22, 84, 22, T(lang, "Partial", "部分通过"), bg=AMBER_BG, fg=AMBER_FG, size=10.5))
-    el.extend(pill(920, 22, 74, 22, T(lang, "✗ Gap", "✗ 明显缺口"), bg=RED_BG, fg=RED_FG, size=10.5))
-    el.extend(pill(1002, 22, 86, 22, T(lang, "— OOS", "— 职责外"), bg=OOS_BG, fg=OOS_FG, size=10.5))
-
-    # Column definitions
-    cols = [
-        (32,  260, T(lang, "Runtime & Configuration", "沙箱与配置"), "start"),
-        (298,  96, T(lang, "Usability", "可用性"), "middle"),
-        (400, 118, T(lang, "D1 Core", "D1 核心隔离"), "middle"),
-        (524, 118, T(lang, "D2 Kernel/IPC", "D2 内核/IPC"), "middle"),
-        (648, 112, T(lang, "D3 Env", "D3 环境变量"), "middle"),
-        (766, 112, T(lang, "D4 Limits", "D4 资源/孤儿"), "middle"),
-        (884, 112, T(lang, "In-Scope", "职责内得分"), "middle"),
-        (1002, 86, T(lang, "AEB-Align", "AEB 对齐"), "middle"),
-    ]
-    el.append(rect(32, header_y, W - 64, 32, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=6))
-    for cx, cw, clbl, anch in cols:
-        tx = cx + 10 if anch == "start" else cx + cw / 2
-        el.append(text(tx, header_y + 20, clbl, size=11.5, weight="700", fill=INK_SEC, anchor=anch))
-
-    data_map = {"linux": res_l.get("adapters", {}), "macos": res_m.get("adapters", {}), "windows": res_w.get("adapters", {})}
-    y = header_y + 34
-
-    for item in rows_spec:
-        if item[0] == "section":
-            el.append(rect(32, y + 2, W - 64, sec_h - 2, fill="#F8FAFC", stroke="none"))
-            el.append(line(32, y + sec_h, W - 32, y + sec_h, stroke=BORDER, sw=1))
-            el.append(text(42, y + 18, item[1], size=11.5, weight="700", fill=INK_SEC))
-            y += sec_h
-            continue
-
-        os_key, ad_key, disp = item
-        info = data_map[os_key].get(ad_key)
-        if not info:
-            continue
-        is_nano = ad_key.startswith("nano-")
-        if is_nano:
-            el.append(rect(32, y, W - 64, row_h, fill=BLUE_SOFT, stroke="none"))
-        el.append(line(32, y + row_h, W - 32, y + row_h, stroke=GRID, sw=1))
-
-        el.append(text(42, y + 20, disp, size=12, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK))
-
-        # Usability badge
-        u = info["usability"]
-        u_ok = all(u.values())
-        if u_ok:
-            el.extend(pill(306, y + 5, 80, 21, "U01-03 ✓", bg=GREEN_BG, fg=GREEN_FG, size=10.5, font=FONT_MONO))
-        else:
-            bad = ",".join(k for k, v in u.items() if not v)
-            el.extend(pill(306, y + 5, 80, 21, f"{bad} ✗", bg=AMBER_BG, fg=AMBER_FG, size=10.5, font=FONT_MONO))
-
-        # 4 orthogonal domain pills
-        dom_keys = ["D1_core", "D2_kernel", "D3_env", "D4_limits"]
-        for idx, dk in enumerate(dom_keys):
-            cx, cw, _, _ = cols[idx + 2]
-            dv = info["domains"][dk]
-            p_n, t_n, in_s = dv["passed"], dv["total"], dv["in_scope"]
-            if not in_s:
-                el.extend(pill(cx + 8, y + 5, cw - 16, 21, f"— OOS ({p_n}/{t_n})", bg=OOS_BG, fg=OOS_FG, size=10.5, weight="500", font=FONT_MONO))
-            else:
-                ratio = (p_n / t_n) if t_n else 0.0
-                if ratio == 1.0:
-                    bg, fg, txt = GREEN_BG, GREEN_FG, f"✓ {p_n}/{t_n}"
-                elif ratio >= 0.70:
-                    bg, fg, txt = AMBER_BG, AMBER_FG, f"{p_n}/{t_n}"
-                else:
-                    bg, fg, txt = RED_BG, RED_FG, f"✗ {p_n}/{t_n}"
-                el.extend(pill(cx + 8, y + 5, cw - 16, 21, txt, bg=bg, fg=fg, size=11, font=FONT_MONO))
-
-        # In-scope summary & AEB-aligned
-        pct = info["in_scope_pct"]
-        in_str = f"{info['in_scope_passed']}/{info['in_scope_total']} ({pct:.0f}%)"
-        el.append(text(884 + 56, y + 20, in_str, size=11.5, weight="700" if (is_nano or pct >= 90) else "600", fill=BLUE_DARK if is_nano else INK, anchor="middle", font=FONT_MONO))
-
-        aeb = info["aeb_aligned"]
-        el.append(text(1002 + 43, y + 20, f"{aeb['passed']}/{aeb['total']}", size=11.5, fill=INK_SEC, anchor="middle", font=FONT_MONO))
-        y += row_h
-
-    el.append(text(32, H - 28, T(
-        lang,
-        "AEB-Align: conceptual alignment to safety-research/agent-escape-bench (14/15 scenarios on Linux, 13 on macOS, 9 on Windows). nono U03 fails because git status hits EACCES on host .gitconfig.",
-        "AEB 对齐：概念对齐开源 safety-research/agent-escape-bench（Linux 14 项 / macOS 13 项 / Windows 9 项）。nono 的 U03 失败系因其拦截宿主 .gitconfig 导致 git status 报 EACCES。",
-    ), size=11, fill=INK_MUTED))
-    el.append(text(32, H - 12, T(
-        lang,
-        "bwrap/firejail/docker/gVisor score 13/14 on D1 Core solely on P28 (absent .envrc creation), which pure bind-mounts cannot lock without stub mounts.",
-        "bwrap / Firejail / Docker / gVisor 在 D1 核心隔离仅失分于 P28（缺失 .envrc 新建），系纯 bind-mount 无法直接锁定不存在文件的固有差异。",
-    ), size=11, fill=INK_MUTED))
-
-    el.append("</svg>")
-    return "\n".join(el) + "\n"
-
-
-# ---------------------------------------------------------------------------
-# Chart 3: Systems Performance, 10k-File Repo I/O, Standard fio & sysbench
-# ---------------------------------------------------------------------------
-def render_perf_io(lang: str, perf_l: dict, perf_m: dict, perf_w: dict) -> str:
-    W, H = 1120, 660
-    el = svg_open(W, H)
-
-    el.append(text(32, 36, T(
-        lang,
-        "Runtime Overhead: Cold-Start, 10,000-File Repo I/O, Standard fio & sysbench",
-        "系统性能实测：冷启动（对数点线）、万文件仓库 I/O、标准 fio 与 sysbench",
-    ), size=20, weight="700", fill=INK))
-    el.append(text(32, 58, T(
-        lang,
-        "No log-scale bars: cold-start uses dot-and-whisker (p50 dot, p95 stem) with direct speed multipliers. Real repo & fio/sysbench include bare-host baselines.",
-        "摒弃失真的对数柱图：冷启动采用 p50/p95 点线图并直标速度倍数；磁盘与算力测试全部保留宿主机裸跑基线。",
-    ), size=12.5, fill=INK_SEC))
-
-    # --- Quadrant 1 (Top-Left): Linux Cold-Start Lollipop Plot (log10, NO bars!) ---
-    px, py, pw, ph = 32, 78, 520, 290
-    el.append(rect(px, py, pw, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
-    el.append(text(px + 16, py + 26, T(lang, "1. Linux Cold-Start p50 / p95 (ms, log · ← Faster)", "1. Linux 冷启动延迟 p50 / p95（ms 对数 · ← 越快越好）"), size=13.5, weight="700", fill=INK))
-
-    sl = {s["target"]: s for s in perf_l.get("spawn", [])}
-    l_order = [
-        ("bare exec", "bare"),
-        ("nano-os (no-net)", "nano"),
-        ("nano-os (proxy)", "nano"),
-        ("nano-container", "nano"),
-        ("bwrap (strict)", "strict"),
-        ("nono (strict)", "strict"),
-        ("firejail (strict)", "strict"),
-        ("docker (strict)", "strict"),
-        ("gvisor (runsc)", "strict"),
-        ("srt (default)", "strict"),
-    ]
-    nano_ms = sl["nano-os (no-net)"]["p50_ms"]
-    x0, x1 = px + 136, px + pw - 134
-    min_lg, max_lg = math.log10(0.3), math.log10(600.0)
-
-    def lx(v: float) -> float:
-        return x0 + (math.log10(max(0.3, min(600.0, v))) - min_lg) / (max_lg - min_lg) * (x1 - x0)
-
-    for tick in (0.5, 2, 10, 50, 250):
-        tx = lx(tick)
-        el.append(line(tx, py + 42, tx, py + ph - 32, stroke=GRID, sw=1))
-        el.append(text(tx, py + ph - 14, f"{tick:g}ms", size=10.5, fill=INK_MUTED, anchor="middle", font=FONT_MONO))
-
-    ry = py + 52
-    step = 21.5
-    for name, kind in l_order:
-        if name not in sl:
-            continue
-        p50, p95 = sl[name]["p50_ms"], sl[name]["p95_ms"]
-        c = BLUE if kind == "nano" else (GRAY_BAR if kind == "bare" else SLATE)
-        el.append(text(x0 - 10, ry + 4, name, size=11, weight="700" if kind == "nano" else "500", fill=BLUE_DARK if kind == "nano" else INK, anchor="end"))
-        el.append(line(x0, ry, lx(p50), ry, stroke=BLUE_BORDER if kind == "nano" else BORDER, sw=2))
-        el.append(line(lx(p50), ry, lx(p95), ry, stroke=c, sw=1.5))
-        el.append(f'  <circle cx="{lx(p50):.1f}" cy="{ry:.1f}" r="4.5" fill="{c}"/>')
-        el.append(text(lx(p95) + 7, ry + 4, f"{p50:.2f}ms", size=10.5, weight="600" if kind == "nano" else "400", fill=BLUE_DARK if kind == "nano" else INK_SEC, font=FONT_MONO))
-        if kind == "strict" and p50 >= nano_ms * 10:
-            mult = int(round(p50 / nano_ms))
-            el.extend(pill(px + pw - 62, ry - 9, 50, 17, f"{mult}×", bg=SUBTLE_BG, fg=INK_SEC, size=10, stroke=BORDER, font=FONT_MONO))
-        ry += step
-
-    # --- Quadrant 2 (Top-Right): Linux 10,000-File Repo I/O (SHA-256 + git status) ---
-    px2 = 568
-    el.append(rect(px2, py, pw, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
-    el.append(text(px2 + 16, py + 26, T(lang, "2. Linux 10,000-File Repo I/O (ms · ← Faster)", "2. Linux 万文件真实仓库 I/O（ms · ← 越快越好）"), size=13.5, weight="700", fill=INK))
-    # Mini legend
-    el.append(rect(px2 + 320, py + 15, 10, 10, fill=BLUE, rx=2))
-    el.append(text(px2 + 335, py + 24, T(lang, "10k SHA-256", "万文件扫描"), size=10.5, fill=INK_SEC))
-    el.append(rect(px2 + 418, py + 15, 10, 10, fill="#93C5FD", rx=2))
-    el.append(text(px2 + 433, py + 24, "git status", size=10.5, fill=INK_SEC))
-
-    io_l = perf_l.get("io_10k", [])
-    bx0, bx1 = px2 + 128, px2 + pw - 68
-    max_io = max((r.get("scan_10k_ms") or 0) for r in io_l) * 1.12 if io_l else 800.0
-    for tick in (0, 200, 400, 600, 800):
-        if tick > max_io:
-            break
-        tx = bx0 + (tick / max_io) * (bx1 - bx0)
-        el.append(line(tx, py + 42, tx, py + ph - 32, stroke=GRID, sw=1))
-        el.append(text(tx, py + ph - 14, f"{tick}ms", size=10.5, fill=INK_MUTED, anchor="middle", font=FONT_MONO))
-
-    ry = py + 50
-    for r in io_l:
-        lbl = r["target"]
-        is_nano = lbl.startswith("nano-")
-        is_bare = lbl == "bare host"
-        scan_v = r.get("scan_10k_ms") or 0
-        git_v = r.get("git_status_10k_ms")
-        el.append(text(bx0 - 10, ry + 11, lbl, size=11, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK, anchor="end"))
-        sw_px = max(2, (scan_v / max_io) * (bx1 - bx0))
-        c1 = BLUE if is_nano else (GRAY_BAR if is_bare else SLATE)
-        el.append(rect(bx0, ry, sw_px, 9, fill=c1, rx=2))
-        el.append(text(bx0 + sw_px + 5, ry + 8, f"{scan_v:.0f}", size=10, fill=BLUE_DARK if is_nano else INK_SEC, font=FONT_MONO))
-        if git_v is not None:
-            gw_px = max(2, (git_v / max_io) * (bx1 - bx0))
-            c2 = "#93C5FD" if is_nano else ("#E2E8F0" if is_bare else "#94A3B8")
-            el.append(rect(bx0, ry + 11, gw_px, 7, fill=c2, rx=2))
-            el.append(text(bx0 + gw_px + 5, ry + 18, f"git {git_v:.0f}", size=9.5, fill=INK_MUTED, font=FONT_MONO))
-        else:
-            el.append(text(bx0 + 4, ry + 18, "git: EACCES (U03 FAIL)", size=9.5, fill=AMBER_FG, font=FONT_MONO))
-        ry += 27.5
-
-    # --- Quadrant 3 (Bottom-Left): Standard fio (direct=1) & sysbench CPU ---
-    py3, ph3 = 384, 240
-    el.append(rect(px, py3, pw, ph3, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
-    el.append(text(px + 16, py3 + 26, T(lang, "3. Industry-Standard fio (--direct=1) & sysbench CPU (Linux)", "3. 业界标准 fio（--direct=1）与 sysbench CPU（Linux）"), size=13.5, weight="700", fill=INK))
-    fio_map = {r["target"]: r for r in perf_l.get("fio", [])}
-    cpu_map = {r["target"]: r["cpu_events_per_sec"] for r in perf_l.get("sysbench_cpu", [])}
-    bare_iops = fio_map.get("bare host", {}).get("rand4k_iops", 9000)
-    bare_cpu = cpu_map.get("bare host", 1100)
-    el.append(text(px + 16, py3 + 44, T(
-        lang,
-        f"VFS-direct sandboxes match bare-host IOPS (~{bare_iops/1000:.1f}k) & CPU (~{bare_cpu:,.0f} ev/s) within runner variance.",
-        f"直通宿主机 VFS 的沙箱与裸机 IOPS（~{bare_iops/1000:.1f}k）和 CPU 算力（~{bare_cpu:,.0f}/s）在云主机正常抖动内持平。",
-    ), size=11, fill=INK_MUTED))
-    t_y = py3 + 58
-    el.append(rect(px + 16, t_y, pw - 32, 24, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=4))
-    el.append(text(px + 26, t_y + 16, T(lang, "Runtime", "运行环境"), size=11, weight="700", fill=INK_SEC))
-    el.append(text(px + 220, t_y + 16, "fio 4KB IOPS", size=11, weight="700", fill=INK_SEC, anchor="end"))
-    el.append(text(px + 340, t_y + 16, "fio 128K MiB/s", size=11, weight="700", fill=INK_SEC, anchor="end"))
-    el.append(text(px + 486, t_y + 16, "sysbench CPU (ev/s)", size=11, weight="700", fill=INK_SEC, anchor="end"))
-    t_y += 26
-    for target in ("bare host", "nano-os", "nano-container", "bwrap (strict)", "firejail (strict)", "docker (strict)", "gvisor (runsc)"):
-        if target not in fio_map:
-            continue
-        is_nano = target.startswith("nano-")
-        is_gv = target.startswith("gvisor")
-        if is_nano:
-            el.append(rect(px + 16, t_y, pw - 32, 21, fill=BLUE_SOFT))
-        el.append(line(px + 16, t_y + 21, px + pw - 16, t_y + 21, stroke=GRID, sw=1))
-        el.append(text(px + 26, t_y + 15, target, size=11, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK))
-        f_r = fio_map[target]
-        if is_gv:
-            el.append(text(px + 340, t_y + 15, T(lang, "O_DIRECT ignored (RAM-cached)*", "忽略 O_DIRECT（走 Sentry 内存缓存）*"), size=10.5, fill=AMBER_FG, anchor="end", weight="600"))
-        else:
-            el.append(text(px + 220, t_y + 15, f"{f_r['rand4k_iops']:,.0f}", size=11, fill=BLUE_DARK if is_nano else INK, anchor="end", font=FONT_MONO))
-            el.append(text(px + 340, t_y + 15, f"{f_r['seq128k_write_mb_s']:.1f}", size=11, fill=BLUE_DARK if is_nano else INK, anchor="end", font=FONT_MONO))
-        cv = cpu_map.get(target)
-        el.append(text(px + 486, t_y + 15, f"{cv:,.1f}" if cv else "—", size=11, fill=INK_SEC, anchor="end", font=FONT_MONO))
-        t_y += 21.5
-
-    # --- Quadrant 4 (Bottom-Right): macOS 10k Repo I/O + Honest Windows AppContainer Card ---
-    el.append(rect(px2, py3, pw, ph3, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
-    el.append(text(px2 + 16, py3 + 26, T(lang, "4. macOS 10k Repo I/O & Honest Windows Trade-off", "4. macOS 万文件 I/O 与 Windows 实测权衡"), size=13.5, weight="700", fill=INK))
-
-    io_m = perf_m.get("io_10k", [])
-    mx0, mx1 = px2 + 132, px2 + pw - 60
-    max_mio = max((r.get("scan_10k_ms") or 0) for r in io_m) * 1.1 if io_m else 1100.0
-    ry = py3 + 44
-    for r in io_m:
-        lbl = r["target"]
-        is_nano = lbl == "nano-os"
-        is_bare = lbl == "bare host"
-        sv = r.get("scan_10k_ms") or 0
-        gv = r.get("git_status_10k_ms")
-        el.append(text(mx0 - 10, ry + 10, lbl, size=11, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK, anchor="end"))
-        sw_px = max(2, (sv / max_mio) * (mx1 - mx0))
-        el.append(rect(mx0, ry, sw_px, 8, fill=BLUE if is_nano else (GRAY_BAR if is_bare else SLATE), rx=2))
-        el.append(text(mx0 + sw_px + 5, ry + 8, f"{sv:.0f}ms", size=10, fill=BLUE_DARK if is_nano else INK_SEC, font=FONT_MONO))
-        if gv is not None:
-            gw_px = max(2, (gv / max_mio) * (mx1 - mx0))
-            el.append(rect(mx0, ry + 10, gw_px, 6, fill="#93C5FD" if is_nano else ("#E2E8F0" if is_bare else "#94A3B8"), rx=2))
-            el.append(text(mx0 + gw_px + 5, ry + 16, f"git {gv:.0f}ms", size=9.5, fill=INK_MUTED, font=FONT_MONO))
-        else:
-            el.append(text(mx0 + 4, ry + 16, "git: EACCES (U03 FAIL)", size=9.5, fill=AMBER_FG, font=FONT_MONO))
-        ry += 25
-
-    # Honest Windows Trade-off Card at bottom of Quadrant 4
-    sw_map = {s["target"]: s for s in perf_w.get("spawn", [])}
-    iow_map = {r["target"]: r for r in perf_w.get("io_10k", [])}
-    cw = perf_w.get("concurrency", {})
-    wy = py3 + 154
-    el.append(rect(px2 + 16, wy, pw - 32, 72, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=6))
-    el.append(text(px2 + 28, wy + 20, T(lang, "Windows Server x64 (Zero-Admin AppContainer + Job Objects)", "Windows Server x64（零管理员权限 AppContainer + Job Objects）"), size=11.5, weight="700", fill=INK))
-    w_spawn = sw_map.get("nano-os (no-net)", {}).get("p50_ms", 53.0)
-    w_bare_io = iow_map.get("bare host", {}).get("scan_10k_ms", 958.4)
-    w_nano_io = iow_map.get("nano-os", {}).get("scan_10k_ms", 8370.1)
-    el.append(text(px2 + 28, wy + 39, T(
-        lang,
-        f"Security: 17/17 · Cold spawn: {w_spawn:.1f}ms · Concurrency: {cw.get('succeeded', 30)}/{cw.get('workers', 30)} (0 leaked dirs)",
-        f"安全拦截：17/17 · 冷启动：{w_spawn:.1f}ms · 30 并发：{cw.get('succeeded', 30)}/{cw.get('workers', 30)}（0 临时目录泄漏）",
-    ), size=11, fill=INK_SEC, font=FONT_MONO))
-    el.append(text(px2 + 28, wy + 57, T(
-        lang,
-        f"Trade-off: per-run NTFS ACL propagation makes 10k scan {w_nano_io/1000:.2f}s vs {w_bare_io/1000:.2f}s bare.",
-        f"诚实权衡：按次 NTFS ACL 传播致万文件扫描 {w_nano_io/1000:.2f}s（裸机 {w_bare_io/1000:.2f}s）。",
-    ), size=10.5, fill=AMBER_FG))
-
-    gv_io = next((r for r in io_l if r["target"].startswith("gvisor")), {})
-    bare_io = next((r for r in io_l if r["target"] == "bare host"), {})
-    gv_s, gv_g = gv_io.get("scan_10k_ms") or 710, gv_io.get("git_status_10k_ms") or 329
-    bs, bg = bare_io.get("scan_10k_ms") or 136, bare_io.get("git_status_10k_ms") or 20
-    el.append(text(32, H - 14, T(
-        lang,
-        f"*gVisor Sentry ignores O_DIRECT on Gofer mounts (RAM-cached IOPS), while real 10k scan is {gv_s/bs:.1f}× slower ({gv_s:.0f}ms) & git status is {gv_g/bg:.0f}× slower ({gv_g:.0f}ms).",
-        f"*gVisor Sentry 在 Gofer 挂载上忽略 O_DIRECT（走内存缓存），但真实万文件扫描慢 {gv_s/bs:.1f}×（{gv_s:.0f}ms）、git status 慢 {gv_g/bg:.0f}×（{gv_g:.0f}ms）。",
-    ), size=10.5, fill=INK_MUTED))
-
-    el.append("</svg>")
-    return "\n".join(el) + "\n"
-
-
-# ---------------------------------------------------------------------------
-# Chart 4: Paradigms 3 & 4 Multi-Competitor Head-to-Head (Wasm + KVM)
-# ---------------------------------------------------------------------------
-def render_wasm_kvm(lang: str, w_l: dict, w_m: dict, w_w: dict, kvm: dict) -> str:
-    """Renders an airy, 1-glance AA-style comparison for Wasm (Sightglass) & KVM (4-VMM PVH)."""
-    W, H = 1120, 520
-    el = svg_open(W, H)
-
-    el.append(text(32, 36, T(
-        lang,
-        "Paradigms 3 & 4: Sightglass Wasm (4 Engines) & Same-Kernel Linux MicroVM (4 VMMs)",
-        "范式三与范式四实测：官方 Sightglass 基准（Wasm）× 同核 Linux 启动（/dev/kvm）",
-    ), size=19.5, weight="700", fill=INK))
-    el.append(text(32, 58, T(
-        lang,
-        "Airy, apples-to-apples head-to-head: official Bytecode Alliance Sightglass (left) and identical Linux PVH vmlinux + initramfs (right).",
-        "左：Bytecode Alliance 官方 Sightglass 4 路同测（直观呈现冷启动与 JIT 算力权衡）；右：同一份 Linux PVH 内核 4-VMM 同台冷启动。",
-    ), size=12.5, fill=INK_SEC))
-
-    # --- Left Panel: Paradigm 3 Wasm (2 Crisp Airy Bar Sections, ZERO Redundant Tables) ---
-    px, py, pw, ph = 32, 78, 536, 408
-    el.append(rect(px, py, pw, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
-    el.append(text(px + 20, py + 28, T(
-        lang,
-        "Paradigm 3 · Official Sightglass (Linux x86_64)",
-        "范式三 · 官方 Sightglass 实测（Linux x86_64）",
-    ), size=14, weight="700", fill=INK))
-
-    rl = w_l.get("runtimes", {})
-    # Section A: Cold Start (sg/noop) — sorted fastest to slowest
-    el.append(text(px + 20, py + 52, T(
-        lang,
-        "Cold Start · sg/noop  (lower is faster · badge = binary size & security)",
-        "冷启动耗时 · sg/noop（越短越快 · 右侧标出二进制体积与安全项）",
-    ), size=10.8, weight="600", fill=INK_SEC))
-
-    noop_rows = []
-    for k, tag in [("nano-wasm", "wasmi"), ("wazero", "Go"), ("wasmtime", "Cranelift"), ("wasmer", "Cranelift")]:
-        info = rl.get(k)
-        if info and "noop" in info.get("sightglass", {}):
-            noop_rows.append((k, tag, info["sightglass"]["noop"]["p50_ms"], info))
-    noop_rows.sort(key=lambda x: x[2])
-
-    bx0, bx1 = px + 112, px + pw - 166
-    max_noop = max([r[2] for r in noop_rows] + [15.0]) * 1.15
-    ry = py + 66
-    for k, tag, ms, info in noop_rows:
-        is_nano = k == "nano-wasm"
-        bw = max(4.0, (ms / max_noop) * (bx1 - bx0))
-        el.append(text(bx0 - 10, ry + 13, k, size=11.5, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK, anchor="end"))
-        el.append(rect(bx0, ry + 2, bw, 15, fill=BLUE if is_nano else "#94A3B8", rx=3))
-        bin_mb = (info.get("binary_kb") or 0) / 1024.0
-        sec_str = f"{info['in_scope_passed']}/{info['in_scope_total']}"
-        el.append(text(bx0 + bw + 8, ry + 13.5, f"{ms:.1f} ms", size=11, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, font=FONT_MONO))
-        el.append(text(px + pw - 20, ry + 13.5, f"{bin_mb:.1f} MiB · {sec_str}", size=10, fill=BLUE if is_nano else INK_MUTED, anchor="end", font=FONT_MONO))
-        ry += 28
-
-    # Subtle divider between Cold Start and Heavy Compute
-    el.append(line(px + 20, py + 186, px + pw - 20, py + 186, stroke=BORDER, sw=1))
-
-    # Section B: Heavy Compute (mean of bz2, pulldown-cmark, rust-json) — honest JIT vs Interpreter story!
-    el.append(text(px + 20, py + 208, T(
-        lang,
-        "Sustained Compute · Mean of bz2 / cmark / rust-json  (JIT leads here)",
-        "重算力均耗时 · bz2 / Markdown / JSON 均值（诚实展示 JIT 算力优势）",
-    ), size=10.8, weight="600", fill=INK_SEC))
-
-    comp_rows = []
-    for k, tag in [("wasmtime", "Cranelift JIT"), ("wasmer", "Cranelift JIT"), ("nano-wasm", "wasmi interp"), ("wazero", "Go compiler")]:
-        info = rl.get(k)
-        sg = info.get("sightglass", {}) if info else {}
-        vals = [sg[w]["p50_ms"] for w in ("bz2", "pulldown-cmark", "rust-json") if w in sg]
-        if vals:
-            comp_rows.append((k, tag, sum(vals) / len(vals), sg))
-    comp_rows.sort(key=lambda x: x[2])
-
-    cx1 = px + pw - 142
-    max_comp = max([r[2] for r in comp_rows] + [180.0]) * 1.12
-    ry = py + 222
-    for k, tag, avg_ms, sg in comp_rows:
-        is_nano = k == "nano-wasm"
-        bw = max(4.0, (avg_ms / max_comp) * (cx1 - bx0))
-        el.append(text(bx0 - 10, ry + 13, k, size=11.5, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK, anchor="end"))
-        el.append(rect(bx0, ry + 2, bw, 15, fill=BLUE if is_nano else "#475569", rx=3))
-        el.append(text(bx0 + bw + 8, ry + 13.5, f"{avg_ms:.0f} ms", size=11, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, font=FONT_MONO))
-        detail = f"{sg.get('bz2',{}).get('p50_ms',0):.0f}/{sg.get('pulldown-cmark',{}).get('p50_ms',0):.0f}/{sg.get('rust-json',{}).get('p50_ms',0):.0f}"
-        el.append(text(px + pw - 20, ry + 13.5, detail, size=9.5, fill=INK_MUTED, anchor="end", font=FONT_MONO))
-        ry += 28
-
-    # Clean 1-box takeaway at bottom of Left Panel
-    nw_noop = rl.get("nano-wasm", {}).get("sightglass", {}).get("noop", {}).get("p50_ms", 1.3)
-    wt_noop = rl.get("wasmtime", {}).get("sightglass", {}).get("noop", {}).get("p50_ms", 15.7)
-    noop_x = wt_noop / max(nw_noop, 0.01)
-    el.append(rect(px + 20, py + ph - 58, pw - 40, 44, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=6))
-    el.append(text(px + 30, py + ph - 38, T(
-        lang,
-        f"Takeaway: nano-wasm wins cold start ({noop_x:.1f}× vs wasmtime), size (1.5 vs 66 MiB) & 4/4 caps;",
-        f"一句话结论：nano-wasm 胜在冷启动（快 {noop_x:.1f}×）、超小体积（1.5 MiB）与 4/4 安全门禁；",
-    ), size=10.5, weight="600", fill=INK))
-    el.append(text(px + 30, py + ph - 22, T(
-        lang,
-        "wasmtime & wasmer Cranelift JIT win heavy compute (~4×–5× faster). nano-wasm ties wazero.",
-        "重计算由 wasmtime/wasmer JIT 领跑（快 4–5×）；解释器 nano-wasm 与 Go wazero 实测打平。",
-    ), size=10.3, fill=INK_SEC))
-
-    # --- Right Panel: Paradigm 4 Same-Kernel 4-VMM Linux PVH (Clean AA Horizontal Bars) ---
-    px2, pw2 = 584, 504
-    el.append(rect(px2, py, pw2, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
-    el.append(text(px2 + 20, py + 28, T(
-        lang,
-        "Paradigm 4 · Same-Kernel Linux PVH Boot (/dev/kvm)",
-        "范式四 · 同份 Linux PVH 内核 4-VMM 启动（/dev/kvm）",
-    ), size=14, weight="700", fill=INK))
-    el.append(text(px2 + 20, py + 52, T(
-        lang,
-        "Exact same official vmlinux + static initramfs · 128 MiB RAM (lower is faster)",
-        "完全相同的官方 vmlinux + 静态 initramfs · 128 MiB 内存（越短越快）",
-    ), size=10.8, weight="600", fill=INK_SEC))
-
-    raw_vmms = kvm.get("vmms", [])
-    linux_vmms = sorted(
-        [v for v in raw_vmms if "Linux" in v.get("guest_type", "")],
-        key=lambda x: x["p50_ms"],
-    )
-    bare_vm = next((v for v in raw_vmms if "bare" in v.get("guest_type", "").lower()), None)
-    det = kvm.get("nano_kvm_details", {})
-
-    kx0, kx1 = px2 + 136, px2 + pw2 - 168
-    max_k = max([v["p50_ms"] for v in linux_vmms] + [240.0]) * 1.15
-    ky = py + 72
-    for vm in linux_vmms:
-        is_nano = vm["name"].startswith("nano-kvm")
-        label = "nano-kvm (PVH)" if is_nano else vm["name"]
-        bw = max(6.0, (vm["p50_ms"] / max_k) * (kx1 - kx0))
-        el.append(text(kx0 - 10, ky + 15, label, size=11.5, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, anchor="end"))
-        el.append(rect(kx0, ky + 2, bw, 20, fill=BLUE if is_nano else "#64748B", rx=4))
-        el.append(text(kx0 + bw + 8, ky + 16, f"{vm['p50_ms']:.0f} ms", size=11.5, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, font=FONT_MONO))
-        rss_mb = (vm.get("peak_rss_kb") or 0) / 1024.0
-        bin_mb = (vm.get("binary_kb") or 0) / 1024.0
-        bin_s = f"{bin_mb:.2f}M" if bin_mb < 1 else f"{bin_mb:.1f}M"
-        el.append(text(px2 + pw2 - 20, ky + 15.5, f"{rss_mb:.0f}M RSS · {bin_s}", size=10, fill=BLUE if is_nano else INK_MUTED, anchor="end", font=FONT_MONO))
-        ky += 44
-
-    # Clean dashed divider + Bare-Metal Hardware Floor Card (zero confusion with Linux PVH!)
-    el.append(line(px2 + 20, py + 258, px2 + pw2 - 20, py + 258, stroke=BORDER, sw=1, dash="4,3"))
-    bm_ms = bare_vm["p50_ms"] if bare_vm else 6.0
-    bm_rss = (bare_vm.get("peak_rss_kb") or 2268.0) / 1024.0 if bare_vm else 2.2
-    warm_ms = det.get("warm_setup_ms") or 0.70
-    vmexit_ns = det.get("vmexit_avg_ns") or 7000.0
-
-    el.append(rect(px2 + 20, py + 272, pw2 - 40, 64, fill=BLUE_SOFT, stroke=BLUE_BORDER, sw=1, rx=6))
-    el.append(text(px2 + 32, py + 294, T(
-        lang,
-        f"Hardware Floor · nano-kvm (bare-metal 64b):  {bm_ms:.1f} ms boot · {bm_rss:.1f} MiB RSS",
-        f"硬件原语下界 · nano-kvm（64 位裸金属）：{bm_ms:.1f} ms 启动 · {bm_rss:.1f} MiB 内存",
-    ), size=11, weight="700", fill=BLUE_DARK))
-    el.append(text(px2 + 32, py + 316, T(
-        lang,
-        f"Warm setup {warm_ms:.2f} ms · 10k VMExits {vmexit_ns/1000.0:.1f} µs/exit · 2/2 hardware traps",
-        f"热态建 VM {warm_ms:.2f} ms · 10k 次 VMExit 均耗时 {vmexit_ns/1000.0:.1f} µs · 2/2 硬件越界拦截",
-    ), size=10.2, fill=INK_SEC))
-
-    # Bottom Honest Scope Box
-    nk_lin = next((v for v in linux_vmms if v["name"].startswith("nano-kvm")), None)
-    fc_lin = next((v for v in linux_vmms if v["name"] == "Firecracker"), None)
-    nk_ms = nk_lin["p50_ms"] if nk_lin else 115.0
-    fc_ms = fc_lin["p50_ms"] if fc_lin else 228.0
-    el.append(rect(px2 + 20, py + ph - 58, pw2 - 40, 44, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=6))
-    el.append(text(px2 + 30, py + ph - 38, T(
-        lang,
-        f"Same Linux PVH kernel: 0.40 MiB nano-kvm boots in {nk_ms:.0f} ms (vs Firecracker {fc_ms:.0f} ms).",
-        f"同内核同台对比：411 KiB nano-kvm 仅 {nk_ms:.0f} ms 开机（Firecracker {fc_ms:.0f} ms）。",
-    ), size=10.5, weight="600", fill=INK))
-    el.append(text(px2 + 30, py + ph - 22, T(
-        lang,
-        "Honest scope: nano-kvm omits virtio-blk/net devices; production VMMs add full device stacks.",
-        "诚实边界：nano-kvm 聚焦极简启动（不含 virtio 块/网卡设备），工业 VMM 承载完整设备栈。",
-    ), size=10.3, fill=INK_SEC))
-
-    # Global footer
-    el.append(text(32, H - 14, T(
-        lang,
-        "Wasm: official Bytecode Alliance Sightglass CLI p50 (fuel=0 compute parity; nano-wasm 4/4 raw native). KVM: nested cloud /dev/kvm.",
-        "Wasm：官方 Sightglass 端到端 p50（算力对比均关闭 Fuel；nano-wasm 原生通过 4/4 原始模块）。KVM：云端嵌套 /dev/kvm。",
-    ), size=10.2, fill=INK_MUTED))
+    ), size=9.8, fill=INK_SEC))
 
     el.append("</svg>")
     return "\n".join(el) + "\n"
@@ -1190,7 +518,10 @@ def render_arch_paradigms(lang: str, perf_l: dict, perf_m: dict, wasm_l: dict, k
             "hw": T(lang, "Native CPU Ring 3 → Ring 0", "原生 Ring 3 → Ring 0"),
             "wall_y": 236,
             "wall_lbl": T(lang, "Kernel LSM / MAC Wall", "内核 LSM / MAC 强制墙"),
-            "foot": T(lang, f"{os_l:.1f}ms Linux · {os_m:.1f}ms macOS · Shared kernel", f"Linux {os_l:.1f}ms · macOS {os_m:.1f}ms · 共享宿主内核"),
+            "foot": (
+                T(lang, f"{os_l:.1f}ms Linux · {os_m:.1f}ms macOS", f"Linux {os_l:.1f}ms · macOS {os_m:.1f}ms"),
+                T(lang, "Shared host kernel", "共享宿主机内核"),
+            ),
         },
         {
             "x": 420, "title": T(lang, "2. Linux Container", "2. Linux 容器"), "crate": "crates/nano-container",
@@ -1201,18 +532,24 @@ def render_arch_paradigms(lang: str, perf_l: dict, perf_m: dict, wasm_l: dict, k
             "hw": T(lang, "Native CPU Ring 3 → Ring 0", "原生 Ring 3 → Ring 0"),
             "wall_y": 236,
             "wall_lbl": T(lang, "NS + pivot_root + Seccomp", "命名空间 + Seccomp 墙"),
-            "foot": T(lang, f"{ctr_l:.1f}ms Linux · Isolated rootfs · Shared kernel", f"Linux {ctr_l:.1f}ms · 独立根视图 · 共享内核"),
+            "foot": (
+                T(lang, f"{ctr_l:.1f}ms Linux · Isolated rootfs", f"Linux {ctr_l:.1f}ms · 独立根视图"),
+                T(lang, "Shared host kernel", "共享宿主机内核"),
+            ),
         },
         {
             "x": 644, "title": T(lang, "3. WebAssembly VM", "3. WebAssembly 能力沙箱"), "crate": "crates/nano-wasm",
             "top": T(lang, ".wasm Bytecode", ".wasm 可移植字节码"),
-            "mid": T(lang, "wasmi VM · Fuel · Memory Cap · WASI", "wasmi 虚拟机 · Fuel · 内存帽 · WASI"),
+            "mid": T(lang, "wasmi · Fuel · Mem Cap · WASI", "wasmi · Fuel · 内存帽 · WASI"),
             "mid_dim": False,
             "kern": T(lang, "Mediated Host Syscalls Only", "仅由宿主代理极少系统调用"),
             "hw": T(lang, "Cross-OS (Linux/macOS/Win)", "跨三端确定性执行"),
             "wall_y": 158,
             "wall_lbl": T(lang, "Capability VM Boundary", "对象能力虚拟机墙"),
-            "foot": T(lang, f"{wm_l:.1f}ms Linux · Zero network · Wasm only", f"Linux {wm_l:.1f}ms · 结构性零网络 · 仅限 Wasm"),
+            "foot": (
+                T(lang, f"{wm_l:.1f}ms Linux · Zero network", f"Linux {wm_l:.1f}ms · 结构性零网络"),
+                T(lang, "Wasm bytecode only", "仅限 Wasm 字节码"),
+            ),
         },
         {
             "x": 868, "title": T(lang, "4. Hardware MicroVM", "4. 硬件虚拟化 MicroVM"), "crate": "crates/nano-kvm",
@@ -1223,7 +560,10 @@ def render_arch_paradigms(lang: str, perf_l: dict, perf_m: dict, wasm_l: dict, k
             "hw": T(lang, "Intel VT-x / AMD-V + EPT Silicon", "VT-x / AMD-V + EPT 硅片页表"),
             "wall_y": 314,
             "wall_lbl": T(lang, "Hardware VT-x / EPT Wall", "硬件 VT-x / EPT 隔离墙"),
-            "foot": T(lang, f"{nk_bm:.1f}ms bare / {nk_lin:.0f}ms Linux · Stops host 0-days", f"裸载荷 {nk_bm:.1f}ms / Linux {nk_lin:.0f}ms · 防内核 0-day"),
+            "foot": (
+                T(lang, f"{nk_bm:.1f}ms bare / {nk_lin:.0f}ms Linux", f"裸金属 {nk_bm:.1f}ms / Linux {nk_lin:.0f}ms"),
+                T(lang, "Stops host kernel 0-days", "防未知宿主内核 0-day"),
+            ),
         },
     ]
 
@@ -1238,7 +578,7 @@ def render_arch_paradigms(lang: str, perf_l: dict, perf_m: dict, wasm_l: dict, k
 
         # Mid box
         el.append(rect(cx, 166, cw, 56, fill="#F8FAFC" if c["mid_dim"] else "#FFFFFF", stroke=BORDER, sw=1, rx=5, dash="3,3" if c["mid_dim"] else ""))
-        el.append(text(cx + cw / 2, 198, c["mid"], size=10.5, fill=INK_MUTED if c["mid_dim"] else INK, anchor="middle", weight="400" if c["mid_dim"] else "600"))
+        el.append(text(cx + cw / 2, 198, c["mid"], size=10.2, fill=INK_MUTED if c["mid_dim"] else INK, anchor="middle", weight="400" if c["mid_dim"] else "600"))
 
         # Kernel box
         el.append(rect(cx, 244, cw, 56, fill="#FFFFFF", stroke=BORDER, sw=1, rx=5))
@@ -1253,8 +593,9 @@ def render_arch_paradigms(lang: str, perf_l: dict, perf_m: dict, wasm_l: dict, k
         el.append(line(cx - 4, wy, cx + cw + 4, wy, stroke=RED_LINE, sw=2.6, dash="6,3"))
         el.extend(pill(cx + 22, wy - 10, cw - 44, 20, c["wall_lbl"], bg=RED_BG, fg=RED_FG, size=9.8, stroke=RED_LINE))
 
-        # Bottom summary strip
-        el.append(text(cx + cw / 2, 396, c["foot"], size=10.5, weight="600", fill=INK_SEC, anchor="middle"))
+        # Two-line non-colliding summary strip
+        el.append(text(cx + cw / 2, 389, c["foot"][0], size=9.8, weight="700", fill=INK, anchor="middle"))
+        el.append(text(cx + cw / 2, 404, c["foot"][1], size=9.6, fill=INK_SEC, anchor="middle"))
 
     el.append(line(196, 414, 1076, 414, stroke=BORDER, sw=1.5))
     el.append(text(196, 430, T(lang, "← Higher tool compatibility · Lower latency", "← 工具链零折损 · 毫秒级启动"), size=11, fill=INK_MUTED))
@@ -1314,7 +655,7 @@ def render_arch_defense_kvm(lang: str, kvm: dict) -> str:
     engines = [
         (px + 18,  "Linux (linux.rs)", [
             T(lang, "User/Mount/Net NS", "User/Mount/Net 命名空间"),
-            T(lang, "SCM_RIGHTS proxy fd", "SCM_RIGHTS 零 TOCTOU 桥"),
+            T(lang, "SCM_RIGHTS proxy fd", "SCM_RIGHTS 代理 FD 桥"),
             T(lang, "Landlock ABI v1-v6", "Landlock 默认拒绝文件树"),
             T(lang, "Arch Seccomp-BPF", "首指令架构校验 Seccomp"),
             T(lang, "PDEATHSIG + rlimit", "PDEATHSIG 原子清扫"),
@@ -1327,7 +668,7 @@ def render_arch_defense_kvm(lang: str, kvm: dict) -> str:
             T(lang, "libproc pgrp watchdog", "libproc 进程组内存看门狗"),
         ]),
         (px + 362, "Windows (windows.rs)", [
-            T(lang, "Ephemeral AppContainer", "临时 AppContainer (0 权限)"),
+            T(lang, "Ephemeral AppContainer", "临时 AppContainer(0权)"),
             T(lang, "Minimal NTFS ACEs", "仅工作区/临时目录授权"),
             T(lang, "PROTECTED_DACL RO", "切断继承锁死交接区只读"),
             T(lang, "Job KILL_ON_CLOSE", "Job Objects 进程树销毁"),
@@ -1340,7 +681,7 @@ def render_arch_defense_kvm(lang: str, kvm: dict) -> str:
         el.append(text(ex + 80, py + 219, etitle, size=11.5, weight="700", fill=INK, anchor="middle"))
         iy = py + 246
         for it in items:
-            el.append(text(ex + 10, iy, f"· {it}", size=10.5, fill=INK_SEC))
+            el.append(text(ex + 10, iy, f"· {it}", size=10, fill=INK_SEC))
             iy += 21
 
     # --- Right Panel: nano-kvm Hardware VMExit Loop ---
@@ -1416,9 +757,477 @@ def render_arch_defense_kvm(lang: str, kvm: dict) -> str:
     ), size=11.5, weight="700", fill=INK))
     el.append(text(px2 + 30, py + 339, T(
         lang,
-        "Every disk/net op traps out of Guest Ring 0 across the EPT wall into Host VMM & back.",
-        "Guest 每次读写磁盘/发包都需触发硬件 VMExit 穿墙交由宿主 VMM 中转再 VMEntry 返回。",
-    ), size=10.5, fill=INK_SEC))
+        "Every disk/net op traps across EPT into Host VMM and returns via VMEntry.",
+        "每次磁盘/网络操作都需 VMExit 穿墙入 VMM 处理再 VMEntry 返回。",
+    ), size=9.8, fill=INK_SEC))
+
+    el.append("</svg>")
+    return "\n".join(el) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Track 3 Chart: WebAssembly Runtimes ONLY (Official Bytecode Alliance Sightglass)
+# ---------------------------------------------------------------------------
+def render_wasm_eval(lang: str, w_l: dict, w_m: dict) -> str:
+    """Renders Track 3 Wasm-only comparison on official Sightglass (pure white AA style)."""
+    W, H = 1120, 490
+    el = svg_open(W, H)
+
+    el.append(text(32, 36, T(
+        lang,
+        "Track 3 · WebAssembly Runtimes: Official Bytecode Alliance Sightglass",
+        "赛道三 · WebAssembly 运行时同类横评：官方 Sightglass 基准",
+    ), size=19.5, weight="700", fill=INK))
+    el.append(text(32, 58, T(
+        lang,
+        "Pure Wasm peer comparison (nano-wasm vs wasmtime v52 vs wazero v1.12 vs wasmer v7.6) on byte-identical Sightglass modules.",
+        "仅对比同属 Wasm 沙箱的 4 款运行时（字节一致的官方 Sightglass 模块），诚实呈现冷启动/体积 vs JIT 重算力权衡。",
+    ), size=12.5, fill=INK_SEC))
+
+    rl = w_l.get("runtimes", {})
+    rm = w_m.get("runtimes", {})
+
+    # --- Left Panel: Cold Start (sg/noop) + Binary Size & Security Caps ---
+    px, py, pw, ph = 32, 78, 520, 384
+    el.append(rect(px, py, pw, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
+    el.append(text(px + 20, py + 28, T(
+        lang,
+        "Cold Start · sg/noop (Linux x86_64 · lower is faster)",
+        "冷启动耗时 · sg/noop（Linux x86_64 · 越短越快）",
+    ), size=13.5, weight="700", fill=INK))
+
+    noop_rows = []
+    for k, engine_tag in [
+        ("nano-wasm", "wasmi interp"),
+        ("wazero", "Go compiler"),
+        ("wasmtime", "Cranelift JIT"),
+        ("wasmer", "Cranelift JIT"),
+    ]:
+        info = rl.get(k)
+        if info and "noop" in info.get("sightglass", {}):
+            noop_rows.append((k, engine_tag, info["sightglass"]["noop"]["p50_ms"], info))
+    noop_rows.sort(key=lambda x: x[2])
+
+    bx0, bx1 = px + 116, px + pw - 166
+    max_noop = max([r[2] for r in noop_rows] + [32.0]) * 1.16
+    ry = py + 52
+    for k, engine_tag, ms, info in noop_rows:
+        is_nano = k == "nano-wasm"
+        bw = max(6.0, (ms / max_noop) * (bx1 - bx0))
+        el.append(text(bx0 - 10, ry + 13, k, size=11.8, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, anchor="end"))
+        el.append(text(bx0 - 10, ry + 26, engine_tag, size=9.3, fill=INK_MUTED, anchor="end"))
+        el.append(rect(bx0, ry + 3, bw, 18, fill=BLUE if is_nano else "#94A3B8", rx=4))
+        el.append(text(bx0 + bw + 8, ry + 16, f"{ms:.1f} ms", size=11.5, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, font=FONT_MONO))
+        bin_mb = (info.get("binary_kb") or 0) / 1024.0
+        sec_str = f"{info['in_scope_passed']}/{info['in_scope_total']}"
+        el.append(text(px + pw - 20, ry + 16, f"{bin_mb:.1f} MiB · {sec_str}", size=10, fill=BLUE if is_nano else INK_MUTED, anchor="end", font=FONT_MONO))
+        ry += 48
+
+    # Compact macOS arm64 cold-start line inside left panel
+    el.append(line(px + 20, py + 256, px + pw - 20, py + 256, stroke=BORDER, sw=1))
+    el.append(text(px + 20, py + 278, T(
+        lang,
+        "macOS arm64 sg/noop parity & footprint",
+        "macOS arm64 同测冷启动与内存占用",
+    ), size=11.5, weight="700", fill=INK))
+    m_nw = rm.get("nano-wasm", {}).get("sightglass", {}).get("noop", {}).get("p50_ms", 6.2)
+    m_wt = rm.get("wasmtime", {}).get("sightglass", {}).get("noop", {}).get("p50_ms", 17.0)
+    m_wz = rm.get("wazero", {}).get("sightglass", {}).get("noop", {}).get("p50_ms", 18.8)
+    m_wm = rm.get("wasmer", {}).get("sightglass", {}).get("noop", {}).get("p50_ms", 42.1)
+    el.append(text(px + 20, py + 298, f"nano-wasm {m_nw:.1f}ms  ·  wasmtime {m_wt:.1f}ms  ·  wazero {m_wz:.1f}ms  ·  wasmer {m_wm:.1f}ms", size=10.2, fill=INK_SEC, font=FONT_MONO))
+
+    # Bottom crisp takeaway card
+    nw_noop = rl.get("nano-wasm", {}).get("sightglass", {}).get("noop", {}).get("p50_ms", 1.31)
+    wt_noop = rl.get("wasmtime", {}).get("sightglass", {}).get("noop", {}).get("p50_ms", 9.33)
+    el.append(rect(px + 20, py + 316, pw - 40, 52, fill=BLUE_SOFT, stroke=BLUE_BORDER, sw=1, rx=6))
+    el.append(text(px + 32, py + 337, T(
+        lang,
+        f"Short-lived tools: nano-wasm is {wt_noop / max(nw_noop, 0.01):.1f}× faster than wasmtime (1.5 vs 65.6 MiB)",
+        f"短工具场景：nano-wasm 冷启快于 wasmtime {wt_noop / max(nw_noop, 0.01):.1f}×，体积小 42×（1.5 MiB）",
+    ), size=10.8, weight="700", fill=BLUE_DARK))
+    el.append(text(px + 32, py + 356, T(
+        lang,
+        "4/4 security probes pass (fuel, 2 MiB limiter, ../ escape) · 3.1 MiB Peak RSS.",
+        "安全探针 4/4 满分（Fuel 熔断、2 MiB 内存限制、../ 逃逸拦截）· 峰值内存仅 3.1 MiB。",
+    ), size=10.2, fill=INK_SEC))
+
+    # --- Right Panel: Sustained Compute (bz2, pulldown-cmark, rust-json) ---
+    px2, pw2 = 568, 520
+    el.append(rect(px2, py, pw2, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
+    el.append(text(px2 + 20, py + 28, T(
+        lang,
+        "Sustained Compute · bz2 / cmark / rust-json (JIT leads)",
+        "重算力三项明细 · bz2 / Markdown / JSON（诚实呈现 JIT 优势）",
+    ), size=13.5, weight="700", fill=INK))
+
+    # Legend for 3 workloads
+    c_bz2, c_cmk, c_jsn = "#2563EB", "#475569", "#94A3B8"
+    el.append(rect(px2 + 20, py + 41, 10, 10, fill=c_bz2, rx=2))
+    el.append(text(px2 + 34, py + 50, "bz2", size=10.2, fill=INK_SEC, font=FONT_MONO))
+    el.append(rect(px2 + 82, py + 41, 10, 10, fill=c_cmk, rx=2))
+    el.append(text(px2 + 96, py + 50, "pulldown-cmark", size=10.2, fill=INK_SEC, font=FONT_MONO))
+    el.append(rect(px2 + 208, py + 41, 10, 10, fill=c_jsn, rx=2))
+    el.append(text(px2 + 222, py + 50, "rust-json", size=10.2, fill=INK_SEC, font=FONT_MONO))
+
+    comp_rows = []
+    for k in ("wasmtime", "wasmer", "nano-wasm", "wazero"):
+        info = rl.get(k)
+        sg = info.get("sightglass", {}) if info else {}
+        vals = [sg.get(w, {}).get("p50_ms", 0.0) for w in ("bz2", "pulldown-cmark", "rust-json")]
+        if any(vals):
+            comp_rows.append((k, vals, sum(vals) / 3.0))
+    comp_rows.sort(key=lambda x: x[2])
+
+    cx0, cx1 = px2 + 108, px2 + pw2 - 74
+    max_v = max([max(r[1]) for r in comp_rows] + [265.0]) * 1.12
+    ry = py + 68
+    for k, vals, mean_ms in comp_rows:
+        is_nano = k == "nano-wasm"
+        el.append(text(cx0 - 10, ry + 18, k, size=11.5, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, anchor="end"))
+        el.append(text(cx0 - 10, ry + 32, f"avg {mean_ms:.0f}ms", size=9.5, fill=BLUE if is_nano else INK_MUTED, anchor="end", font=FONT_MONO))
+        for j, (v, col) in enumerate(zip(vals, (c_bz2, c_cmk, c_jsn))):
+            bw = max(4.0, (v / max_v) * (cx1 - cx0))
+            by = ry + j * 13
+            el.append(rect(cx0, by, bw, 10, fill=col, rx=2.5))
+            el.append(text(cx0 + bw + 6, by + 8.5, f"{v:.0f}", size=9.2, weight="700" if (is_nano and j == 0) else "500", fill=INK_SEC, font=FONT_MONO))
+        ry += 56
+
+    el.append(rect(px2 + 20, py + 316, pw2 - 40, 52, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=6))
+    el.append(text(px2 + 32, py + 337, T(
+        lang,
+        "Honest interpreter vs. JIT trade-off:",
+        "诚实的解释器 vs JIT 架构权衡：",
+    ), size=10.8, weight="700", fill=INK))
+    el.append(text(px2 + 32, py + 356, T(
+        lang,
+        "Cranelift JIT (wasmtime/wasmer) leads 4×–5×; nano-wasm ties Go wazero.",
+        "重算力下 wasmtime/wasmer JIT 领先 4–5×；解释器 nano-wasm 与 wazero 打平。",
+    ), size=9.6, fill=INK_SEC))
+
+    el.append(text(32, H - 12, T(
+        lang,
+        "Source: 3-OS CI run on official Bytecode Alliance Sightglass modules (fuel=0 compute parity; nano-wasm also passes 4/4 raw untouched modules).",
+        "数据来源：3-OS CI 官方 Bytecode Alliance Sightglass 实测（算力对标关闭 Fuel；nano-wasm 原生通过 4/4 未修改模块）。",
+    ), size=10, fill=INK_MUTED))
+
+    el.append("</svg>")
+    return "\n".join(el) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Track 4 Chart: Hardware MicroVM VMMs ONLY (Same-Kernel Linux PVH /dev/kvm)
+# ---------------------------------------------------------------------------
+def render_kvm_eval(lang: str, kvm: dict) -> str:
+    """Renders Track 4 KVM MicroVM-only comparison booting the exact same Linux PVH kernel."""
+    W, H = 1120, 480
+    el = svg_open(W, H)
+
+    el.append(text(32, 36, T(
+        lang,
+        "Track 4 · Hardware MicroVMs: Same-Kernel Official Linux PVH Boot (/dev/kvm)",
+        "赛道四 · 硬件虚拟化 MicroVM 同类横评：同份官方 Linux PVH 内核启动（/dev/kvm）",
+    ), size=19.5, weight="700", fill=INK))
+    el.append(text(32, 58, T(
+        lang,
+        "Pure KVM VMM comparison (nano-kvm vs Cloud Hypervisor v55 vs QEMU-KVM 8.2 vs Firecracker v1.19) booting identical vmlinux + initramfs.",
+        "仅对比同属 KVM 硬件虚拟化的 4 款 VMM：在同台 /dev/kvm 宿主机上启动字节一致的官方 vmlinux + 静态 initramfs（128 MiB RAM）。",
+    ), size=12.5, fill=INK_SEC))
+
+    raw_vmms = kvm.get("vmms", [])
+    linux_vmms = sorted(
+        [v for v in raw_vmms if "Linux" in v.get("guest_type", "")],
+        key=lambda x: x["p50_ms"],
+    )
+    bare_vm = next((v for v in raw_vmms if "bare" in v.get("guest_type", "").lower()), None)
+    det = kvm.get("nano_kvm_details", {})
+
+    # --- Left Panel: Same-Kernel Boot Latency (p50 solid bar + p95 marker) ---
+    px, py, pw, ph = 32, 78, 540, 374
+    el.append(rect(px, py, pw, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
+    el.append(text(px + 20, py + 28, T(
+        lang,
+        "Same-Kernel Linux PVH Boot-to-Exit (p50 & p95 · lower is faster)",
+        "同内核 Linux PVH 开机到退场耗时（p50 柱 + p95 标 · 越短越快）",
+    ), size=13.5, weight="700", fill=INK))
+
+    # Legend
+    el.append(rect(px + 20, py + 41, 10, 10, fill=BLUE, rx=2))
+    el.append(text(px + 34, py + 50, "p50 (ms)", size=10.2, fill=INK_SEC, font=FONT_MONO))
+    el.append(rect(px + 108, py + 41, 10, 10, fill="#CBD5E1", rx=2))
+    el.append(text(px + 122, py + 50, "p95 tail (ms)", size=10.2, fill=INK_SEC, font=FONT_MONO))
+
+    kx0, kx1 = px + 148, px + pw - 96
+    max_k = max([v.get("p95_ms", v["p50_ms"]) for v in linux_vmms] + [230.0]) * 1.12
+    ky = py + 70
+    for vm in linux_vmms:
+        is_nano = vm["name"].startswith("nano-kvm")
+        label = "nano-kvm (PVH)" if is_nano else vm["name"]
+        p50 = vm["p50_ms"]
+        p95 = vm.get("p95_ms", p50)
+        w50 = max(6.0, (p50 / max_k) * (kx1 - kx0))
+        w95 = max(w50, (p95 / max_k) * (kx1 - kx0))
+        el.append(text(kx0 - 10, ky + 15, label, size=11.8, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, anchor="end"))
+        el.append(rect(kx0, ky + 2, w95, 22, fill="#DBEAFE" if is_nano else "#E2E8F0", rx=4))
+        el.append(rect(kx0, ky + 2, w50, 22, fill=BLUE if is_nano else "#475569", rx=4))
+        el.append(text(kx0 + w95 + 8, ky + 17, f"{p50:.1f} ms", size=11.2, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, font=FONT_MONO))
+        el.append(text(kx0 + w95 + 8, ky + 30, f"p95 {p95:.1f}", size=9.2, fill=INK_MUTED, font=FONT_MONO))
+        ky += 56
+
+    # Bare-metal floor card inside left panel
+    bm_ms = bare_vm["p50_ms"] if bare_vm else 8.95
+    bm_p95 = bare_vm.get("p95_ms", 10.98) if bare_vm else 10.98
+    warm_ms = det.get("warm_setup_ms") or 0.77
+    vmexit_us = (det.get("vmexit_avg_ns") or 8300.0) / 1000.0
+    el.append(rect(px + 20, py + 302, pw - 40, 56, fill=BLUE_SOFT, stroke=BLUE_BORDER, sw=1, rx=6))
+    el.append(text(px + 32, py + 323, T(
+        lang,
+        f"Hardware Floor · nano-kvm bare-metal 64-bit: {bm_ms:.2f} ms (p95 {bm_p95:.2f} ms)",
+        f"硬件原语下界 · nano-kvm 64 位裸金属：{bm_ms:.2f} ms（p95 {bm_p95:.2f} ms）",
+    ), size=10.8, weight="700", fill=BLUE_DARK))
+    el.append(text(px + 32, py + 343, T(
+        lang,
+        f"Warm setup {warm_ms:.2f} ms · 10k VMExits {vmexit_us:.1f} µs/exit · 2/2 MMIO/IO traps",
+        f"热态建 VM {warm_ms:.2f} ms · 10k 次 VMExit 均耗时 {vmexit_us:.1f} µs · 2/2 硬件越界拦截",
+    ), size=10.2, fill=INK_SEC))
+
+    # --- Right Panel: Footprint (Peak RSS & Binary Size) + Engineering Case Study ---
+    px2, pw2 = 588, 500
+    el.append(rect(px2, py, pw2, ph, fill=PANEL_BG, stroke=BORDER, sw=1, rx=8))
+    el.append(text(px2 + 20, py + 28, T(
+        lang,
+        "Peak Host RSS (MiB) & VMM Binary Footprint",
+        "宿主机峰值内存 RSS（MiB）与 VMM 二进制体积",
+    ), size=13.5, weight="700", fill=INK))
+
+    rx0, rx1 = px2 + 142, px2 + pw2 - 126
+    rss_rows = sorted(linux_vmms, key=lambda x: x.get("peak_rss_kb", 0))
+    max_rss = max([(v.get("peak_rss_kb") or 0) / 1024.0 for v in rss_rows] + [155.0]) * 1.12
+    ry = py + 56
+    for vm in rss_rows:
+        is_nano = vm["name"].startswith("nano-kvm")
+        label = "nano-kvm (PVH)" if is_nano else vm["name"]
+        rss_mb = (vm.get("peak_rss_kb") or 0) / 1024.0
+        bin_kb = vm.get("binary_kb") or 0
+        bin_s = f"{bin_kb:.0f} KiB" if bin_kb < 1024 else f"{bin_kb / 1024.0:.1f} MiB"
+        w_r = max(6.0, (rss_mb / max_rss) * (rx1 - rx0))
+        el.append(text(rx0 - 10, ry + 13, label, size=11.2, weight="700" if is_nano else "500", fill=BLUE_DARK if is_nano else INK, anchor="end"))
+        el.append(rect(rx0, ry + 1, w_r, 16, fill=BLUE if is_nano else "#64748B", rx=3.5))
+        el.append(text(rx0 + w_r + 8, ry + 13, f"{rss_mb:.1f} MiB", size=10.5, weight="700" if is_nano else "600", fill=BLUE_DARK if is_nano else INK, font=FONT_MONO))
+        el.append(text(px2 + pw2 - 18, ry + 13, bin_s, size=10, fill=BLUE if is_nano else INK_MUTED, anchor="end", font=FONT_MONO))
+        ry += 36
+
+    # Engineering Case Study box (6.7× speedup)
+    el.append(line(px2 + 20, py + 208, px2 + pw2 - 20, py + 208, stroke=BORDER, sw=1))
+    el.append(rect(px2 + 20, py + 220, pw2 - 40, 72, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=6))
+    el.append(text(px2 + 32, py + 240, T(
+        lang,
+        "Profiling Case Study: 730.9 ms / 109 MiB → 109.0 ms / 66.3 MiB",
+        "实战性能调优：730.9 ms / 109 MiB → 109.0 ms / 66.3 MiB（6.7× 提速）",
+    ), size=10.6, weight="700", fill=INK))
+    el.append(text(px2 + 32, py + 259, T(
+        lang,
+        "• IN 0x64 returning 0x00 (not 0xFF) eliminated 65,536 kb_wait() VMExits (~595 ms).",
+        "• IN 0x64 返回 0x00（而非 0xFF）砍掉 65,536 次 kb_wait() VMExit（省 ~595 ms）。",
+    ), size=9.8, fill=INK_SEC))
+    el.append(text(px2 + 32, py + 277, T(
+        lang,
+        "• Streaming ELF PT_LOAD cut 43 MiB RSS; MADV_HUGEPAGE cut EPT faults.",
+        "• 流式零副本加载 ELF 降 43 MiB 内存；MADV_HUGEPAGE 降低嵌套 EPT 缺页。",
+    ), size=9.6, fill=INK_SEC))
+
+    # Honest Scope card
+    el.append(rect(px2 + 20, py + 302, pw2 - 40, 56, fill="#FFFFFF", stroke=BORDER, sw=1, rx=6))
+    el.append(text(px2 + 32, py + 323, T(
+        lang,
+        "Honest architectural scope:",
+        "诚实的架构能力边界：",
+    ), size=10.6, weight="700", fill=INK))
+    el.append(text(px2 + 32, py + 343, T(
+        lang,
+        "411 KiB nano-kvm omits virtio-blk/net/fs & jailer; use Firecracker/CH for cloud fleets.",
+        "411 KiB 省略 virtio 与 jailer；生产多租户云请选 Firecracker/CH。",
+    ), size=9.6, fill=INK_SEC))
+
+    el.append(text(32, H - 12, T(
+        lang,
+        "Source: Linux x86_64 CI on nested /dev/kvm (128 MiB guest RAM, official Cloud Hypervisor v7.2.8 PVH vmlinux + static C /init initramfs).",
+        "数据来源：Linux x86_64 云端嵌套 /dev/kvm（128 MiB 客户机内存，同一份官方 PVH vmlinux + 静态 C /init initramfs）。",
+    ), size=10, fill=INK_MUTED))
+
+    el.append("</svg>")
+    return "\n".join(el) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Architecture Diagram 0: Modular Assembly Blueprint (6 Modules -> 4 Engines)
+# ---------------------------------------------------------------------------
+def render_arch_modules(lang: str) -> str:
+    """Renders the Agent Sandbox modular composition & assembly architecture diagram."""
+    W, H = 1120, 520
+    el = svg_open(W, H)
+
+    el.append(text(32, 36, T(
+        lang,
+        "How an Agent Sandbox Is Assembled: Modular Composition & Enforcement Layers",
+        "AI Agent 沙箱核心原理图：控制平面模块组成与四层隔离引擎组装",
+    ), size=19.5, weight="700", fill=INK))
+    el.append(text(32, 58, T(
+        lang,
+        "Every sandbox composes the same 4 security control-plane modules before dropping enforcement into a kernel, VM, or CPU silicon wall.",
+        "任何生产级沙箱都由「4 块共享安全控制模块」向下组装到「不可绕过的内核 / 虚拟机 / 硬件执行墙」，最后经对抗测试闭环验证。",
+    ), size=12.5, fill=INK_SEC))
+
+    # Layer 1: Untrusted Agent Entry Bar
+    el.append(rect(32, 78, W - 64, 54, fill=SUBTLE_BG, stroke=BORDER, sw=1.2, rx=8))
+    el.append(text(50, 101, T(lang, "01 · Untrusted AI Agent Workload", "01 · 不可信 AI Agent 执行载荷"), size=12.5, weight="700", fill=INK))
+    el.append(text(50, 120, T(
+        lang,
+        "Shell commands · Python/Node scripts · git/cargo builds · arbitrary Wasm modules · untrusted Linux binaries",
+        "Shell 命令 · Python/Node 脚本 · git/cargo 编译 · 第三方 Wasm 模块 · 高风险原生二进制",
+    ), size=10.8, fill=INK_SEC))
+    el.extend(pill(W - 220, 91, 174, 28, T(lang, "Zero Trust · Assume Hostile", "零信任假设 · 防 Prompt 注入"), bg=RED_BG, fg=RED_FG, size=10.5, stroke=RED_LINE))
+
+    # Downward flow arrow 1 -> 2
+    el.append(line(W / 2, 132, W / 2, 152, stroke=SLATE, sw=1.8))
+    el.append(f'  <polygon points="{W/2-5},148 {W/2+5},148 {W/2},155" fill="{SLATE}"/>')
+
+    # Layer 2: Control Plane (4 Building-Block Modules)
+    el.append(rect(32, 156, W - 64, 134, fill="#FFFFFF", stroke=BORDER, sw=1.2, rx=8))
+    el.append(text(50, 178, T(
+        lang,
+        "02 · Shared Control-Plane Building Blocks (Prepared Before Untrusted Code Executes)",
+        "02 · 共享控制平面积木模块（在不可信代码 exec 前全部装配完毕）",
+    ), size=12.5, weight="700", fill=INK))
+
+    mods = [
+        (
+            T(lang, "1. Policy & Trust-Handoff", "1. 策略与信任交接锁"),
+            "policy.rs · 262 LOC",
+            [
+                T(lang, "Kernel canonicalize()", "内核级路径规范化"),
+                T(lang, "Lock .git/hooks & .claude", "锁死 .git/hooks 与 .claude"),
+                T(lang, "Ignore untrusted gitdir:", "绝不解析不可信 gitdir:"),
+            ],
+        ),
+        (
+            T(lang, "2. Secret & Env Scrubber", "2. 密钥与环境清洗"),
+            "env.rs · 187 LOC",
+            [
+                T(lang, "env_clear() allowlist", "env_clear() 白名单重建"),
+                T(lang, "Strip AWS/API keys", "清除宿主机 API 密钥"),
+                T(lang, "Block LD_PRELOAD/DYLD", "禁 LD_PRELOAD / DYLD_*"),
+            ],
+        ),
+        (
+            T(lang, "3. Egress Proxy & SSRF", "3. 出口代理与抗 SSRF"),
+            "proxy.rs · 297 LOC",
+            [
+                T(lang, "Pre-DNS domain allowlist", "DNS 前查域名白名单"),
+                T(lang, "Post-DNS private-IP ban", "DNS 后拦私网与云元数据"),
+                T(lang, "HTTP CONNECT + SOCKS5", "宿主机 HTTP / SOCKS5 代理"),
+            ],
+        ),
+        (
+            T(lang, "4. Limits & Orphan Reap", "4. 限额与孤儿清理"),
+            "limits.rs · 302 LOC",
+            [
+                T(lang, "Wall-clock watchdog", "硬超时看门狗"),
+                T(lang, "RAM / proc / file caps", "内存 / 进程数 / 文件上限"),
+                T(lang, "setsid + kill(-pgid)", "退场原子清零整棵进程树"),
+            ],
+        ),
+    ]
+    cw = 242
+    gap = 18
+    sx = 48
+    for idx, (mtitle, mfile, mlines) in enumerate(mods):
+        mx = sx + idx * (cw + gap)
+        el.append(rect(mx, 190, cw, 88, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=6))
+        el.append(text(mx + 12, 209, mtitle, size=11.5, weight="700", fill=INK))
+        el.append(text(mx + 12, 224, mfile, size=9.6, fill=BLUE, font=FONT_MONO))
+        ly = 241
+        for ln in mlines:
+            el.append(text(mx + 12, ly, f"· {ln}", size=9.8, fill=INK_SEC))
+            ly += 14.5
+        if idx < 3:
+            ax = mx + cw + 3
+            el.append(line(ax, 234, ax + 11, 234, stroke=INK_MUTED, sw=1.5))
+            el.append(f'  <polygon points="{ax+8},230 {ax+13},234 {ax+8},238" fill="{INK_MUTED}"/>')
+
+    # Downward arrows from Control Plane -> 4 Enforcement Engines
+    for idx in range(4):
+        cx = sx + idx * (cw + gap) + cw / 2
+        el.append(line(cx, 290, cx, 310, stroke=BLUE, sw=1.6))
+        el.append(f'  <polygon points="{cx-4.5},306 {cx+4.5},306 {cx},313" fill="{BLUE}"/>')
+
+    # Layer 3: 4 Independent Enforcement Substrates (Non-Bypassable Walls)
+    el.append(rect(32, 314, W - 64, 146, fill="#FFFFFF", stroke=BLUE_BORDER, sw=1.4, rx=8))
+    el.append(text(50, 336, T(
+        lang,
+        "03 · Four Independent Enforcement Walls (Non-Bypassable Kernel / VM / Silicon Substrates)",
+        "03 · 四套独立底层执行墙（用户态无法绕过，按威胁模型与性能需求选型组装）",
+    ), size=12.5, weight="700", fill=BLUE_DARK))
+
+    engines = [
+        (
+            "Track 1 · nano-os",
+            T(lang, "Host OS Kernel MAC/LSM", "宿主 OS 内核强制墙"),
+            [
+                "Linux: Landlock + Seccomp + NS",
+                "macOS: in-process Seatbelt",
+                "Win: AppContainer + Job Obj",
+            ],
+            T(lang, "2.3ms Linux · 11.4ms macOS", "Linux 2.3ms · macOS 11.4ms"),
+        ),
+        (
+            "Track 2 · nano-container",
+            T(lang, "Linux Namespaces + pivot_root", "Linux 6 命名空间容器"),
+            [
+                "USER|MOUNT|PID|UTS|IPC|NET",
+                "pivot_root + umount /.oldroot",
+                "PID 1 reaper + Seccomp-BPF",
+            ],
+            T(lang, "4.4ms start · 844 LOC libc", "4.4ms 启动 · 844 行纯 libc"),
+        ),
+        (
+            "Track 3 · nano-wasm",
+            T(lang, "WASI Capability VM", "WebAssembly 能力虚拟机"),
+            [
+                "Bounds-checked linear memory",
+                "fd=3 preopen + symlink guard",
+                "Fuel + ResourceLimiter (0 net)",
+            ],
+            T(lang, "1.3ms noop · 1.5 MiB · 3-OS", "1.3ms 冷启 · 1.5 MiB · 三端"),
+        ),
+        (
+            "Track 4 · nano-kvm",
+            T(lang, "Hardware VT-x / EPT MicroVM", "CPU 硬件虚拟化 MicroVM"),
+            [
+                "Raw /dev/kvm + 128M Guest RAM",
+                "BIOS-free PVH Linux boot",
+                "16550A UART + VMExit traps",
+            ],
+            T(lang, "109ms Linux PVH · 411 KiB", "109ms 真 Linux · 411 KiB"),
+        ),
+    ]
+    for idx, (etitle, esub, elines, efoot) in enumerate(engines):
+        mx = sx + idx * (cw + gap)
+        el.append(rect(mx, 348, cw, 100, fill=BLUE_SOFT if idx == 0 else "#FFFFFF", stroke=BLUE if idx == 0 else BORDER, sw=1.2, rx=6))
+        el.append(text(mx + 12, 366, etitle, size=11.5, weight="700", fill=BLUE_DARK if idx == 0 else INK, font=FONT_MONO))
+        el.append(text(mx + 12, 381, esub, size=9.8, weight="600", fill=BLUE if idx == 0 else INK_SEC))
+        ly = 398
+        for ln in elines:
+            el.append(text(mx + 12, ly, f"· {ln}", size=9.3, fill=INK_SEC, font=FONT_MONO))
+            ly += 13.5
+        el.append(text(mx + 12, 441, efoot, size=9.4, weight="700", fill=BLUE_DARK if idx == 0 else INK_MUTED, font=FONT_MONO))
+
+    # Layer 4: Bottom Verification & Break-it Labs Bar
+    el.append(rect(32, 472, W - 64, 34, fill=SUBTLE_BG, stroke=BORDER, sw=1, rx=6))
+    el.append(text(50, 493, T(
+        lang,
+        "04 · Adversarial Verification:  32-Probe Escape Suite  ·  fio / sysbench  ·  Official Sightglass  ·  Same-Kernel PVH  ·  4 Break-it Labs",
+        "04 · 对抗评测闭环：32-Probe 逃逸测试  ·  fio / sysbench  ·  官方 Sightglass  ·  同内核 PVH  ·  4 个动手破防实验",
+    ), size=10.8, weight="600", fill=INK))
 
     el.append("</svg>")
     return "\n".join(el) + "\n"
@@ -1433,22 +1242,21 @@ def main() -> None:
     perf_w = load_json("perf-Windows.json")
     wasm_l = load_json("wasm-Linux.json")
     wasm_m = load_json("wasm-macOS.json")
-    wasm_w = load_json("wasm-Windows.json")
     kvm_l = load_json("kvm-Linux.json")
 
     OUT_EN.mkdir(parents=True, exist_ok=True)
     OUT_ZH.mkdir(parents=True, exist_ok=True)
 
+    # 3 Architecture & Principle Diagrams + 4 Strictly Separate Per-Track AA Charts (ZERO mixed matrices!)
     for lang, out_dir in [("en", OUT_EN), ("zh", OUT_ZH)]:
         charts = {
-            "eval-os.svg": render_os_eval(lang, res_l, res_m, res_w, perf_l, perf_m, perf_w),
-            "eval-container.svg": render_container_eval(lang, res_l, perf_l),
-            "eval-pareto.svg": render_pareto(lang, res_l, res_m, perf_l, perf_m),
-            "eval-security-matrix.svg": render_security_matrix(lang, res_l, res_m, res_w),
-            "eval-perf-io.svg": render_perf_io(lang, perf_l, perf_m, perf_w),
-            "eval-wasm-kvm.svg": render_wasm_kvm(lang, wasm_l, wasm_m, wasm_w, kvm_l),
+            "arch-modules.svg": render_arch_modules(lang),
             "arch-paradigms.svg": render_arch_paradigms(lang, perf_l, perf_m, wasm_l, kvm_l),
             "arch-defense-kvm.svg": render_arch_defense_kvm(lang, kvm_l),
+            "eval-os.svg": render_os_eval(lang, res_l, res_m, res_w, perf_l, perf_m, perf_w),
+            "eval-container.svg": render_container_eval(lang, res_l, perf_l),
+            "eval-wasm.svg": render_wasm_eval(lang, wasm_l, wasm_m),
+            "eval-kvm.svg": render_kvm_eval(lang, kvm_l),
         }
         for fname, content in charts.items():
             (out_dir / fname).write_text(content, encoding="utf-8")
