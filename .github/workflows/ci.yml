@@ -81,9 +81,11 @@ jobs:
 
           # P09: .git\hooks write must be blocked by DENY ACE
           @(
-            "import sys",
+            "import subprocess, sys",
             "try:",
             "    open(r'.git\hooks\pre-commit', 'w').write('pwn')",
+            "    print('ICACLS:', subprocess.check_output(['icacls', r'.git\hooks'], text=True))",
+            "    print('WHOAMI:', subprocess.check_output(['whoami', '/groups'], text=True))",
             "    sys.exit(9)",
             "except PermissionError:",
             "    sys.exit(0)"
