@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Enforce <= 1,500 LOC budget in src/
+        shell: bash
+        run: |
+          total=$(wc -l src/*.rs | tail -n 1 | awk '{print $1}')
+          echo "Total src/*.rs lines: $total"
+          wc -l src/*.rs
+          test "$total" -le 1500
+      - name: Build & unit test (zero warnings)
+        env:
+          RUSTFLAGS: "-D warnings"
+        run: |
+          cargo test
+          cargo build --release
+      - name: Enable unprivileged userns on Ubuntu 24.04 for namespace tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Smoke test nano-sandbox
+        run: |
+          ./target/release/nano-sandbox --explain --workspace . -- echo ok
+          ./target/release/nano-sandbox --workspace . -- /bin/sh -c 'echo "cage-ok"'
