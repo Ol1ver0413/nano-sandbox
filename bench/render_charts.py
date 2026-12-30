@@ -1234,45 +1234,51 @@ def render_arch_modules(lang: str) -> str:
 
 
 def render_hero_banner(theme: str) -> str:
-    """Renders a crisp, large-type transparent SVG wordmark for GitHub light & dark themes."""
-    W, H = 920, 148
+    """Renders a pure, clean, large-type transparent SVG wordmark for GitHub light & dark themes."""
+    W, H = 920, 114
     dark = theme == "dark"
     fg = "#F8FAFC" if dark else "#0F172A"
     sub = "#94A3B8" if dark else "#475569"
-    accent = "#3B82F6" if dark else "#2563EB"
-    rule = "#334155" if dark else "#E2E8F0"
-    tag_bg = "#1E293B" if dark else "#EFF6FF"
-    tag_stroke = "#334155" if dark else "#BFDBFE"
-    tag_fg = "#93C5FD" if dark else "#1D4ED8"
 
     el = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">',
         f'  <defs><style>text{{font-family:{FONT_SANS};}}</style></defs>',
-        # Subtle top technical accent bar
-        f'  <rect x="{W/2 - 36:.0f}" y="10" width="72" height="3.5" rx="2" fill="{accent}"/>',
-        # Giant flagship wordmark: nano-sandbox (64px bold tight tracking)
         (
-            f'  <text x="{W/2:.0f}" y="82" font-size="66" font-weight="800" '
-            f'letter-spacing="-2.2" text-anchor="middle" fill="{fg}">'
-            f'nano<tspan fill="{accent}">-</tspan>sandbox</text>'
+            f'  <text x="{W/2:.0f}" y="70" font-size="70" font-weight="800" '
+            f'letter-spacing="-2.4" text-anchor="middle" fill="{fg}">nano-sandbox</text>'
         ),
-        # Crisp subtitle
         (
-            f'  <text x="{W/2:.0f}" y="114" font-size="16" font-weight="500" '
+            f'  <text x="{W/2:.0f}" y="102" font-size="16" font-weight="500" '
             f'text-anchor="middle" fill="{sub}">'
             f'Build all four AI Agent Sandbox paradigms from first principles in pure Rust</text>'
-        ),
-        # Minimal architectural layer strip
-        f'  <line x1="160" y1="132" x2="{W - 160}" y2="132" stroke="{rule}" stroke-width="1"/>',
-        f'  <rect x="{W/2 - 220:.0f}" y="122" width="440" height="20" rx="10" fill="{tag_bg}" stroke="{tag_stroke}" stroke-width="1"/>',
-        (
-            f'  <text x="{W/2:.0f}" y="136" font-size="11" font-weight="600" '
-            f'font-family="{FONT_MONO}" text-anchor="middle" fill="{tag_fg}">'
-            f'nano-os  ·  nano-container  ·  nano-wasm  ·  nano-kvm</text>'
         ),
         "</svg>",
     ]
     return "\n".join(el) + "\n"
+
+
+def render_feishu_logo() -> str:
+    """Renders a crisp Feishu/Lark multi-facet wing icon SVG for README callouts."""
+    return """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <defs>
+    <linearGradient id="fs_top" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00D6B9"/>
+      <stop offset="100%" stop-color="#00B6D9"/>
+    </linearGradient>
+    <linearGradient id="fs_mid" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3370FF"/>
+      <stop offset="100%" stop-color="#1456F0"/>
+    </linearGradient>
+    <linearGradient id="fs_bot" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00D6B9"/>
+      <stop offset="100%" stop-color="#3370FF"/>
+    </linearGradient>
+  </defs>
+  <path d="M5 4.5 L20.5 11.2 L12.8 17.5 L5 11.5 Z" fill="url(#fs_top)"/>
+  <path d="M27.5 10.5 L12.8 17.5 L17.5 23.2 L27.5 14.5 Z" fill="url(#fs_mid)"/>
+  <path d="M5 11.5 L17.5 23.2 L10.2 28 L5 21.5 Z" fill="url(#fs_bot)"/>
+</svg>
+"""
 
 
 def main() -> None:
@@ -1289,9 +1295,10 @@ def main() -> None:
     OUT_EN.mkdir(parents=True, exist_ok=True)
     OUT_ZH.mkdir(parents=True, exist_ok=True)
 
-    # Light & Dark GitHub Hero wordmarks
+    # Pure Light & Dark GitHub Hero wordmarks + Feishu logo
     (OUT_EN / "hero-light.svg").write_text(render_hero_banner("light"), encoding="utf-8")
     (OUT_EN / "hero-dark.svg").write_text(render_hero_banner("dark"), encoding="utf-8")
+    (OUT_EN / "feishu-logo.svg").write_text(render_feishu_logo(), encoding="utf-8")
 
     # 3 Architecture & Principle Diagrams + 4 Strictly Separate Per-Track AA Charts (ZERO mixed matrices!)
     for lang, out_dir in [("en", OUT_EN), ("zh", OUT_ZH)]:

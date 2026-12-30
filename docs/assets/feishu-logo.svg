@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <defs>
+    <linearGradient id="fs_top" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00D6B9"/>
+      <stop offset="100%" stop-color="#00B6D9"/>
+    </linearGradient>
+    <linearGradient id="fs_mid" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3370FF"/>
+      <stop offset="100%" stop-color="#1456F0"/>
+    </linearGradient>
+    <linearGradient id="fs_bot" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00D6B9"/>
+      <stop offset="100%" stop-color="#3370FF"/>
+    </linearGradient>
+  </defs>
+  <path d="M5 4.5 L20.5 11.2 L12.8 17.5 L5 11.5 Z" fill="url(#fs_top)"/>
+  <path d="M27.5 10.5 L12.8 17.5 L17.5 23.2 L27.5 14.5 Z" fill="url(#fs_mid)"/>
+  <path d="M5 11.5 L17.5 23.2 L10.2 28 L5 21.5 Z" fill="url(#fs_bot)"/>
+</svg>
