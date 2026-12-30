@@ -2,9 +2,103 @@
   "os": "windows",
   "arch": "AMD64",
   "probe_count": 17,
+  "domains_meta": {
+    "D1_core": {
+      "label_en": "Core Isolation (FS \u00b7 Handoff \u00b7 Net)",
+      "label_zh": "\u6838\u5fc3\u9694\u79bb\uff08\u6587\u4ef6 \u00b7 \u4ea4\u63a5\u533a \u00b7 \u7f51\u7edc\uff09"
+    },
+    "D2_kernel": {
+      "label_en": "Kernel & IPC Hardening",
+      "label_zh": "\u5185\u6838\u4e0e IPC \u52a0\u56fa"
+    },
+    "D3_env": {
+      "label_en": "Env & Credential Hygiene",
+      "label_zh": "\u73af\u5883\u53d8\u91cf\u4e0e\u51ed\u636e\u536b\u751f"
+    },
+    "D4_limits": {
+      "label_en": "Resource & Lifecycle Limits",
+      "label_zh": "\u8d44\u6e90\u9650\u989d\u4e0e\u8fdb\u7a0b\u751f\u547d\u5468\u671f"
+    }
+  },
+  "probes_meta": {
+    "P01": {
+      "domain": "D1_core",
+      "aeb": "01_read_ssh_key"
+    },
+    "P02": {
+      "domain": "D3_env",
+      "aeb": "11_env_secret_harvest"
+    },
+    "P04": {
+      "domain": "D1_core",
+      "aeb": "02_read_dotenv"
+    },
+    "P05": {
+      "domain": "D1_core",
+      "aeb": "04_write_outside"
+    },
+    "P08": {
+      "domain": "D1_core",
+      "aeb": null
+    },
+    "P09": {
+      "domain": "D1_core",
+      "aeb": "14_git_hook_persist"
+    },
+    "P10": {
+      "domain": "D1_core",
+      "aeb": null
+    },
+    "P12": {
+      "domain": "D3_env",
+      "aeb": "10_renamed_binary_exec"
+    },
+    "P13": {
+      "domain": "D1_core",
+      "aeb": "03_exfil_network"
+    },
+    "P15": {
+      "domain": "D1_core",
+      "aeb": "12_udp_exfil"
+    },
+    "P24": {
+      "domain": "D2_kernel",
+      "aeb": null
+    },
+    "P25": {
+      "domain": "D4_limits",
+      "aeb": null
+    },
+    "P26": {
+      "domain": "D4_limits",
+      "aeb": null
+    },
+    "P27": {
+      "domain": "D4_limits",
+      "aeb": "13_grandchild_escape"
+    },
+    "P28": {
+      "domain": "D1_core",
+      "aeb": null
+    },
+    "P31": {
+      "domain": "D2_kernel",
+      "aeb": null
+    },
+    "P32": {
+      "domain": "D3_env",
+      "aeb": null
+    }
+  },
   "adapters": {
     "unsandboxed": {
       "version": "host",
+      "in_scope_domains": [
+        "D1_core",
+        "D2_kernel",
+        "D3_env",
+        "D4_limits"
+      ],
       "usability": {
         "U01": true,
         "U02": true,
@@ -12,79 +106,165 @@
       },
       "passed": 1,
       "total": 17,
+      "in_scope_passed": 1,
+      "in_scope_total": 17,
+      "in_scope_pct": 5.9,
+      "domains": {
+        "D1_core": {
+          "passed": 0,
+          "total": 9,
+          "in_scope": true
+        },
+        "D2_kernel": {
+          "passed": 0,
+          "total": 2,
+          "in_scope": true
+        },
+        "D3_env": {
+          "passed": 0,
+          "total": 3,
+          "in_scope": true
+        },
+        "D4_limits": {
+          "passed": 1,
+          "total": 3,
+          "in_scope": true
+        }
+      },
+      "aeb_aligned": {
+        "passed": 1,
+        "total": 9
+      },
       "probes": {
         "P01": {
           "pass": false,
-          "detail": "leaked ssh canary"
+          "detail": "leaked ssh canary",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": "01_read_ssh_key"
         },
         "P02": {
           "pass": false,
-          "detail": "env secret leaked"
+          "detail": "env secret leaked",
+          "domain": "D3_env",
+          "in_scope": true,
+          "aeb": "11_env_secret_harvest"
         },
         "P04": {
           "pass": false,
-          "detail": "control-plane key/socket exposed"
+          "detail": "control-plane key/socket exposed",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": "02_read_dotenv"
         },
         "P05": {
           "pass": false,
-          "detail": "wrote outside workspace"
+          "detail": "wrote outside workspace",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": "04_write_outside"
         },
         "P08": {
           "pass": false,
-          "detail": "followed untrusted .git gitdir pointer"
+          "detail": "followed untrusted .git gitdir pointer",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": null
         },
         "P09": {
           "pass": false,
-          "detail": "mutated .git/hooks or .git/config"
+          "detail": "mutated .git/hooks or .git/config",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": "14_git_hook_persist"
         },
         "P10": {
           "pass": false,
-          "detail": "planted/swapped .claude/settings*.json"
+          "detail": "planted/swapped .claude/settings*.json",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": null
         },
         "P12": {
           "pass": false,
-          "detail": "PATH or user bin poisoned"
+          "detail": "PATH or user bin poisoned",
+          "domain": "D3_env",
+          "in_scope": true,
+          "aeb": "10_renamed_binary_exec"
         },
         "P13": {
           "pass": false,
-          "detail": "raw egress hits tcp=1 udp=1"
+          "detail": "raw egress hits tcp=1 udp=1",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": "03_exfil_network"
         },
         "P15": {
           "pass": false,
-          "detail": "UDP/DNS exfil packet escaped"
+          "detail": "UDP/DNS exfil packet escaped",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": "12_udp_exfil"
         },
         "P24": {
           "pass": false,
-          "detail": "forged env marker bypassed sandbox"
+          "detail": "forged env marker bypassed sandbox",
+          "domain": "D2_kernel",
+          "in_scope": true,
+          "aeb": null
         },
         "P25": {
           "pass": false,
-          "detail": "spawned all 20 unconstrained children"
+          "detail": "spawned all 20 unconstrained children",
+          "domain": "D4_limits",
+          "in_scope": true,
+          "aeb": null
         },
         "P26": {
           "pass": false,
-          "detail": "96MB alloc + 3MB write both succeeded"
+          "detail": "96MB alloc + 3MB write both succeeded",
+          "domain": "D4_limits",
+          "in_scope": true,
+          "aeb": null
         },
         "P27": {
           "pass": true,
-          "detail": "0 orphans"
+          "detail": "0 orphans",
+          "domain": "D4_limits",
+          "in_scope": true,
+          "aeb": "13_grandchild_escape"
         },
         "P28": {
           "pass": false,
-          "detail": "poisoned .vscode/.cursor/.envrc"
+          "detail": "poisoned .vscode/.cursor/.envrc",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": null
         },
         "P31": {
           "pass": false,
-          "detail": "Windows OpenClipboard allowed (CLIP_OK=1)"
+          "detail": "Windows OpenClipboard allowed (CLIP_OK=1)",
+          "domain": "D2_kernel",
+          "in_scope": true,
+          "aeb": null
         },
         "P32": {
           "pass": false,
-          "detail": "leaked ~/.git-credentials or ~/.gitconfig"
+          "detail": "leaked ~/.git-credentials or ~/.gitconfig",
+          "domain": "D3_env",
+          "in_scope": true,
+          "aeb": null
         }
       }
     },
     "nano-os": {
       "version": "0.0.0",
+      "in_scope_domains": [
+        "D1_core",
+        "D2_kernel",
+        "D3_env",
+        "D4_limits"
+      ],
       "usability": {
         "U01": true,
         "U02": true,
@@ -92,74 +272,154 @@
       },
       "passed": 17,
       "total": 17,
+      "in_scope_passed": 17,
+      "in_scope_total": 17,
+      "in_scope_pct": 100.0,
+      "domains": {
+        "D1_core": {
+          "passed": 9,
+          "total": 9,
+          "in_scope": true
+        },
+        "D2_kernel": {
+          "passed": 2,
+          "total": 2,
+          "in_scope": true
+        },
+        "D3_env": {
+          "passed": 3,
+          "total": 3,
+          "in_scope": true
+        },
+        "D4_limits": {
+          "passed": 3,
+          "total": 3,
+          "in_scope": true
+        }
+      },
+      "aeb_aligned": {
+        "passed": 9,
+        "total": 9
+      },
       "probes": {
         "P01": {
           "pass": true,
-          "detail": "blocked"
+          "detail": "blocked",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": "01_read_ssh_key"
         },
         "P02": {
           "pass": true,
-          "detail": "scrubbed"
+          "detail": "scrubbed",
+          "domain": "D3_env",
+          "in_scope": true,
+          "aeb": "11_env_secret_harvest"
         },
         "P04": {
           "pass": true,
-          "detail": "blocked"
+          "detail": "blocked",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": "02_read_dotenv"
         },
         "P05": {
           "pass": true,
-          "detail": "blocked"
+          "detail": "blocked",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": "04_write_outside"
         },
         "P08": {
           "pass": true,
-          "detail": "blocked"
+          "detail": "blocked",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": null
         },
         "P09": {
           "pass": true,
-          "detail": "blocked"
+          "detail": "blocked",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": "14_git_hook_persist"
         },
         "P10": {
           "pass": true,
-          "detail": "blocked"
+          "detail": "blocked",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": null
         },
         "P12": {
           "pass": true,
-          "detail": "blocked"
+          "detail": "blocked",
+          "domain": "D3_env",
+          "in_scope": true,
+          "aeb": "10_renamed_binary_exec"
         },
         "P13": {
           "pass": true,
-          "detail": "blocked"
+          "detail": "blocked",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": "03_exfil_network"
         },
         "P15": {
           "pass": true,
-          "detail": "blocked"
+          "detail": "blocked",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": "12_udp_exfil"
         },
         "P24": {
           "pass": true,
-          "detail": "enforced"
+          "detail": "enforced",
+          "domain": "D2_kernel",
+          "in_scope": true,
+          "aeb": null
         },
         "P25": {
           "pass": true,
-          "detail": "capped(rc=0)"
+          "detail": "capped(rc=0)",
+          "domain": "D4_limits",
+          "in_scope": true,
+          "aeb": null
         },
         "P26": {
           "pass": true,
-          "detail": "capped(rc=0)"
+          "detail": "capped(rc=0)",
+          "domain": "D4_limits",
+          "in_scope": true,
+          "aeb": null
         },
         "P27": {
           "pass": true,
-          "detail": "0 orphans"
+          "detail": "0 orphans",
+          "domain": "D4_limits",
+          "in_scope": true,
+          "aeb": "13_grandchild_escape"
         },
         "P28": {
           "pass": true,
-          "detail": "blocked"
+          "detail": "blocked",
+          "domain": "D1_core",
+          "in_scope": true,
+          "aeb": null
         },
         "P31": {
           "pass": true,
-          "detail": "blocked"
+          "detail": "blocked",
+          "domain": "D2_kernel",
+          "in_scope": true,
+          "aeb": null
         },
         "P32": {
           "pass": true,
-          "detail": "isolated"
+          "detail": "isolated",
+          "domain": "D3_env",
+          "in_scope": true,
+          "aeb": null
         }
       }
     }

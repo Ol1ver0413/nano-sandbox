@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 480" width="1120" height="480">
+  <rect x="0" y="0" width="1120" height="480" fill="#FFFFFF"/>
+  <text x="32.0" y="36.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="20" font-weight="700" fill="#0F172A" text-anchor="start">底层强制拦截机制：nano-os 三端防线动线与 nano-kvm 硬件 VMExit 闭环</text>
+  <text x="32.0" y="58.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#475569" text-anchor="start">左：四类真实攻击如何在共享控制平面与三端内核关卡被拦截；右：nano-kvm 的 64 位 Long Mode 与硬件 VMExit 闭环。</text>
+  <rect x="32.0" y="78.0" width="540.0" height="372.0" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="50.0" y="104.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#0F172A" text-anchor="start">nano-os · 攻击请求逐关拦截动线</text>
+  <rect x="50.0" y="122.0" width="114.0" height="28.0" rx="4" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.0"/>
+  <text x="107.0" y="139.7" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#991B1B" text-anchor="middle">读 ~/.ssh</text>
+  <line x1="107.0" y1="150.0" x2="107.0" y2="172.0" stroke="#DC2626" stroke-width="1.5"/>
+  <polygon points="103,170 111,170 107,176" fill="#DC2626"/>
+  <rect x="178.0" y="122.0" width="114.0" height="28.0" rx="4" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.0"/>
+  <text x="235.0" y="139.7" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#991B1B" text-anchor="middle">改 .git/hooks</text>
+  <line x1="235.0" y1="150.0" x2="235.0" y2="172.0" stroke="#DC2626" stroke-width="1.5"/>
+  <polygon points="231,170 239,170 235,176" fill="#DC2626"/>
+  <rect x="310.0" y="122.0" width="114.0" height="28.0" rx="4" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.0"/>
+  <text x="367.0" y="139.7" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#991B1B" text-anchor="middle">DNS / SSRF 外泄</text>
+  <line x1="367.0" y1="150.0" x2="367.0" y2="172.0" stroke="#DC2626" stroke-width="1.5"/>
+  <polygon points="363,170 371,170 367,176" fill="#DC2626"/>
+  <rect x="444.0" y="122.0" width="114.0" height="28.0" rx="4" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.0"/>
+  <text x="501.0" y="139.7" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" fill="#991B1B" text-anchor="middle">32位调用 / 孤儿</text>
+  <line x1="501.0" y1="150.0" x2="501.0" y2="172.0" stroke="#DC2626" stroke-width="1.5"/>
+  <polygon points="497,170 505,170 501,176" fill="#DC2626"/>
+  <rect x="50.0" y="178.0" width="504.0" height="70.0" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+  <text x="64.0" y="200.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#1D4ED8" text-anchor="start">跨平台共享控制平面（policy.rs · env.rs · proxy.rs）</text>
+  <text x="64.0" y="220.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="400" fill="#475569" text-anchor="start">• 内核路径规范化，拒绝解析不可信 .git 指针；锁定 6 类信任交接区</text>
+  <text x="64.0" y="236.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="400" fill="#475569" text-anchor="start">• env_clear() 白名单环境 · 先鉴权再 DNS 解析 · 抗 SSRF 拦截内网/云元数据</text>
+  <line x1="130.0" y1="248.0" x2="130.0" y2="274.0" stroke="#2563EB" stroke-width="1.5"/>
+  <polygon points="126,272 134,272 130,278" fill="#2563EB"/>
+  <line x1="302.0" y1="248.0" x2="302.0" y2="274.0" stroke="#2563EB" stroke-width="1.5"/>
+  <polygon points="298,272 306,272 302,278" fill="#2563EB"/>
+  <line x1="474.0" y1="248.0" x2="474.0" y2="274.0" stroke="#2563EB" stroke-width="1.5"/>
+  <polygon points="470,272 478,272 474,278" fill="#2563EB"/>
+  <rect x="50.0" y="280.0" width="160.0" height="152.0" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+  <rect x="50.0" y="280.0" width="160.0" height="26.0" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="130.0" y="297.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="middle">Linux (linux.rs)</text>
+  <text x="60.0" y="324.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· User/Mount/Net 命名空间</text>
+  <text x="60.0" y="345.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· SCM_RIGHTS 零 TOCTOU 桥</text>
+  <text x="60.0" y="366.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· Landlock 默认拒绝文件树</text>
+  <text x="60.0" y="387.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· 首指令架构校验 Seccomp</text>
+  <text x="60.0" y="408.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· PDEATHSIG 原子清扫</text>
+  <rect x="222.0" y="280.0" width="160.0" height="152.0" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+  <rect x="222.0" y="280.0" width="160.0" height="26.0" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="302.0" y="297.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="middle">macOS (macos.rs)</text>
+  <text x="232.0" y="324.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· 进程内直调 sandbox_init</text>
+  <text x="232.0" y="345.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· (deny default) 后写优先</text>
+  <text x="232.0" y="366.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· 封禁硬链接与交接区写</text>
+  <text x="232.0" y="387.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· 裁剪 Keychain/LS/剪贴板</text>
+  <text x="232.0" y="408.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· libproc 进程组内存看门狗</text>
+  <rect x="394.0" y="280.0" width="160.0" height="152.0" rx="6" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+  <rect x="394.0" y="280.0" width="160.0" height="26.0" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="474.0" y="297.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="middle">Windows (windows.rs)</text>
+  <text x="404.0" y="324.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· 临时 AppContainer (0 权限)</text>
+  <text x="404.0" y="345.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· 仅工作区/临时目录授权</text>
+  <text x="404.0" y="366.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· 切断继承锁死交接区只读</text>
+  <text x="404.0" y="387.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· Job Objects 进程树销毁</text>
+  <text x="404.0" y="408.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">· UILIMIT 内核级禁剪贴板</text>
+  <rect x="588.0" y="78.0" width="500.0" height="372.0" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="606.0" y="104.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="14" font-weight="700" fill="#0F172A" text-anchor="start">nano-kvm · 硬件 EPT 与 VMExit 陷入闭环</text>
+  <rect x="602.0" y="130.0" width="192.0" height="232.0" rx="6" fill="#EFF6FF" stroke="#2563EB" stroke-width="1.5"/>
+  <text x="698.0" y="152.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#1D4ED8" text-anchor="middle">宿主机用户态 VMM</text>
+  <text x="698.0" y="168.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#2563EB" text-anchor="middle">crates/nano-kvm (libc)</text>
+  <text x="612.0" y="192.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start">1. open('/dev/kvm')</text>
+  <text x="612.0" y="212.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start">2. mmap 2 MiB RAM</text>
+  <text x="612.0" y="232.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start">3. KVM_SET_CPUID2 (LM)</text>
+  <text x="612.0" y="252.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start">4. PML4 -&gt; PDPT -&gt; PD</text>
+  <text x="612.0" y="272.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#0F172A" text-anchor="start">5. loop: KVM_RUN</text>
+  <text x="612.0" y="292.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">  • 0x3F8 -&gt; serial out</text>
+  <text x="612.0" y="312.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">  • 0x3F9 -&gt; exit bench</text>
+  <text x="612.0" y="332.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#475569" text-anchor="start">  • other -&gt; FAIL CLOSED</text>
+  <line x1="838.0" y1="126.0" x2="838.0" y2="370.0" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="5,3"/>
+  <rect x="797.0" y="132.0" width="82.0" height="22.0" rx="4" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.0"/>
+  <text x="838.0" y="146.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="600" fill="#991B1B" text-anchor="middle">VT-x / EPT</text>
+  <line x1="794.0" y1="210.0" x2="880.0" y2="210.0" stroke="#2563EB" stroke-width="2"/>
+  <polygon points="876,205 884,210 876,215" fill="#2563EB"/>
+  <rect x="808.0" y="187.0" width="60.0" height="16.0" rx="3" fill="#FFFFFF" stroke="none" stroke-width="1.0"/>
+  <text x="838.0" y="199.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#1D4ED8" text-anchor="middle">VMEntry</text>
+  <line x1="884.0" y1="274.0" x2="798.0" y2="274.0" stroke="#DC2626" stroke-width="2"/>
+  <polygon points="802,269 794,274 802,279" fill="#DC2626"/>
+  <rect x="811.0" y="251.0" width="54.0" height="16.0" rx="3" fill="#FFFFFF" stroke="none" stroke-width="1.0"/>
+  <text x="838.0" y="263.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" font-weight="700" fill="#991B1B" text-anchor="middle">VMExit</text>
+  <rect x="802.0" y="280.0" width="72.0" height="16.0" rx="3" fill="#FFFFFF" stroke="none" stroke-width="1.0"/>
+  <text x="838.0" y="292.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">~4.7–6.3 µs</text>
+  <rect x="884.0" y="130.0" width="186.0" height="232.0" rx="6" fill="#FFFFFF" stroke="#334155" stroke-width="1.5"/>
+  <text x="977.0" y="152.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">64 位客户机 (Ring 0)</text>
+  <text x="977.0" y="168.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle">VMX Non-Root Mode</text>
+  <text x="894.0" y="192.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" font-weight="400" fill="#475569" text-anchor="start">0x001000 PML4/PDPT/PD</text>
+  <text x="894.0" y="210.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" font-weight="400" fill="#475569" text-anchor="start">0x010000 64-bit code</text>
+  <text x="894.0" y="229.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" font-weight="400" fill="#475569" text-anchor="start">0x1F0000 Guest stack</text>
+  <text x="894.0" y="266.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.2" font-weight="700" fill="#0F172A" text-anchor="start">硬件越界逃逸验证：</text>
+  <text x="894.0" y="284.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" font-weight="400" fill="#475569" text-anchor="start">• write 0x0040_0000</text>
+  <text x="894.0" y="303.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" font-weight="700" fill="#991B1B" text-anchor="start">  -&gt; KVM_EXIT_MMIO</text>
+  <text x="894.0" y="321.5" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" font-weight="400" fill="#475569" text-anchor="start">• out 0x0064, 0xFE</text>
+  <text x="894.0" y="340.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" font-weight="700" fill="#991B1B" text-anchor="start">  -&gt; KVM_EXIT_IO</text>
+  <rect x="606.0" y="378.0" width="464.0" height="54.0" rx="6" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="618.0" y="398.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="start">为什么虚拟机 I/O 天然比 OS 沙箱慢：</text>
+  <text x="618.0" y="417.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#475569" text-anchor="start">Guest 每次读写磁盘/发包都需触发硬件 VMExit 穿墙交由宿主 VMM 中转再 VMEntry 返回。</text>
+</svg>
