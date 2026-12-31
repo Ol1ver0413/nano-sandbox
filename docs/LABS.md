@@ -1,5 +1,7 @@
 # Break-it Labs: 4 Five-Minute Sandbox Escape & Performance Experiments
 
+> **Language**: **English** · [简体中文](LABS_ZH.md)
+
 Reading a sandbox implementation tells you *what* the code does; **removing one load-bearing line and watching the escape happen** teaches you *why* that line can never be replaced by a userspace `if`-check.
 
 Every lab below takes ~5 minutes: run the secure baseline → sabotage 1–3 exact lines → witness the live escape or performance collapse → revert cleanly with `git checkout`.

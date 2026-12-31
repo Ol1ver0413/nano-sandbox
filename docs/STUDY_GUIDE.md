@@ -1,5 +1,7 @@
 # Agent Sandbox Engineering Study Guide
 
+> **Language**: **English** · [简体中文](STUDY_GUIDE_ZH.md)
+
 A bottom-up textbook for three readers at once:
 - **Beginners**: understand *why* userspace checks fail and what 6 building blocks make a real sandbox.
 - **Agent Infra Engineers**: trace how those 6 blocks assemble cleanly onto OS kernels, Linux containers, WebAssembly VMs, and hardware KVM MicroVMs.

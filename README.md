@@ -8,17 +8,18 @@
 
 <br/>
 
-[![Rust 2021](https://img.shields.io/badge/Rust-2021-18181B?style=flat-square)](Cargo.toml)
-[![Platforms](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%7C%20Windows-18181B?style=flat-square)](#try-it-in-30-seconds)
-[![Pure libc](https://img.shields.io/badge/Kernel%20%26%20KVM-Pure%20libc-18181B?style=flat-square)](#architecture--modular-composition)
-[![4 Paradigms](https://img.shields.io/badge/Isolation-4%20Layers-2563EB?style=flat-square)](#per-paradigm-industry-benchmarks)
+[![Rust 2021](https://img.shields.io/badge/Rust-2021-C2410C?style=flat-square&labelColor=27272A)](Cargo.toml)
+[![Platforms](https://img.shields.io/badge/OS-Linux%20%7C%20macOS%20%7C%20Windows-047857?style=flat-square&labelColor=27272A)](#try-it-in-30-seconds)
+[![Pure libc](https://img.shields.io/badge/Kernel%20%26%20KVM-Pure%20libc-6D28D9?style=flat-square&labelColor=27272A)](#architecture--modular-composition)
+[![4 Paradigms](https://img.shields.io/badge/Isolation-4%20Layers-B45309?style=flat-square&labelColor=27272A)](#per-paradigm-industry-benchmarks)
 
 <p>
   <a href="#architecture--modular-composition"><b>Architecture &amp; Modules</b></a> &nbsp;·&nbsp;
   <a href="#try-it-in-30-seconds"><b>Try in 30s</b></a> &nbsp;·&nbsp;
   <a href="#per-paradigm-industry-benchmarks"><b>Benchmarks</b></a> &nbsp;·&nbsp;
   <a href="docs/STUDY_GUIDE.md"><b>Study Guide</b></a> &nbsp;·&nbsp;
-  <a href="docs/LABS.md"><b>Break-it Labs</b></a>
+  <a href="docs/LABS.md"><b>Break-it Labs</b></a> &nbsp;·&nbsp;
+  <a href="README_ZH.md"><b>简体中文</b></a>
 </p>
 
 <p>
@@ -235,7 +236,8 @@ Compared strictly against KVM VMM peers (`Cloud Hypervisor v55.0`, `QEMU-KVM 8.2
 
 | Resource | Best For | Link |
 | :--- | :--- | :--- |
-| **飞书中文手把手教程** | 从零理解原理 → 逐模块手搓组装 → 课后破防作业 + 12 道面试真题（含 7 张实景图解） | [**打开飞书云文档 →**](https://icnuvcafo3b9.feishu.cn/docx/T7dDdzuugoaYKQx1L7pcO7d3n6f) |
-| **Study Guide (EN)** | Layer-0 mental models, 14-term glossary, 3-day code roadmap & 12 Staff interview Q&As | [`docs/STUDY_GUIDE.md`](docs/STUDY_GUIDE.md) |
-| **4 Break-it Labs** | Sabotage 1 line of defense, witness the live escape or 600 ms cliff, revert cleanly | [`docs/LABS.md`](docs/LABS.md) |
+| **飞书中文手把手教程** | 从零理解原理 → 逐模块手搓组装（对应源码 `Ch 0`–`Ch K3`）→ 课后破防作业 + 12 道面试真题 | [**打开飞书云文档 →**](https://icnuvcafo3b9.feishu.cn/docx/T7dDdzuugoaYKQx1L7pcO7d3n6f) |
+| **Study Guide (EN / 中文)** | Layer-0 mental models, 14-term glossary, 3-day code roadmap & 12 Staff interview Q&As | [`docs/STUDY_GUIDE.md`](docs/STUDY_GUIDE.md) · [`docs/STUDY_GUIDE_ZH.md`](docs/STUDY_GUIDE_ZH.md) |
+| **4 Break-it Labs (EN / 中文)** | Sabotage 1 line of defense, witness the live escape or 600 ms cliff, revert cleanly | [`docs/LABS.md`](docs/LABS.md) · [`docs/LABS_ZH.md`](docs/LABS_ZH.md) |
+| **中文主页 (README)** | Complete Chinese repository homepage with localized architecture & benchmark charts | [`README_ZH.md`](README_ZH.md) |
 | **Vulnerability Catalog & Raw Data** | Real 2025–2026 CVEs mapped to probes `P01–P32` + raw 3-OS CI JSON telemetry | [`catalog/VULNERABILITY_CATALOG.md`](catalog/VULNERABILITY_CATALOG.md) · [`bench/data/`](bench/data/) |
