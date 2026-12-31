@@ -72,7 +72,7 @@ pub fn run(policy: Policy) -> Result<u8, String> {
     let mut ac = AppContainerGuard::create(&policy)?;
 
     // Start host allowlist proxy ONLY when `--allow-host` is explicitly configured.
-    let _proxy = if !policy.allow_hosts.is_empty() {
+    let proxy = if !policy.allow_hosts.is_empty() {
         let h = ProxyHandle::start_loopback(Arc::clone(&policy))
             .map_err(|e| format!("proxy start: {e}"))?;
         ac.enable_loopback_exempt();
@@ -80,7 +80,7 @@ pub fn run(policy: Policy) -> Result<u8, String> {
     } else {
         None
     };
-    let proxy_url = _proxy.as_ref().map(|p| format!("http://127.0.0.1:{}", p.port));
+    let proxy_url = proxy.as_ref().map(|p| format!("http://127.0.0.1:{}", p.port));
     let clean_env = build_clean_env(&policy, proxy_url.as_deref());
 
     // Grant minimal NTFS ACLs to our ephemeral AppContainer SID.
@@ -115,7 +115,7 @@ pub fn run(policy: Policy) -> Result<u8, String> {
     let job = create_job_object(&policy)?;
     let (proc_guard, thread_guard) = spawn_in_appcontainer(
         ac.sid,
-        _proxy.is_some(),
+        proxy.is_some(),
         &policy.command,
         resolved_exe.as_deref(),
         &policy.workspace,
@@ -230,8 +230,9 @@ impl AppContainerGuard {
     /// 3. Grant ONLY read/execute (`RX`) to `self.sid` — zero write bits remain in the DACL.
     fn deny_write(&mut self, path: &Path) -> Result<(), String> {
         let sec_info = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
-        // Pass 1 breaks inheritance (converting inherited workspace RW ACE to explicit);
-        // Pass 2 revokes that explicit RW ACE; Pass 3 grants read-only.
+        // Why: Two consecutive `REVOKE_ACCESS` calls are NOT a duplicate — Pass 1 sets
+        // `PROTECTED_DACL` to break inheritance and materialize the inherited workspace RW ACE
+        // on disk; Pass 2 re-reads and strips that now-explicit RW ACE before Pass 3 grants RX.
         self.apply_ace(path, REVOKE_ACCESS, 0, sec_info)?;
         self.apply_ace(path, REVOKE_ACCESS, 0, sec_info)?;
         self.apply_ace(path, GRANT_ACCESS, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, sec_info)?;

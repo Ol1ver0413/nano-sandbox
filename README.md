@@ -32,10 +32,10 @@
 
 | Crate | Isolation Wall | Native OS | Cold Start (p50) | Core |
 | :--- | :--- | :--- | ---: | ---: |
-| **[`nano-os`](crates/nano-os/src/)** (`nano-sandbox`) | Landlock · Seatbelt · AppContainer | Linux · macOS · Win | **2.29 ms** / **11.4 ms** | 230–417 LOC |
-| **[`nano-container`](crates/nano-container/src/)** | 6 Namespaces · `pivot_root` · PID 1 | Linux | **4.35 ms** | 332 LOC |
-| **[`nano-wasm`](crates/nano-wasm/src/)** | WASI Capability VM · Fuel · Limiter | Linux · macOS · Win | **1.31 ms** (`sg/noop`) | 307 LOC |
-| **[`nano-kvm`](crates/nano-kvm/src/)** | `/dev/kvm` VT-x / EPT · Linux PVH | Linux x86_64 | **108.96 ms** (real Linux) | 326 LOC |
+| **[`nano-os`](crates/nano-os/src/)** (`nano-sandbox`) | Landlock · Seatbelt · AppContainer | Linux · macOS · Win | **2.29 ms** Linux / **11.41 ms** macOS | 250–422 LOC |
+| **[`nano-container`](crates/nano-container/src/)** | 6 Namespaces · `pivot_root` · PID 1 | Linux | **4.35 ms** | 342 LOC |
+| **[`nano-wasm`](crates/nano-wasm/src/)** | WASI Capability VM · Fuel · Limiter | Linux · macOS · Win | **1.31 ms** (Sightglass `noop`) | 314 LOC |
+| **[`nano-kvm`](crates/nano-kvm/src/)** | `/dev/kvm` VT-x / EPT · Linux PVH | Linux x86_64 | **108.96 ms** (real Linux) | 335 LOC |
 
 ---
 
@@ -47,35 +47,35 @@ Checking paths in userspace (`if path.contains(".ssh")`) always loses to symlink
 
 ![Where the Trust Boundary Sits: Four Isolation Paradigms](docs/assets/arch-paradigms.svg)
 
-### Textbook Source Tree (Most Core Chapters `~220–360 LOC`)
+### Textbook Source Tree (Most Core Chapters `~250–360 LOC`, Annotated with `// Why:` Notes)
 
 Pure OS/ABI boilerplate (`linux_uapi`, `win32`, `wasi_abi`, `wasi_fd`, `kvm_uapi`, `vcpu`, `uart`) is separated into lettered sibling modules so every core sandbox chapter reads top-to-bottom in one sitting:
 
 ```text
 crates/
 ├── nano-os/src/          # Track 1 · Process OS Sandbox (builds binary `nano-sandbox`)
-│   ├── main.rs     (225) # Ch 0  · CLI assembly & ephemeral per-run HOME/TMPDIR
-│   ├── policy.rs   (262) # Ch 1  · Kernel canonicalize + trust-handoff locks (.git/hooks, .claude)
-│   ├── env.rs      (187) # Ch 2  · env_clear() allowlist (strips API keys, LD_PRELOAD, DYLD_*)
-│   ├── proxy.rs    (297) # Ch 3  · Host HTTP CONNECT / SOCKS5 proxy (pre-DNS allowlist + SSRF guard)
-│   ├── limits.rs   (302) # Ch 3a · Watchdog, rlimits, macOS libproc pgrp guard, kill(-pgid)
-│   ├── macos.rs    (230) # Ch 4  · In-process Seatbelt sandbox_init() + last-rule-wins carve-outs
-│   ├── linux.rs    (417) # Ch 5  · Landlock LSM + Seccomp-BPF + CLONE_NEWNET/SCM_RIGHTS (+ linux_uapi.rs)
-│   └── windows.rs  (355) # Ch 6  · Ephemeral AppContainer + PROTECTED_DACL + Job Objects (+ win32.rs)
+│   ├── main.rs     (231) # Ch 0  · CLI assembly & ephemeral per-run HOME/TMPDIR
+│   ├── policy.rs   (285) # Ch 1  · Kernel canonicalize + trust-handoff locks (.git/hooks, .claude)
+│   ├── env.rs      (192) # Ch 2  · env_clear() allowlist (strips API keys, LD_PRELOAD, DYLD_*)
+│   ├── proxy.rs    (322) # Ch 3  · Host HTTP CONNECT / SOCKS5 proxy (pre-DNS allowlist + SSRF guard)
+│   ├── limits.rs   (305) # Ch 3a · Watchdog, rlimits, macOS libproc pgrp guard, kill(-pgid)
+│   ├── macos.rs    (250) # Ch 4  · In-process Seatbelt sandbox_init() + last-rule-wins carve-outs
+│   ├── linux.rs    (422) # Ch 5  · Landlock LSM + Seccomp-BPF + CLONE_NEWNET/SCM_RIGHTS (+ linux_uapi.rs)
+│   └── windows.rs  (356) # Ch 6  · Ephemeral AppContainer + PROTECTED_DACL + Job Objects (+ win32.rs)
 │
-├── nano-container/src/   # Track 2 · Daemonless Linux Container Runtime (844 LOC pure libc)
-│   ├── rootfs.rs   (224) # Ch C1 · MS_PRIVATE + tmpfs root + pivot_root + umount2(/.oldroot)
-│   ├── seccomp.rs  (134) # Ch C2 · AUDIT_ARCH check (stops 32-bit int 0x80) + syscall firewall
-│   └── linux.rs    (332) # Ch C3 · 6 unprivileged namespaces + PID 1 reaper + payload PID 2
+├── nano-container/src/   # Track 2 · Daemonless Linux Container Runtime (888 LOC pure libc)
+│   ├── rootfs.rs   (249) # Ch C1 · MS_PRIVATE + tmpfs root + pivot_root + umount2(/.oldroot)
+│   ├── seccomp.rs  (143) # Ch C2 · AUDIT_ARCH check (stops 32-bit int 0x80) + syscall firewall
+│   └── linux.rs    (342) # Ch C3 · 6 unprivileged namespaces + PID 1 reaper + payload PID 2
 │
 ├── nano-wasm/src/        # Track 3 · WebAssembly Capability Sandbox (cross-OS, zero network)
-│   ├── wasi.rs     (307) # Ch W1 · fd=3 workspace preopen + symlink_metadata guard (+ wasi_abi/wasi_fd)
-│   └── runtime.rs  (276) # Ch W2 · Deterministic wasmi fuel + ResourceLimiter + built-in probes
+│   ├── wasi.rs     (314) # Ch W1 · fd=3 workspace preopen + symlink_metadata guard (+ wasi_abi/wasi_fd)
+│   └── runtime.rs  (279) # Ch W2 · Deterministic wasmi fuel + ResourceLimiter + built-in probes
 │
 └── nano-kvm/src/         # Track 4 · Zero-Dep Linux /dev/kvm Hardware MicroVM (411 KiB)
-    ├── guest.rs    (121) # Ch K1 · 64-bit identity page tables (PML4→PDPT→PD) + escape payloads
-    ├── kvm.rs      (326) # Ch K2 · Hypervisor assembly & KVM_RUN VMExit loop (+ kvm_uapi/vcpu)
-    └── linux_boot.rs(316)# Ch K3 · BIOS-free PVH direct Linux boot (streaming ELF64 + uart.rs)
+    ├── guest.rs    (124) # Ch K1 · 64-bit identity page tables (PML4→PDPT→PD) + escape payloads
+    ├── kvm.rs      (335) # Ch K2 · Hypervisor assembly & KVM_RUN VMExit loop (+ kvm_uapi/vcpu)
+    └── linux_boot.rs(321)# Ch K3 · BIOS-free PVH direct Linux boot (streaming ELF64 + uart.rs)
 ```
 
 <details>
@@ -89,11 +89,12 @@ crates/
 
 ## Try It in 30 Seconds
 
-`cargo build --workspace --release` compiles cleanly on macOS, Linux, and Windows.
+`cargo build --workspace --release` (Rust 1.82+) compiles cleanly on macOS, Linux, and Windows.
 - **macOS & Windows**: run **`nano-sandbox`** (`crates/nano-os`) and **`nano-wasm`** natively today; run `cargo test --workspace` to verify all cross-OS unit tests (including `nano-kvm` page tables, PVH boot, and UART). *(Track 2 needs Linux/WSL2; Track 4 needs x86_64 Linux + `/dev/kvm`, not Apple Silicon.)*
 - **Linux**: run all 4 paradigms natively (`nano-kvm` requires x86_64 `/dev/kvm`).
 
 ```bash
+git clone https://github.com/Ol1ver0413/nano-sandbox.git && cd nano-sandbox
 cargo build --workspace --release
 
 # 1. Process OS Sandbox (macOS / Linux) — kernel blocks $HOME, .git/hooks, and scrubs secrets
@@ -115,6 +116,12 @@ ANTHROPIC_API_KEY=sk-fake ./target/release/nano-sandbox --workspace . -- env | g
 # 3. Linux Container & Hardware MicroVM (Linux)
 ./target/release/nano-container --workspace . --hostname sandbox-demo -- sh -c 'echo "host=$(uname -n) pid=$$"; ls /'
 ./target/release/nano-kvm --mode self-test --iters 10000
+```
+
+```powershell
+# Windows (PowerShell): AppContainer denies %USERPROFILE% + Wasm self-test runs natively
+.\target\release\nano-sandbox.exe --workspace . -- cmd /c dir "$env:USERPROFILE"
+.\target\release\nano-wasm.exe --self-test
 ```
 
 > **Hands-on learning path**: Follow the **[飞书中文从零手搓沙箱教程](https://icnuvcafo3b9.feishu.cn/docx/T7dDdzuugoaYKQx1L7pcO7d3n6f)** (step-by-step diagrams, code walkthroughs & chapter exercises), break 1 line of defense on purpose in **[`docs/LABS.md`](docs/LABS.md)** (Labs 1 & 3 run locally on macOS/Linux/Windows in 10 min), or dive into **[`docs/STUDY_GUIDE.md`](docs/STUDY_GUIDE.md)** (Layer-0 models → 3-day assembly → 12 Staff Agent Sandbox interview Q&As).

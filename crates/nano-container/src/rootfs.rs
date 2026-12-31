@@ -33,6 +33,7 @@ const ETC_RO_ENTRIES: &[&str] = &[
 
 const DEV_ENTRIES: &[&str] = &["/dev/null", "/dev/zero", "/dev/urandom", "/dev/random"];
 
+// Intentionally mirrors `nano-os` so `nano-container` stays a standalone, self-contained crate.
 /// Protected workspace subdirectories mounted read-only inside the container.
 pub const PROTECTED_DIRS: &[&str] = &[".git/hooks", ".claude", ".cursor", ".vscode"];
 
@@ -43,6 +44,15 @@ fn cstr(p: &Path) -> Result<CString, String> {
     CString::new(p.as_os_str().as_bytes()).map_err(|_| format!("NUL byte in path: {}", p.display()))
 }
 
+/// Recursively bind-mounts `src` onto `dst`, optionally remounting read-only.
+///
+/// Args:
+///   src: Existing host source file or directory path.
+///   dst: Existing target mountpoint path inside the container staging tree.
+///   readonly: When `true`, performs a second remount pass with `MS_RDONLY | MS_NOSUID | MS_NODEV`.
+///
+/// Returns:
+///   `Ok(())` on success, or an OS error message on mount/remount failure.
 fn bind_mount(src: &Path, dst: &Path, readonly: bool) -> Result<(), String> {
     let cs = cstr(src)?;
     let cd = cstr(dst)?;
@@ -59,6 +69,9 @@ fn bind_mount(src: &Path, dst: &Path, readonly: bool) -> Result<(), String> {
         return Err(format!("bind mount '{}' -> '{}': {}", src.display(), dst.display(), io::Error::last_os_error()));
     }
     if readonly {
+        // Why: Linux silently ignores `MS_RDONLY` on an initial `MS_BIND` mount, so a second
+        // `MS_BIND | MS_REMOUNT | MS_RDONLY` pass is mandatory to enforce read-only access.
+        // We ignore `EPERM` here because unprivileged userns cannot alter kernel-locked host submount flags.
         let rc2 = unsafe {
             libc::mount(
                 std::ptr::null(),
@@ -68,7 +81,6 @@ fn bind_mount(src: &Path, dst: &Path, readonly: bool) -> Result<(), String> {
                 std::ptr::null(),
             )
         };
-        // Ignore EPERM on nested unprivileged submounts where kernel preserves parent flags.
         if rc2 != 0 && io::Error::last_os_error().raw_os_error() != Some(libc::EPERM) {
             return Err(format!("remount RO '{}': {}", dst.display(), io::Error::last_os_error()));
         }
@@ -96,6 +108,8 @@ pub fn setup_and_pivot(cfg: &ContainerConfig, staging_dir: &Path) -> Result<(), 
 
     // 2. Prepare new rootfs mountpoint.
     let new_root: PathBuf = if let Some(ref custom) = cfg.rootfs {
+        // Why: `pivot_root` fails with `EINVAL` unless `new_root` is itself a mountpoint;
+        // self-bind-mounting converts any plain host directory into a valid mountpoint.
         bind_mount(custom, custom, false)?;
         custom.clone()
     } else {
@@ -143,6 +157,17 @@ pub fn setup_and_pivot(cfg: &ContainerConfig, staging_dir: &Path) -> Result<(), 
     Ok(())
 }
 
+/// Mounts an ephemeral 64 MiB `tmpfs` at `staging` and populates a minimal read-only rootfs.
+///
+/// Binds core system directories, minimal `/etc` entries, safe `/dev` nodes, and the writable
+/// host workspace at `/workspace` (with protected trust-handoff subpaths remounted read-only).
+///
+/// Args:
+///   staging: Temporary directory that becomes the `tmpfs` mountpoint.
+///   host_ws: Canonical host workspace directory bound at `/workspace`.
+///
+/// Returns:
+///   Path to the assembled rootfs (`staging`) ready for `pivot_root`.
 fn assemble_minimal_tmpfs_root(staging: &Path, host_ws: &Path) -> Result<PathBuf, String> {
     let c_tmpfs = CString::new("tmpfs").unwrap();
     let c_dst = cstr(staging)?;

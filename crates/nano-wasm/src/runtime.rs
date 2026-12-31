@@ -98,6 +98,9 @@ pub fn run_module(wasm_bytes: &[u8], cfg: &WasmConfig) -> Result<RunReport, Stri
         &engine,
         HostState::new(workspace, cfg.max_mem_bytes, cfg.args.clone()),
     );
+    // Why: Both `limiter` and `fuel` MUST be attached *before* `instantiate()` and
+    // `pre.start()`; otherwise a malicious `.wasm` header can OOM-bomb via initial memory
+    // declarations or infinite-loop inside a `(start $fn)` section before `_start` runs.
     store.limiter(|state| &mut state.limits);
     if let Some(limit) = cfg.max_fuel {
         store.set_fuel(limit).map_err(|e| format!("set_fuel: {e}"))?;

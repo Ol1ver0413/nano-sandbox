@@ -3,7 +3,7 @@
 //! `nano-os` — a production-grade, minimal 3-OS native AI agent sandbox in pure Rust:
 //! - Linux:   Landlock LSM + architecture-checked Seccomp-BPF + User/Mount/Net Namespaces + `SCM_RIGHTS` proxy.
 //! - macOS:   In-process Seatbelt `sandbox_init()` (`(deny default)`) + `libproc` resource limits.
-//! - Windows: Native AppContainer + Windows Job Objects + explicit trust-handoff DENY ACEs.
+//! - Windows: Native AppContainer + Windows Job Objects + protected read-only (RX) trust-handoff DACLs.
 //!
 //! Usage:
 //!   nano-sandbox --workspace ./my-repo -- claude -p "fix tests"
@@ -68,6 +68,10 @@ fn main() -> ExitCode {
     }
 }
 
+/// Parses CLI flags, builds and validates the [`Policy`], and dispatches to the native OS engine.
+///
+/// Returns:
+///   Process exit code (`0` on `--help`/`--explain`, child status otherwise) or a CLI error string.
 fn run_cli() -> Result<u8, String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() || args[0] == "-h" || args[0] == "--help" {
@@ -183,6 +187,8 @@ fn run_cli() -> Result<u8, String> {
         command,
     };
 
+    // Why: Immediately-invoked closure acts as Rust's `try / finally`, guaranteeing
+    // `sandbox_tmp` cleanup runs even when `?` short-circuits with `Err` inside.
     let res = (|| -> Result<u8, String> {
         policy.validate()?;
 

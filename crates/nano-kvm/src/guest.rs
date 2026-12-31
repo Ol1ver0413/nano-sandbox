@@ -33,6 +33,9 @@ pub fn write_long_mode_page_tables(ram: &mut [u8]) {
     const PRESENT_RW: u64 = 0x03;
     const PRESENT_RW_PS2M: u64 = 0x83; // Present | Writable | 2 MiB PageSize
 
+    // Why: `PS` (`0x83`) maps 2 MiB leaf pages directly in `PD`, skipping 4th-level `PT` tables.
+    // `PD[2]` MUST still map VA `0x0040_0000 -> GPA 0x0040_0000` despite having no backing RAM;
+    // otherwise the CPU takes a guest `#PF` triple-fault (`KVM_EXIT_SHUTDOWN`) instead of an EPT `KVM_EXIT_MMIO`.
     write_u64(ram, PML4_ADDR as usize, PDPT_ADDR | PRESENT_RW);
     write_u64(ram, PDPT_ADDR as usize, PD_ADDR | PRESENT_RW);
     write_u64(ram, PD_ADDR as usize, 0x0000_0000 | PRESENT_RW_PS2M);

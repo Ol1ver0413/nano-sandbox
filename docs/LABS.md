@@ -82,7 +82,7 @@ rm -rf ./lab1_ws
 ## Lab 2 — `nano-container` (Track 2: Linux Container Runtime)
 
 **The `/.oldroot` Container Escape: Why `pivot_root` Without `umount2(MNT_DETACH)` Leaks the Host Disk**
-- **Runs on**: Linux (x86_64 or arm64 with unprivileged user namespaces).
+- **Runs on**: Linux (x86_64 or arm64 with unprivileged user namespaces; works in WSL2 / Lima / OrbStack Linux VMs — note Docker Desktop containers usually block nested userns unless `--privileged`).
 
 ### 1. The Naive Intuition That Fails
 *"Once a container enters 6 namespaces, calls `pivot_root(new_root, new_root/.oldroot)`, calls `chdir("/")`, and installs Seccomp-BPF, the host filesystem is gone."*
@@ -102,7 +102,7 @@ ls: cannot access '/home': No such file or directory
 ```
 
 ### 3. The 3-Line Sabotage
-Open [`crates/nano-container/src/rootfs.rs`](../crates/nano-container/src/rootfs.rs#L137-L141) and comment out **lines 138–140**:
+Open [`crates/nano-container/src/rootfs.rs`](../crates/nano-container/src/rootfs.rs#L151-L155) and comment out **lines 152–154**:
 ```rust
     let old_in_new = CString::new("/.oldroot").unwrap();
 //    if unsafe { libc::umount2(old_in_new.as_ptr(), libc::MNT_DETACH) } != 0 {
@@ -152,13 +152,13 @@ probe_memory_bomb  : Trapped("wasm `unreachable` instruction executed") (fuel=6,
 ```
 
 ### 3. The 1-Line Sabotage
-Open [`crates/nano-wasm/src/runtime.rs`](../crates/nano-wasm/src/runtime.rs#L97-L102) and comment out **line 101**:
+Open [`crates/nano-wasm/src/runtime.rs`](../crates/nano-wasm/src/runtime.rs#L100-L105) and comment out **line 104**:
 ```rust
     let mut store = Store::new(
         &engine,
         HostState::new(workspace, cfg.max_mem_bytes, cfg.args.clone()),
     );
-//    store.limiter(|state| &mut state.limits);   // <-- SABOTAGE (line 101)
+//    store.limiter(|state| &mut state.limits);   // <-- SABOTAGE (line 104)
     if let Some(limit) = cfg.max_fuel {
 ```
 
@@ -195,7 +195,7 @@ cargo build --release -p nano-wasm
 Under `reboot=k`, Linux's `kb_wait()` polls port `0x64` up to **65,536 times** waiting for `I8042_STR_IBF` (`bit 1`) to clear before writing reset byte `0xFE`. Returning `0xFF` leaves `bit 1` stuck HIGH, causing a **65,536-iteration hardware `VMExit` storm** (`65,536 × ~8.3 µs/exit ≈ +550–600 ms` on nested KVM).
 
 ### 2. Run the Secure & Fast Baseline
-Fetch the unified PVH kernel once if not already present, then run the 5-iteration benchmark:
+Fetch the unified PVH kernel once if not already present, then run the 5-iteration benchmark (`bench/kvm_bench.py` automatically compiles the tiny static C `/init` `initramfs` for you — no separate initrd download needed):
 ```bash
 curl -fsSL https://github.com/cloud-hypervisor/linux/releases/download/ch-release-v7.2.8-20261223/vmlinux-x86_64 -o /tmp/hello-vmlinux.bin
 cargo build --release -p nano-kvm
@@ -204,11 +204,11 @@ python3 bench/kvm_bench.py --nano-kvm ./target/release/nano-kvm --vmlinux /tmp/h
 **Expected baseline result**: `nano-kvm (Linux PVH)` boots in **`~109 ms` p50** (on nested KVM CI; even faster on bare-metal KVM) with ~4,000 `VMExit`s.
 
 ### 3. The 1-Byte Sabotage
-Open [`crates/nano-kvm/src/kvm.rs`](../crates/nano-kvm/src/kvm.rs#L238-L247) inside `run_linux_pvh` and change **line 243** from `0x00` to `0xFF`:
+Open [`crates/nano-kvm/src/kvm.rs`](../crates/nano-kvm/src/kvm.rs#L245-L254) inside `run_linux_pvh` and change **line 250** from `0x00` to `0xFF`:
 ```rust
                 } else if io_ev.port == 0x0064 {
                     if io_ev.direction == KVM_EXIT_IO_IN {
-                        data.fill(0xFF); // <-- SABOTAGE (line 243): was 0x00
+                        data.fill(0xFF); // <-- SABOTAGE (line 250): was 0x00
                     } else if data.first() == Some(&0xFE) {
                         break VmStop::Reset;
                     }
@@ -221,7 +221,7 @@ python3 bench/kvm_bench.py --nano-kvm ./target/release/nano-kvm --vmlinux /tmp/h
 ```
 **What you witness**: Boot p50 collapses by **~550–600 ms** on nested KVM (`109 ms → ~680–730 ms`, dropping from #1 behind Cloud Hypervisor, QEMU-KVM, and Firecracker!), and direct `--mode linux` stderr `exits=` jumps by **`+65,536`** hardware transitions for a single reboot.
 
-> **10-Second Zero-Download Bonus (Hardware Security Trap)**: Don't have `vmlinux` downloaded? In [`crates/nano-kvm/src/kvm.rs`](../crates/nano-kvm/src/kvm.rs#L141) inside `run_guest`, change line **141** (`KVM_EXIT_MMIO => break VmStop::BlockedMmio(...),` → `KVM_EXIT_MMIO => {},`) and run `./target/release/nano-kvm --mode escape-probe` — it immediately fails (`MMIO escape probe not trapped: Halted`), proving fail-closed `VMExit` dispatch is what terminates rogue guest MMIO access.
+> **10-Second Zero-Download Bonus (Hardware Security Trap)**: Don't have `vmlinux` downloaded? In [`crates/nano-kvm/src/kvm.rs`](../crates/nano-kvm/src/kvm.rs#L144) inside `run_guest`, change line **144** (`KVM_EXIT_MMIO => break VmStop::BlockedMmio(...),` → `KVM_EXIT_MMIO => {},`) and run `./target/release/nano-kvm --mode escape-probe` — it immediately fails (`MMIO escape probe not trapped: Halted`), proving fail-closed `VMExit` dispatch is what terminates rogue guest MMIO access.
 
 ### 5. Takeaway & Revert
 Inside VT-x/AMD-V, the guest runs an independent Ring-0 kernel behind silicon EPT. Both MicroVM security (fail-closed `VMExit` traps) and sub-110 ms boot latency live directly inside the VMM's hardware-emulation contract.

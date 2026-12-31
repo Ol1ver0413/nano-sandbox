@@ -21,6 +21,33 @@ Checking a command string or path in application code (`if path.contains(".ssh")
 
 A real sandbox stops guessing and drops enforcement into a boundary the untrusted process cannot bypass: **Host OS Kernel LSM/MAC**, **Linux Namespaces + `pivot_root`**, **Capability VM (Wasm)**, or **CPU Silicon Virtualization (VT-x / AMD-V + EPT)**.
 
+### Layer-0 Plain-English Mental Models (Read This First If You Are New)
+
+Before touching any syscall or Rust file, lock in the 4 isolation walls in plain English:
+1. **Track 1 · OS Sandbox (`nano-os`)**: The process runs directly on your host OS, but before `exec` we hand the kernel an immutable rule list ("only write inside `--workspace`, block `.git/hooks`, deny network"). Every time the process opens a file or socket, the **host OS kernel** checks those rules and returns `EACCES` / `EPERM`.
+2. **Track 2 · Linux Container (`nano-container`)**: Still shares the host Linux kernel, but gives the process its own private view of the OS — its own root filesystem (`/` swapped via `pivot_root`), its own PID tree (`PID 1` + `PID 2`), its own hostname, and an empty network namespace.
+3. **Track 3 · WebAssembly VM (`nano-wasm`)**: The untrusted code never makes OS syscalls at all. It executes inside a software virtual machine whose entire memory is a bounds-checked flat byte array (`linear memory`); the ONLY way it touches files or prints text is by calling explicit Rust host functions we register (WASI capabilities).
+4. **Track 4 · Hardware MicroVM (`nano-kvm`)**: Your CPU's virtualization silicon (Intel VT-x / AMD-V) runs a **second, independent Linux kernel** inside an isolated slice of RAM. Whenever that guest kernel touches an I/O port or unmapped memory address, the CPU pauses the guest (`VMExit`) and hands control to our Rust `match` loop.
+
+### Micro-Glossary (14 Core Terms Used Throughout This Guide)
+
+| Term | Plain-English Meaning |
+| :--- | :--- |
+| **LSM / MAC** | Linux Security Module / Mandatory Access Control (e.g. Landlock, macOS Seatbelt) — kernel rules a process cannot drop or bypass. |
+| **SBPL** | Sandbox Profile Language — macOS Seatbelt's Lisp-like policy syntax (`(deny default)`), where the **last matching rule wins**. |
+| **Seccomp-BPF** | A tiny bytecode filter loaded into the Linux kernel that inspects every syscall number & CPU architecture before execution. |
+| **Namespace & `pivot_root`** | Linux kernel views that isolate mounts/PIDs/network; `pivot_root` swaps `/` to a fresh `tmpfs`, and `umount2(MNT_DETACH)` drops the old host root. |
+| **`SCM_RIGHTS`** | A Unix-domain-socket trick to pass an open file descriptor (here, a loopback `TcpListener`) across Linux network namespaces. |
+| **TOCTOU** | *Time-of-Check to Time-of-Use* — a race where an attacker swaps a checked file with a symlink right before the kernel opens it. |
+| **`setsid` / `pgid`** | Detaches a child from your terminal and makes it a process-group leader (`pgid == pid`), so `kill(-pgid, SIGKILL)` sweeps all descendants. |
+| **`setrlimit` / `RLIMIT`** | POSIX per-process kernel caps on file size (`RLIMIT_FSIZE`), memory (`RLIMIT_AS`), or process count (`RLIMIT_NPROC`). |
+| **`ioctl`** | Generic OS device-control syscall used here to configure Linux interfaces (`SIOCSIFFLAGS`) and drive `/dev/kvm` (`KVM_RUN`). |
+| **DACL / AppContainer** | Windows NTFS Discretionary Access Control List + zero-capability sandbox SID enforced by the Windows kernel. |
+| **WASI Linear Memory & Preopen** | Wasm guests pass strings as `(ptr, len)` byte offsets in a flat array; preopened `fd = 3` is the sole directory handle granted (`--workspace`). |
+| **PVH** | Modern BIOS-free Linux direct-boot protocol used by Firecracker, Cloud Hypervisor, and `nano-kvm` to boot in ~100–220 ms. |
+| **VMExit & EPT** | Hardware trap out of a KVM guest into our VMM loop (`VMExit`), and CPU hardware page tables locking guest RAM (`Extended Page Tables`). |
+| **`P01`–`P32`** | Deterministic escape probes documented in [`catalog/VULNERABILITY_CATALOG.md`](../catalog/VULNERABILITY_CATALOG.md). |
+
 ### The 6 Functional Building Blocks of an Agent Sandbox
 
 Every production AI coding agent sandbox solves the same six engineering problems:
@@ -33,30 +60,6 @@ Every production AI coding agent sandbox solves the same six engineering problem
 | **4** | **Resource Caps & Orphan Reaping** | Infinite loops, memory bombs, fork bombs, and background daemons surviving after agent exit | `nano-os/src/limits.rs`, `nano-container/src/linux.rs` (PID 1), `nano-wasm/src/runtime.rs` (Fuel+Limiter), `nano-kvm/src/vcpu.rs` (`KvmWatchdog`) |
 | **5** | **Kernel / VM / Silicon Enforcement** | Enforcing blocks 1–4 where untrusted code cannot forge or hook the check | `macos.rs` / `linux.rs` / `windows.rs` · `nano-container` · `nano-wasm` · `nano-kvm` |
 | **6** | **Adversarial Verification** | Detecting silent regressions (e.g., forgetting `umount2`, `store.limiter`, or `AUDIT_ARCH`) | `bench/run_bench.py`, [`docs/LABS.md`](LABS.md), [`catalog/VULNERABILITY_CATALOG.md`](../catalog/VULNERABILITY_CATALOG.md) |
-
-### Layer-0 Plain-English Mental Models (Read This First If You Are New)
-
-Before touching any syscall or Rust file, lock in the 4 isolation walls in plain English:
-1. **Track 1 · OS Sandbox (`nano-os`)**: The process runs directly on your host OS, but before `exec` we hand the kernel an immutable rule list ("only write inside `--workspace`, block `.git/hooks`, deny network"). Every time the process opens a file or socket, the **host OS kernel** checks those rules and returns `EACCES` / `EPERM`.
-2. **Track 2 · Linux Container (`nano-container`)**: Still shares the host Linux kernel, but gives the process its own private view of the OS — its own root filesystem (`/` swapped via `pivot_root`), its own PID tree (`PID 1` + `PID 2`), its own hostname, and an empty network namespace.
-3. **Track 3 · WebAssembly VM (`nano-wasm`)**: The untrusted code never makes OS syscalls at all. It executes inside a software virtual machine whose entire memory is a bounds-checked flat byte array (`linear memory`); the ONLY way it touches files or prints text is by calling explicit Rust host functions we register (WASI capabilities).
-4. **Track 4 · Hardware MicroVM (`nano-kvm`)**: Your CPU's virtualization silicon (Intel VT-x / AMD-V) runs a **second, independent Linux kernel** inside an isolated slice of RAM. Whenever that guest kernel touches an I/O port or unmapped memory address, the CPU pauses the guest (`VMExit`) and hands control to our Rust `match` loop.
-
-### Micro-Glossary (14 Terms Used Throughout This Guide)
-
-| Term | Plain-English Meaning |
-| :--- | :--- |
-| **LSM / MAC** | Linux Security Module / Mandatory Access Control (e.g. Landlock, macOS Seatbelt) — kernel rules a process cannot drop or bypass. |
-| **SBPL** | Sandbox Profile Language — macOS Seatbelt's Lisp-like policy syntax (`(deny default)`), where the **last matching rule wins**. |
-| **Seccomp-BPF** | A tiny bytecode filter loaded into the Linux kernel that inspects every syscall number & CPU architecture before execution. |
-| **Namespace & `pivot_root`** | Linux kernel views that isolate mounts/PIDs/network; `pivot_root` swaps `/` to a fresh `tmpfs`, and `umount2(MNT_DETACH)` drops the old host root. |
-| **`SCM_RIGHTS`** | A Unix-domain-socket trick to pass an open file descriptor (here, a loopback `TcpListener`) across Linux network namespaces. |
-| **TOCTOU** | *Time-of-Check to Time-of-Use* — a race where an attacker swaps a checked file with a symlink right before the kernel opens it. |
-| **DACL / AppContainer** | Windows NTFS Discretionary Access Control List + zero-capability sandbox SID enforced by the Windows kernel. |
-| **WASI Linear Memory & Preopen** | Wasm guests pass strings as `(ptr, len)` byte offsets in a flat array; preopened `fd = 3` is the sole directory handle granted (`--workspace`). |
-| **PVH** | Modern BIOS-free Linux direct-boot protocol used by Firecracker, Cloud Hypervisor, and `nano-kvm` to boot in ~100–220 ms. |
-| **VMExit & EPT** | Hardware trap out of a KVM guest into our VMM loop (`VMExit`), and CPU hardware page tables locking guest RAM (`Extended Page Tables`). |
-| **`P01`–`P32`** | Deterministic escape probes documented in [`catalog/VULNERABILITY_CATALOG.md`](../catalog/VULNERABILITY_CATALOG.md). |
 
 ### Local Test Baseline (Works on All 3 OSes)
 Before reading code, verify your workspace compiles with zero warnings and passes all cross-platform unit tests (including `nano-kvm`'s page-table, PVH, and UART encoders even on macOS/Windows):
@@ -75,38 +78,38 @@ Every heavy OS/ABI file has its pure wire structs and FFI ceremony extracted int
 ### Day 1 — Track 1: Process OS Sandbox (`crates/nano-os` → binary `nano-sandbox`)
 Read the building blocks first (`Ch 0 → Ch 3a`), then read your host OS engine (`Ch 4`, `5`, or `6`), then compare the other two:
 
-1. **Ch 0 — Assembly Entrypoint (`crates/nano-os/src/main.rs`, 225 LOC)**: `run_cli()` — parses flags, creates an ephemeral per-run `sandbox_tmp` (`HOME`/`TMPDIR`), prints `--explain`, and dispatches to the native OS engine.
-2. **Ch 1 — Policy & Trust-Handoff (`crates/nano-os/src/policy.rs`, 262 LOC)**: `canonicalize_clean()` (never parses untrusted `.git` `gitdir:` pointers, stopping `P08`), `Policy::protected_paths()` (locks `.git/hooks`, `.git/config`, `.claude`, `.cursor`, `.vscode`, `.envrc`), and `Policy::is_host_allowed()` + `normalize_request_host()`.
-3. **Ch 2 — Env Scrubber (`crates/nano-os/src/env.rs`, 187 LOC)**: `build_clean_env()` + `FORBIDDEN_PASSTHROUGH` — why `env_clear()` + allowlist beats denylists.
-4. **Ch 3 — Host-Side Allowlist Proxy (`crates/nano-os/src/proxy.rs`, 297 LOC)**: `ProxyHandle::start_loopback()`, `spawn_on_listener()`, `handle_socks5()`, `handle_http()`, `connect_authorized()`, `is_forbidden_ip()` — validates hostnames **before** DNS and blocks loopback, RFC1918, `169.254.169.254`, and IPv4-mapped IPv6 (`::ffff:127.0.0.1`) **after** DNS.
-5. **Ch 3a — Unix Limits & Orphan Reaping (`crates/nano-os/src/limits.rs`, 302 LOC)**: `apply_child_rlimits()`, `wait_with_lifecycle()`, `check_macos_pgrp_limits()` (`setsid()` + `kill(-pgid, SIGKILL)` guarantees zero surviving grandchildren; `libproc` `ri_phys_footprint` compensates for XNU ignoring `RLIMIT_AS`).
+1. **Ch 0 — Assembly Entrypoint (`crates/nano-os/src/main.rs`, 231 LOC)**: `run_cli()` — parses flags, creates an ephemeral per-run `sandbox_tmp` (`HOME`/`TMPDIR`), prints `--explain`, and dispatches to the native OS engine.
+2. **Ch 1 — Policy & Trust-Handoff (`crates/nano-os/src/policy.rs`, 285 LOC)**: `canonicalize_clean()` (never parses untrusted `.git` `gitdir:` pointers, stopping `P08`), `Policy::protected_paths()` (locks `.git/hooks`, `.git/config`, `.claude`, `.cursor`, `.vscode`, `.envrc`), and `Policy::is_host_allowed()` + `normalize_request_host()`.
+3. **Ch 2 — Env Scrubber (`crates/nano-os/src/env.rs`, 192 LOC)**: `build_clean_env()` + `FORBIDDEN_PASSTHROUGH` — why `env_clear()` + allowlist beats denylists.
+4. **Ch 3 — Host-Side Allowlist Proxy (`crates/nano-os/src/proxy.rs`, 322 LOC)**: `ProxyHandle::start_loopback()`, `spawn_on_listener()`, `handle_socks5()`, `handle_http()`, `connect_authorized()`, `is_forbidden_ip()` — validates hostnames **before** DNS and blocks loopback, RFC1918, `169.254.169.254`, and IPv4-mapped IPv6 (`::ffff:127.0.0.1`) **after** DNS.
+5. **Ch 3a — Unix Limits & Orphan Reaping (`crates/nano-os/src/limits.rs`, 305 LOC)**: `apply_child_rlimits()`, `wait_with_lifecycle()`, `check_macos_pgrp_limits()` (`setsid()` + `kill(-pgid, SIGKILL)` guarantees zero surviving grandchildren; `libproc` `ri_phys_footprint` compensates for XNU ignoring `RLIMIT_AS`).
 6. **Ch 4 / 5 / 6 — Native Kernel Enforcement Walls**:
-   - **Ch 4 — macOS Seatbelt (`crates/nano-os/src/macos.rs`, 230 LOC)**: `generate_sbpl()`, `run()` — in-process `sandbox_init()` in `pre_exec`, `(deny file-link)`, and trailing last-rule-wins `(deny file-write*)` carve-outs.
-   - **Ch 5 — Linux Landlock + Seccomp + NetNS (`crates/nano-os/src/linux.rs`, 417 LOC; UAPI/IPC in `linux_uapi.rs` `Ch 5a`)**: `run()` → `child_exec()` → `setup_namespaces()` (`CLONE_NEWNET` + 8-byte aligned `SCM_RIGHTS` listener handoff) → `apply_landlock()` (ABI v1–v6, omitting device/FIFO/UNIX-socket creation bits) → `build_seccomp_bpf()` (first-instruction `AUDIT_ARCH` check) → `verify_status()`.
-   - **Ch 6 — Windows AppContainer + Job Objects (`crates/nano-os/src/windows.rs`, 355 LOC; FFI in `win32.rs` `Ch 6a`)**: `run()` → `AppContainerGuard` (ephemeral zero-capability SID + `PROTECTED_DACL` 3-pass read-only carve-outs) → `create_job_object()` → `spawn_in_appcontainer()` (spawns `CREATE_SUSPENDED` internally) → `AssignProcessToJobObject` strictly before `ResumeThread`.
+   - **Ch 4 — macOS Seatbelt (`crates/nano-os/src/macos.rs`, 250 LOC)**: `generate_sbpl()`, `run()` — in-process `sandbox_init()` in `pre_exec`, `(deny file-link)`, and trailing last-rule-wins `(deny file-write*)` carve-outs.
+   - **Ch 5 — Linux Landlock + Seccomp + NetNS (`crates/nano-os/src/linux.rs`, 422 LOC; UAPI/IPC in `linux_uapi.rs` `Ch 5a`)**: `run()` → `child_exec()` → `setup_namespaces()` (`CLONE_NEWNET` + 8-byte aligned `SCM_RIGHTS` listener handoff) → `apply_landlock()` (ABI v1–v6, omitting device/FIFO/UNIX-socket creation bits) → `build_seccomp_bpf()` (first-instruction `AUDIT_ARCH` check) → `verify_status()`.
+   - **Ch 6 — Windows AppContainer + Job Objects (`crates/nano-os/src/windows.rs`, 356 LOC; FFI in `win32.rs` `Ch 6a`)**: `run()` → `AppContainerGuard` (ephemeral zero-capability SID + `PROTECTED_DACL` 3-pass read-only carve-outs) → `create_job_object()` → `spawn_in_appcontainer()` (spawns `CREATE_SUSPENDED` internally) → `AssignProcessToJobObject` strictly before `ResumeThread`.
 
 - **Day 1 Checkpoint**:
   - Run `./target/release/nano-sandbox --explain --workspace . -- true` and trace every line back to `policy.rs` / `macos.rs`.
   - Complete **[Lab 1 in `docs/LABS.md`](LABS.md#lab-1--nano-os-track-1-process-os-sandbox)** (works on macOS, Linux, and Windows).
-  - Run `python3 bench/run_bench.py --binary ./target/release/nano-sandbox --no-industry` to execute all local escape probes.
+  - Run `python3 bench/run_bench.py --binary ./target/release/nano-sandbox --no-industry` (Python stdlib only, ~10 s) to execute all local escape probes.
 
 ---
 
 ### Day 2 — Track 2: Linux Container (`crates/nano-container`) & Track 3: Wasm VM (`crates/nano-wasm`)
 
-#### Morning — Track 2: What Docker / `runc` Actually Builds (`crates/nano-container/src/`, 844 LOC total)
+#### Morning — Track 2: What Docker / `runc` Actually Builds (`crates/nano-container/src/`, 888 LOC total)
 1. **Ch C0 — CLI (`main.rs`, 154 LOC)**: `run_cli()`, `ContainerConfig`.
-2. **Ch C1 — Rootfs & `pivot_root` (`rootfs.rs`, 224 LOC)**: `setup_and_pivot()` — `MS_PRIVATE` propagation lock, minimal `tmpfs` root with RO `/usr`/`/etc`/`/dev` binds, RO workspace trust-handoff remounts, real `pivot_root` + `umount2("/.oldroot", MNT_DETACH)` (closing `chroot` host-root leaks), and fresh `/proc`.
-3. **Ch C2 — Seccomp-BPF (`seccomp.rs`, 134 LOC)**: `build_filter()`, `apply()` — `AUDIT_ARCH` check (blocking 32-bit `int 0x80` syscall bypass) + blocking `io_uring`, `ptrace`, `bpf`, `unshare`, `mount`, `TIOCSTI`, and sockets.
-4. **Ch C3 — Namespace & PID 1 Orchestration (`linux.rs`, 332 LOC)**: `run()` → `ns_helper()` (6 unprivileged namespaces: `USER|MOUNT|PID|UTS|IPC|NET`) → `container_pid1()` (reaps zombies; kernel atomically destroys entire PID namespace when PID 1 exits) → `exec_payload()` (`PID 2` applies `setrlimit` + Seccomp + `execvpe`).
+2. **Ch C1 — Rootfs & `pivot_root` (`rootfs.rs`, 249 LOC)**: `setup_and_pivot()` — `MS_PRIVATE` propagation lock, minimal `tmpfs` root with RO `/usr`/`/etc`/`/dev` binds, RO workspace trust-handoff remounts, real `pivot_root` + `umount2("/.oldroot", MNT_DETACH)` (closing `chroot` host-root leaks), and fresh `/proc`.
+3. **Ch C2 — Seccomp-BPF (`seccomp.rs`, 143 LOC)**: `build_filter()`, `apply()` — `AUDIT_ARCH` check (blocking 32-bit `int 0x80` syscall bypass) + blocking `io_uring`, `ptrace`, `bpf`, `unshare`, `mount`, `TIOCSTI`, and sockets.
+4. **Ch C3 — Namespace & PID 1 Orchestration (`linux.rs`, 342 LOC)**: `run()` → `ns_helper()` (6 unprivileged namespaces: `USER|MOUNT|PID|UTS|IPC|NET`) → `container_pid1()` (reaps zombies; kernel atomically destroys entire PID namespace when PID 1 exits) → `exec_payload()` (`PID 2` applies `setrlimit` + Seccomp + `execvpe`).
 
-#### Afternoon — Track 3: Capability VM Without Kernel Syscalls (`crates/nano-wasm/src/`, 1,450 LOC total)
+#### Afternoon — Track 3: Capability VM Without Kernel Syscalls (`crates/nano-wasm/src/`, 1,460 LOC total)
 1. **Ch W0 — CLI & Built-In Probes (`main.rs`, 194 LOC)**: `run_cli()` and `--self-test` harness.
-2. **Ch W1 — Capability WASI Boundary (`wasi.rs`, 307 LOC; ABI in `wasi_abi.rs` `Ch W1a`; FD I/O & libc shims in `wasi_fd.rs` `Ch W1b`)**:
+2. **Ch W1 — Capability WASI Boundary (`wasi.rs`, 314 LOC; ABI in `wasi_abi.rs` `Ch W1a`; FD I/O & libc shims in `wasi_fd.rs` `Ch W1b`)**:
    - `HostState` + `register_wasi()` (5-line assembly ToC).
    - `resolve_workspace_path()`: uses `symlink_metadata()` (never `exists()`) to reject **dangling symlinks** escaping `--workspace` on `O_CREAT`.
    - Unsigned `guest_ptr(i32) -> usize`, bounded `MAX_OPEN_FDS = 64`, `MAX_STDIO_BYTES = 16 MiB`, unified 8 KiB stack scratch buffers, zero host env vars, and **structural zero network** (no socket imports exist).
-3. **Ch W2 — Fuel & Memory Limiter Runtime (`runtime.rs`, 276 LOC)**: `run_module()`, `store.limiter(...)`, deterministic `wasmi` fuel metering, and hand-assembled `probe_noop`, `probe_infinite_loop`, `probe_memory_bomb`.
+3. **Ch W2 — Fuel & Memory Limiter Runtime (`runtime.rs`, 279 LOC)**: `run_module()`, `store.limiter(...)`, deterministic `wasmi` fuel metering, and hand-assembled `probe_noop`, `probe_infinite_loop`, `probe_memory_bomb`.
 
 - **Day 2 Checkpoint**:
   - Complete **[Lab 3 (`nano-wasm`)](LABS.md#lab-3--nano-wasm-track-3-webassembly-capability-sandbox)** (macOS/Linux/Windows) and, on Linux, **[Lab 2 (`nano-container`)](LABS.md#lab-2--nano-container-track-2-linux-container-runtime)**.
@@ -114,15 +117,15 @@ Read the building blocks first (`Ch 0 → Ch 3a`), then read your host OS engine
 
 ---
 
-### Day 3 — Track 4: Hardware MicroVM From Raw `/dev/kvm` (`crates/nano-kvm/src/`, 1,625 LOC total)
+### Day 3 — Track 4: Hardware MicroVM From Raw `/dev/kvm` (`crates/nano-kvm/src/`, 1,644 LOC total)
 
 Read in true chapter order (`K0 → K1 → K2 → K3`):
 1. **Ch K0 — CLI (`main.rs`, 228 LOC)**: `run_cli()` — bare-metal teaching modes (`--mode self-test`, `escape-probe`) vs. `--mode linux` PVH boot.
-2. **Ch K1 — Guest RAM & 64-Bit Page Tables (`guest.rs`, 121 LOC)**: `write_long_mode_page_tables()` (`PML4 → PDPT → PD` 2 MiB identity map) and hand-encoded x86_64 machine code payloads testing `VMExit` latency and fail-closed MMIO/I/O-port traps.
-3. **Ch K2 — Hypervisor Assembly & `KVM_RUN` Loop (`kvm.rs`, 326 LOC; UAPI/RAII in `kvm_uapi.rs` `Ch K2a`; vCPU & Watchdog in `vcpu.rs` `Ch K2b`)**:
+2. **Ch K1 — Guest RAM & 64-Bit Page Tables (`guest.rs`, 124 LOC)**: `write_long_mode_page_tables()` (`PML4 → PDPT → PD` 2 MiB identity map) and hand-encoded x86_64 machine code payloads testing `VMExit` latency and fail-closed MMIO/I/O-port traps.
+3. **Ch K2 — Hypervisor Assembly & `KVM_RUN` Loop (`kvm.rs`, 335 LOC; UAPI/RAII in `kvm_uapi.rs` `Ch K2a`; vCPU & Watchdog in `vcpu.rs` `Ch K2b`)**:
    - `run_guest()` (2 MiB bare-metal Long Mode VM with fail-closed `KVM_EXIT_MMIO`/`KVM_EXIT_IO` traps).
    - `run_linux_pvh()` (128 MiB `MADV_HUGEPAGE` RAM, `IRQCHIP` + `PIT2`, PVH boot, COM1 UART, fast i8042 reset, `SIGUSR1` `KvmWatchdog`).
-4. **Ch K3 — PVH Direct Linux Boot & 16550A Serial (`linux_boot.rs`, 316 LOC; UART in `uart.rs` `Ch K3a`)**:
+4. **Ch K3 — PVH Direct Linux Boot & 16550A Serial (`linux_boot.rs`, 321 LOC; UART in `uart.rs` `Ch K3a`)**:
    - `load_pvh_linux_from_files()` streams `PT_LOAD` segments directly from `File` into guest RAM (zero ~45 MiB heap duplication), reads `XEN_ELFNOTE_PHYS32_ENTRY`, and encodes the 56-byte `hvm_start_info` + E820 RAM map + `initramfs` module.
    - `Uart16550` (`uart.rs`) emulates COM1 (`0x3F8..=0x3FF`) with named 16550A registers and unit tests runnable on all 3 OSes.
 
@@ -176,7 +179,7 @@ Each question reflects real production incidents (2025–2026) and Staff-level s
    → Code: `nano-os/src/policy.rs:PROTECTED_WORKSPACE_DIRS`, `macos.rs` trailing `(deny file-write*)`, `linux.rs:StubGuard`, `windows.rs:deny_write`. Hands-on: [Lab 1](LABS.md#lab-1--nano-os-track-1-process-os-sandbox).
 
 2. **How do you block DNS Rebinding and cloud metadata SSRF (`169.254.169.254`) in an egress proxy?**
-   Validate the requested domain against the allowlist **before** resolving, resolve DNS once inside the host proxy, reject loopback, RFC1918, CGNAT (`100.64.0.0/10`), link-local (`169.254.0.0/16`), IPv6 ULA (`fc00::/7`), AWS IPv6 IMDS (`fd00:ec2::254`), NAT64 (`64:ff9b::/96`), and IPv4-mapped IPv6 (`::ffff:127.0.0.1`) on **every** resolved IP, and dial the validated `SocketAddr` directly. *Staff follow-up*: opaque `CONNECT` tunnels cannot inspect inner HTTP `Host` headers (CDN domain fronting); production infra upgrades this broker into a **credential-injecting proxy** so the sandbox never holds API keys at all.
+   Validate the requested domain against the allowlist **before** resolving, resolve DNS once inside the host proxy, reject loopback, RFC1918, CGNAT (`100.64.0.0/10`), link-local (`169.254.0.0/16`), IPv6 ULA (`fc00::/7`, covering AWS IPv6 IMDS `fd00:ec2::254`), and IPv4-mapped IPv6 (`::ffff:127.0.0.1`) on **every** resolved IP, and dial the validated `SocketAddr` directly. *Staff follow-up*: in dual-stack cloud VPCs also block NAT64 (`64:ff9b::/96`), remember opaque `CONNECT` tunnels cannot inspect inner HTTP `Host` headers (CDN domain fronting), and upgrade this broker into a **credential-injecting proxy** so the sandbox never holds API keys at all.
    → Code: `nano-os/src/proxy.rs:connect_authorized()`, `is_forbidden_ip()`.
 
 3. **On Linux, why isn't setting `HTTP_PROXY` enough to force traffic through your allowlist proxy?**

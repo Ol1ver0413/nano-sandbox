@@ -55,6 +55,9 @@ const fn jump(code: u16, k: u32, jt: u8, jf: u8) -> SockFilter {
 fn build_filter() -> Vec<SockFilter> {
     let mut f = Vec::with_capacity(64);
     // 1. Kill non-native syscall architecture (32-bit ABI bypass, P18).
+    // Why: Checking `arch` before `nr` blocks 32-bit `int 0x80`/x32 syscall-number evasion (`RET_KILL`
+    // for foreign ABIs vs `RET_EPERM` for native blocks so runtimes fall back gracefully).
+    // `SYS_setsid` stays allowed because `CLONE_NEWPID` kills the entire PID namespace when PID 1 exits.
     f.push(stmt(BPF_LD_W_ABS, SECCOMP_DATA_ARCH));
     f.push(jump(BPF_JMP_JEQ_K, NATIVE_ARCH, 1, 0));
     f.push(stmt(BPF_RET_K, RET_KILL));
@@ -101,6 +104,12 @@ fn build_filter() -> Vec<SockFilter> {
     f
 }
 
+/// Enables `PR_SET_NO_NEW_PRIVS` and installs the container Seccomp-BPF filter on the calling thread.
+///
+/// Must be called in the payload process immediately before `execvpe` (after mounts and rlimits).
+///
+/// Returns:
+///   `Ok(())` once the filter is active, or an OS error message if either `prctl` fails.
 pub fn apply() -> Result<(), String> {
     if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0 {
         return Err(format!("PR_SET_NO_NEW_PRIVS: {}", io::Error::last_os_error()));
