@@ -197,48 +197,49 @@ cargo build --workspace --release
 
 每道题均来自 2025–2026 真实生产事故与一线 Staff 级系统追问，并直接映射到本仓可验证的源码：
 
-1. **为什么“只允许写入 `--workspace`”依然会导致宿主机 RCE？**
+1. **为什么“只允许写入工作区”依然会导致宿主机 RCE？**
    *信任交接逃逸*：代码工作区包含宿主机开发工具在 Agent 退出后**无沙箱执行**的文件（`.git/hooks`、`.git/config`、`.claude`、`.cursor`、`.vscode`、`.envrc`）。即便这些路径尚不存在，也必须在启动前锁为只读。*Staff 追问*：静态黑名单永远覆盖不了构建脚本（`Makefile`、`build.rs`、`package.json`），因此云端 Agent Infra 会把写操作隔离在 **CoW Worktree / 快照**中，并经人工或 CI Diff 审核后才晋升。
-   → 源码：`nano-os/src/policy.rs:PROTECTED_WORKSPACE_DIRS`、`macos.rs` 末尾 `(deny file-write*)`、`linux.rs:StubGuard`、`windows.rs:deny_write`。实验：[实验 1](LABS_ZH.md#lab-1)。
+   → 参考源码：`nano-os/src/policy.rs` · [实验 1](LABS_ZH.md#lab-1)。
 
 2. **出口代理如何同时防住 DNS Rebinding 与云元数据 SSRF（`169.254.169.254`）？**
    在解析 DNS **之前**先用白名单校验请求域名；由宿主机代理完成单次 DNS 解析；对返回的**每一个** IP 逐一拒绝回环、RFC1918、CGNAT（`100.64.0.0/10`）、链路本地（`169.254.0.0/16`）、IPv6 ULA（`fc00::/7`，涵盖 AWS IPv6 IMDS `fd00:ec2::254`）与 IPv4 映射 IPv6（`::ffff:127.0.0.1`），随后直接拨号已校验的 `SocketAddr`。*Staff 追问*：双栈云 VPC 还须拦截 NAT64（`64:ff9b::/96`）；记住不透明 `CONNECT` 隧道看不到内层 HTTP `Host` 头（CDN 域前置）；生产中可把代理升级为**宿主机凭证注入代理**，让沙箱内存里彻底没有 API 密钥。
-   → 源码：`nano-os/src/proxy.rs:connect_authorized()`、`is_forbidden_ip()`。
+   → 参考源码：`nano-os/src/proxy.rs:connect_authorized()`、`is_forbidden_ip()`。
 
 3. **在 Linux 上，为什么光设置 `HTTP_PROXY` 环境变量防不住恶意进程直连外网？**
-   沙箱内进程直接删掉 `HTTP_PROXY` 就能对任意公网 IP 调 `connect()`。`nano-os` 将子进程放进 `CLONE_NEWNET`（只有 `lo`，零外部路由），并通过 `SCM_RIGHTS` 把回环 `TcpListener` 的 FD 传回宿主机代理——结构上不可能绕过，且避开了 `SECCOMP_RET_USER_NOTIF` 的 TOCTOU 竞态。*Staff 追问*：在 Ubuntu 24.04+ 上若 AppArmor 限制了非特权 userns，须传 `--strict`（防止静默退回宿主回环）；多租户云集群通常用 `veth` + `nftables`/eBPF（`cgroup_skb`）或 `AF_VSOCK` / 绑定挂载 `AF_UNIX` 代理强制出口。
-   → 源码：`nano-os/src/linux.rs:setup_namespaces()`、`nano-os/src/linux_uapi.rs:send_handshake()`。
+   沙箱内进程直接删掉 `HTTP_PROXY` 就能对任意公网 IP 调 `connect()`。解法是将子进程放进 `CLONE_NEWNET`（只有 `lo`，零外部路由），并通过 `SCM_RIGHTS` 把回环 `TcpListener` 的 FD 传回宿主机代理——结构上不可能绕过，且避开了 `SECCOMP_RET_USER_NOTIF` 的 TOCTOU 竞态。*Staff 追问*：在 Ubuntu 24.04+ 上若 AppArmor 限制了非特权 userns，必须严格失败关闭（防止静默退回宿主网络）；多租户云集群通常用 `veth` + `nftables`/eBPF（`cgroup_skb`）或 `AF_VSOCK` / 绑定挂载 `AF_UNIX` 代理强制出口。
+   → 参考源码：`nano-os/src/linux.rs:setup_namespaces()`、`nano-os/src/linux_uapi.rs:send_handshake()`。
 
 4. **为什么 `chroot` 对容器不安全？只调用 `pivot_root` 就够了吗？**
    `chroot` 仍可通过已打开的目录 FD 或 `..` 穿越逃回宿主机根；`pivot_root` 必须先做 `MS_REC | MS_PRIVATE` 传播锁定，并把宿主机根换挂到 `/.oldroot` —— 在调用 `umount2("/.oldroot", MNT_DETACH)` 之前整块宿主机硬盘依然活着（现代 `runc` 采用 `pivot_root(".", ".")` + `umount2(".", MNT_DETACH)` 避免创建 `/.oldroot`）。*Staff 必考坑*：`MNT_DETACH` 是延迟卸载，**不会吊销已经打开且指向旧根的文件描述符**（`CVE-2024-21626` 同类漏洞）——`exec` 前务必落实 `O_CLOEXEC` / `close_range()`。
-   → 源码：`nano-container/src/rootfs.rs:setup_and_pivot()`。实验：[实验 2](LABS_ZH.md#lab-2)。
+   → 参考源码：`nano-container/src/rootfs.rs:setup_and_pivot()` · [实验 2](LABS_ZH.md#lab-2)。
 
 5. **Linux 容器超时退出时，如何保证零后台孤儿/僵尸进程残留？**
    在 `CLONE_NEWPID` 中先 `fork` 出专职**容器 PID 1**，由它派生业务负载作为 `PID 2` 并持续回收被收养的僵尸进程。当 `PID 1` 正常退出或收到宿主机看门狗的 `SIGKILL` 时（注意：PID 1 会忽略来自*自身 PID 命名空间内部*的未捕获信号），内核会原子杀死该命名空间里的全部进程。*Staff 追问*：生产 OCI 运行时还会叠加 **cgroup v2 `cgroup.kill`** / `cgroup.freeze` + `cgroup.events`（`populated 0`），即使脱离 PID 命名空间也能零竞态清场。
-   → 源码：`nano-container/src/linux.rs:container_pid1()`。
+   → 参考源码：`nano-container/src/linux.rs:container_pid1()`。
 
 6. **什么是 Seccomp-BPF 的 32 位 `int 0x80` 与 `x32` ABI 绕过？如何彻底封堵？**
    Linux x86_64 内核默认接受传统 32 位系统调用（`int 0x80`，`AUDIT_ARCH_I386`），其系统调用号表与 64 位完全不同，因此 BPF 过滤器第 0 条指令必须校验 `seccomp_data.arch == AUDIT_ARCH_X86_64`。*经典 Staff 杀手锏*：光查 `AUDIT_ARCH_X86_64` **挡不住 `x32` ABI**（调用号带高位 `nr | 0x40000000`，在开启 `CONFIG_X86_X32_ABI=y` 的内核上仍上报 `AUDIT_ARCH_X86_64`）——生产黑名单必须同时拒绝 `nr >= 0x40000000`，而更优的生产实践是采用**默认拒绝的系统调用白名单**。
-   → 源码：`nano-os/src/linux.rs:build_seccomp_bpf()`、`nano-container/src/seccomp.rs:build_filter()`。
+   → 参考源码：`nano-os/src/linux.rs:build_seccomp_bpf()`、`nano-container/src/seccomp.rs:build_filter()`。
 
 7. **为什么 Linux 下 `RLIMIT_AS`/`RLIMIT_NPROC` 无法规模化？macOS 和 Windows 又需要什么不同原语？**
-   在 Linux 上，`RLIMIT_AS` 限制的是*虚拟*地址空间（会误杀 V8/Go/JVM 预留的保护页）且按单进程计算，而 `RLIMIT_NPROC` 按*宿主机 UID* 计算（并发多沙箱会互相撞死）——生产 Linux **必须**使用 **cgroup v2**（`memory.max`、`memory.swap.max=0`、`pids.max`、`cpu.max`）。在 macOS 上，XNU 对 `mmap` 静默忽略 `RLIMIT_AS`，因此 `nano-os` 轮询 `libproc` `ri_phys_footprint`（`limits.rs`，注意轮询存在微小竞态且子进程调 `setsid()` 可脱离进程组）。在 Windows 上，必须用 `CREATE_SUSPENDED` 挂起创建，防止子进程在 `AssignProcessToJobObject` 之前抢先派生孙进程（`windows.rs`）。
+   在 Linux 上，`RLIMIT_AS` 限制的是*虚拟*地址空间（会误杀 V8/Go/JVM 预留的保护页）且按单进程计算，而 `RLIMIT_NPROC` 按*宿主机 UID* 计算（并发多沙箱会互相撞死）——生产 Linux **必须**使用 **cgroup v2**（`memory.max`、`memory.swap.max=0`、`pids.max`、`cpu.max`）。在 macOS 上，XNU 对 `mmap` 静默忽略 `RLIMIT_AS`，须通过 `libproc` 监控 `ri_phys_footprint`（注意轮询存在微小竞态且子进程调 `setsid()` 可脱离进程组）。在 Windows 上，必须以 `CREATE_SUSPENDED` 挂起创建，防止子进程在 `AssignProcessToJobObject` 之前抢先派生孙进程。
+   → 参考源码：`nano-os/src/limits.rs`、`nano-os/src/windows.rs`。
 
 8. **WASI 处理 `O_CREAT` 时为何必须用 `symlink_metadata()` 而不是 `Path::exists()`？生产环境还剩什么竞态？**
    工作区里的**悬空软链接**（`link -> /etc/pwned`）会让 `exists()` 返回 `false`，诱使天真代码回退去规范化父目录，导致 `O_CREAT` 越权在工作区外创建文件；`symlink_metadata()` 直接检查软链接条目本身并拒绝。*Staff 追问*：共享目录下“先检查后打开”仍有 **TOCTOU 软链接掉包竞态**——生产运行时通过 Linux `openat2(dirfd, rel, RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS)` + `O_NOFOLLOW` 或 `cap-std` 逐级 `openat` 彻底消除。
-   → 源码：`nano-wasm/src/wasi.rs:resolve_workspace_path()`。
+   → 参考源码：`nano-wasm/src/wasi.rs:resolve_workspace_path()`。
 
-9. **只开启确定性 Wasm `--fuel` 燃料表，能防住 DoS 攻击吗？**
-   不能。Fuel 统计的是*指令条数*而非内存字节：单条 `memory.grow(65535)` 指令只耗 ~1 点 Fuel 就能直接申请 4 GiB 内存，而且 Fuel 管不住**宿主函数调用的挂钟耗时**、**JIT 编译炸弹**或 `table.grow`。生产运行时必须组合 `store.limiter(...)`（限制内存 + `table_elements`）、有界宿主 stdio/FD 缓冲、**Epoch 中断**（Wasmtime 等 JIT 引擎的低开销挂钟抢占）以及 AOT / 有界编译。
-   → 源码：`nano-wasm/src/runtime.rs:run_module()`。实验：[实验 3](LABS_ZH.md#lab-3)。
+9. **只靠确定性 Wasm 指令燃料（Fuel）计量，能防住 DoS 攻击吗？**
+   不能。Fuel 统计的是*指令条数*而非内存字节：单条 `memory.grow(65535)` 指令只耗 ~1 点 Fuel 就能直接申请 4 GiB 内存，而且 Fuel 管不住**宿主函数调用的挂钟耗时**、**JIT 编译炸弹**或 `table.grow`。生产运行时必须组合内存与表项限制器（`ResourceLimiter`）、有界宿主 stdio/FD 缓冲、**Epoch 中断**（Wasmtime 等 JIT 引擎的低开销挂钟抢占）以及 AOT / 有界编译。
+   → 参考源码：`nano-wasm/src/runtime.rs:run_module()` · [实验 3](LABS_ZH.md#lab-3)。
 
-10. **为什么万文件 Git 仓库在 Linux/macOS `nano-os` 上只需 `22–50 ms`，在 gVisor 上要 `494 ms`，在 Windows AppContainer 上要 `4.66 s`？**
-    每一层文件系统边界都有其物理代价：Linux Landlock / macOS Seatbelt 内联运行在宿主机内核 VFS 里（零额外跳数）；gVisor 每次 `stat()`/`open()` 都要穿过用户态 Sentry + Gofer IPC（付出 `5.1×–21×` 元数据税来换取防御宿主内核 0-day；新版 gVisor DirectFS 可大幅缩小差距，正如 MicroVM 也在权衡 `virtio-fs` FUSE 开销 vs `virtio-blk` ext4）；Windows AppContainer 的 `4.66 s` 来自按次临时 SID 与递归 `O(N)` 改写/回滚万文件 NTFS DACL（生产通过常驻工作区 SID 或 Hyper-V 规避）。
+10. **为什么同样是万文件 Git 仓库，OS 级沙箱、gVisor 与 Windows AppContainer 的 I/O 性能会差一个数量级？**
+    每一层文件系统边界都有其物理代价：Linux Landlock / macOS Seatbelt 内联运行在宿主机内核 VFS 里（零额外跳数）；gVisor 每次 `stat()`/`open()` 都要穿过用户态 Sentry + Gofer IPC（付出数倍至数十倍元数据税来换取防御宿主内核 0-day；新版 gVisor DirectFS 可大幅缩小差距，正如 MicroVM 也在权衡 `virtio-fs` FUSE 开销 vs `virtio-blk` ext4）；Windows 临时 AppContainer 的慢来自按次创建临时 SID 与递归 `O(N)` 改写/回滚万文件 NTFS DACL（生产通过常驻工作区 SID 或 Hyper-V 规避）。
 
-11. **Firecracker、Cloud Hypervisor 和 `nano-kvm` 如何实现 ~100–220 ms 冷启动？云平台又怎么压到 `<10 ms`？**
-    冷启动依靠无 BIOS 的 **PVH（`CONFIG_PVH=y`）直启**（或 x86_64 `boot_params` zero-page）：流式加载未压缩 ELF64 `vmlinux` 到客户机 RAM，写好 `hvm_start_info` + E820 图 + `initramfs`，以保护模式直跳 `XEN_ELFNOTE_PHYS32_ENTRY`。*Staff 级两大生产支柱*：**（a）Firecracker `jailer`** 把宿主机 VMM 进程自身沙箱化（`chroot`/Seccomp/非特权 UID/cgroups），因为设备模拟层是头号虚拟机逃逸攻击面；**（b）快照热恢复（Snapshot Restore）** 借 CoW `mmap` + `userfaultfd` 按需缺页实现 `<10 ms` 热启，同时必须配合 **`vmgenid` / CSPRNG 重新播种**，防止克隆出来的虚拟机复用相同随机数状态。
-    → 源码：`nano-kvm/src/linux_boot.rs:load_pvh_linux_from_files()`。
+11. **MicroVM（如 Firecracker、Cloud Hypervisor）如何实现百毫秒级冷启动？云平台又怎么压到 `<10 ms`？**
+    冷启动依靠无 BIOS 的 **PVH（`CONFIG_PVH=y`）直启**（或 x86_64 `boot_params` zero-page）：直接加载未压缩 ELF64 `vmlinux` 到客户机 RAM，写好 `hvm_start_info` + E820 图 + `initramfs`，以保护模式直跳 `XEN_ELFNOTE_PHYS32_ENTRY`。*Staff 级两大生产支柱*：**（a）`jailer` 隔离**把宿主机 VMM 进程自身沙箱化（`chroot`/Seccomp/非特权 UID/cgroups），因为设备模拟层是头号虚拟机逃逸攻击面；**（b）快照热恢复（Snapshot Restore）** 借 CoW `mmap` + `userfaultfd` 按需缺页实现 `<10 ms` 热启，同时必须配合 **`vmgenid` / CSPRNG 重新播种**，防止克隆出来的虚拟机复用相同随机数状态。
+    → 参考源码：`nano-kvm/src/linux_boot.rs:load_pvh_linux_from_files()`。
 
-12. **为什么仅仅 1 个未模拟的旧 I/O 端口字节（`IN 0x64`）就能让 MicroVM 端到端启动暴增 ~600 ms？**
-    在端到端启动退出的 **`reboot=k` 关机复位阶段**，Linux 调用 `kb_wait()` 轮询端口 `0x64` 最多 65,536 次，等待 `I8042_STR_IBF`（`bit 1`）清零。返回浮空总线 `0xFF` 会让 `bit 1` 一直保持高电平，引爆 65,536 次硬件 `VMExit` 往返（嵌套 KVM 约 `8.3 µs/次` ≈ `+550–600 ms`；物理机裸金属约 `1–2 µs/次` ≈ `+100–150 ms`）。返回 `0x00` 第一次读取即结束——而保持极简模拟设备面本身也是一条核心安全不变量（参考失败关闭的 `run_guest`）。
-    → 源码：`nano-kvm/src/kvm.rs:run_linux_pvh()`。实验：[实验 4](LABS_ZH.md#lab-4)。
+12. **为什么仅仅 1 个未模拟的旧 I/O 端口字节（`IN 0x64`）就能把 MicroVM 端到端启动拖慢数百毫秒？**
+    在端到端启动退出的 **`reboot=k` 关机复位阶段**，Linux 调用 `kb_wait()` 轮询端口 `0x64` 最多 65,536 次，等待 `I8042_STR_IBF`（`bit 1`）清零。返回浮空总线 `0xFF` 会让 `bit 1` 一直保持高电平，引爆 65,536 次硬件 `VMExit` 往返（物理机裸金属放大约 `+100–150 ms`，嵌套 KVM 下可放大到 `+550–600 ms`）。返回 `0x00` 第一次读取即结束——而保持极简且精确的模拟设备面本身也是一条核心安全不变量。
+    → 参考源码：`nano-kvm/src/kvm.rs:run_linux_pvh()` · [实验 4](LABS_ZH.md#lab-4)。
