@@ -54,29 +54,29 @@ Pure OS/ABI boilerplate (`linux_uapi`, `win32`, `wasi_abi`, `wasi_fd`, `kvm_uapi
 
 ```text
 crates/
-├── nano-os/src/          # Track 1 · Process OS Sandbox (builds binary `nano-sandbox`)
-│   ├── main.rs     (231) # Ch 0  · CLI assembly & ephemeral per-run HOME/TMPDIR
-│   ├── policy.rs   (285) # Ch 1  · Kernel canonicalize + trust-handoff locks (.git/hooks, .claude)
-│   ├── env.rs      (192) # Ch 2  · env_clear() allowlist (strips API keys, LD_PRELOAD, DYLD_*)
-│   ├── proxy.rs    (322) # Ch 3  · Host HTTP CONNECT / SOCKS5 proxy (pre-DNS allowlist + SSRF guard)
-│   ├── limits.rs   (305) # Ch 3a · Watchdog, rlimits, macOS libproc pgrp guard, kill(-pgid)
-│   ├── macos.rs    (250) # Ch 4  · In-process Seatbelt sandbox_init() + last-rule-wins carve-outs
-│   ├── linux.rs    (422) # Ch 5  · Landlock LSM + Seccomp-BPF + CLONE_NEWNET/SCM_RIGHTS (+ linux_uapi.rs)
-│   └── windows.rs  (356) # Ch 6  · Ephemeral AppContainer + PROTECTED_DACL + Job Objects (+ win32.rs)
+├── nano-os/src/          # Sandbox 1 · Process OS Sandbox (binary `nano-sandbox`)
+│   ├── main.rs     (231) # Ch 0  · CLI assembly & ephemeral HOME/TMPDIR
+│   ├── policy.rs   (285) # Ch 1  · Canonicalize + trust-handoff locks (.git/hooks)
+│   ├── env.rs      (192) # Ch 2  · env_clear() allowlist (strips keys, LD_PRELOAD)
+│   ├── proxy.rs    (322) # Ch 3  · CONNECT/SOCKS5 proxy (pre-DNS allowlist + SSRF)
+│   ├── limits.rs   (305) # Ch 3a · Watchdog, rlimits, libproc, kill(-pgid)
+│   ├── macos.rs    (250) # Ch 4  · In-process Seatbelt sandbox_init() + RO locks
+│   ├── linux.rs    (422) # Ch 5  · Landlock + Seccomp + NetNS (+ 5a linux_uapi)
+│   └── windows.rs  (356) # Ch 6  · AppContainer + PROTECTED_DACL + Jobs (+ 6a)
 │
-├── nano-container/src/   # Track 2 · Daemonless Linux Container Runtime (888 LOC pure libc)
-│   ├── rootfs.rs   (249) # Ch C1 · MS_PRIVATE + tmpfs root + pivot_root + umount2(/.oldroot)
-│   ├── seccomp.rs  (143) # Ch C2 · AUDIT_ARCH check (stops 32-bit int 0x80) + syscall firewall
-│   └── linux.rs    (342) # Ch C3 · 6 unprivileged namespaces + PID 1 reaper + payload PID 2
+├── nano-container/src/   # Sandbox 2 · Daemonless Linux Container (888 LOC)
+│   ├── rootfs.rs   (249) # Ch C1 · MS_PRIVATE + tmpfs + pivot_root + umount2
+│   ├── seccomp.rs  (143) # Ch C2 · AUDIT_ARCH (stops int 0x80) + syscall wall
+│   └── linux.rs    (342) # Ch C3 · 6 unprivileged namespaces + PID 1 + PID 2
 │
-├── nano-wasm/src/        # Track 3 · WebAssembly Capability Sandbox (cross-OS, zero network)
-│   ├── wasi.rs     (314) # Ch W1 · fd=3 workspace preopen + symlink_metadata guard (+ wasi_abi/wasi_fd)
-│   └── runtime.rs  (279) # Ch W2 · Deterministic wasmi fuel + ResourceLimiter + built-in probes
+├── nano-wasm/src/        # Sandbox 3 · WebAssembly Capability VM (zero network)
+│   ├── wasi.rs     (314) # Ch W1 · fd=3 preopen + symlink_metadata (+ W1a/W1b)
+│   └── runtime.rs  (279) # Ch W2 · Deterministic fuel + ResourceLimiter + probes
 │
-└── nano-kvm/src/         # Track 4 · Zero-Dep Linux /dev/kvm Hardware MicroVM (411 KiB)
-    ├── guest.rs    (124) # Ch K1 · 64-bit identity page tables (PML4→PDPT→PD) + escape payloads
-    ├── kvm.rs      (335) # Ch K2 · Hypervisor assembly & KVM_RUN VMExit loop (+ kvm_uapi/vcpu)
-    └── linux_boot.rs(321)# Ch K3 · BIOS-free PVH direct Linux boot (streaming ELF64 + uart.rs)
+└── nano-kvm/src/         # Sandbox 4 · Zero-Dep Linux /dev/kvm MicroVM (411 KiB)
+    ├── guest.rs    (124) # Ch K1 · 64-bit identity page tables + escape probes
+    ├── kvm.rs      (335) # Ch K2 · Hypervisor & KVM_RUN VMExit loop (+ K2a/K2b)
+    └── linux_boot.rs (321)# Ch K3 · BIOS-free PVH Linux boot (+ K3a uart.rs)
 ```
 
 <details>

@@ -54,29 +54,29 @@
 
 ```text
 crates/
-├── nano-os/src/          # 赛道一 · 进程级 OS 沙箱（编译产物 `nano-sandbox`）
-│   ├── main.rs     (231) # Ch 0  · CLI 装配入口与每次运行的临时 HOME/TMPDIR
-│   ├── policy.rs   (285) # Ch 1  · 内核规范化路径 + 信任交接区只读锁（.git/hooks, .claude）
-│   ├── env.rs      (192) # Ch 2  · env_clear() 白名单清洗（剥离 API 密钥、LD_PRELOAD、DYLD_*）
-│   ├── proxy.rs    (322) # Ch 3  · 宿主机 HTTP CONNECT / SOCKS5 代理（DNS 前白名单 + 抗 SSRF）
-│   ├── limits.rs   (305) # Ch 3a · 看门狗、rlimits、macOS libproc 监控、kill(-pgid) 清零进程树
-│   ├── macos.rs    (250) # Ch 4  · 进程内 Seatbelt sandbox_init() + 末尾后写优先只读裁切
-│   ├── linux.rs    (422) # Ch 5  · Landlock LSM + Seccomp-BPF + CLONE_NEWNET/SCM_RIGHTS（+ Ch 5a linux_uapi.rs）
-│   └── windows.rs  (356) # Ch 6  · 按次临时 AppContainer + PROTECTED_DACL + Job Objects（+ Ch 6a win32.rs）
+├── nano-os/src/          # 沙箱 1 · 进程级 OS 沙箱（产物 `nano-sandbox`）
+│   ├── main.rs     (231) # Ch 0  · CLI 装配入口与临时 HOME/TMPDIR
+│   ├── policy.rs   (285) # Ch 1  · 路径规范化 + 信任交接锁（.git/hooks）
+│   ├── env.rs      (192) # Ch 2  · env_clear() 白名单（剥离密钥与 LD_PRELOAD）
+│   ├── proxy.rs    (322) # Ch 3  · 宿主机出口代理（DNS 前白名单 + 抗 SSRF）
+│   ├── limits.rs   (305) # Ch 3a · 看门狗、rlimits、libproc 与 kill(-pgid)
+│   ├── macos.rs    (250) # Ch 4  · 进程内 Seatbelt sandbox_init() + 只读锁
+│   ├── linux.rs    (422) # Ch 5  · Landlock + Seccomp + NetNS（+ 5a uapi）
+│   └── windows.rs  (356) # Ch 6  · AppContainer + PROTECTED_DACL + Jobs（+ 6a）
 │
-├── nano-container/src/   # 赛道二 · 无守护进程 Linux 容器运行时（888 行纯 libc）
-│   ├── rootfs.rs   (249) # Ch C1 · MS_PRIVATE + tmpfs 最小根 + pivot_root + umount2(/.oldroot)
-│   ├── seccomp.rs  (143) # Ch C2 · AUDIT_ARCH 校验（防 32 位 int 0x80）+ 系统调用防火墙
-│   └── linux.rs    (342) # Ch C3 · 6 个非特权命名空间 + PID 1 孤儿回收 + 业务进程 PID 2
+├── nano-container/src/   # 沙箱 2 · 无守护进程 Linux 容器（888 行纯 libc）
+│   ├── rootfs.rs   (249) # Ch C1 · MS_PRIVATE + tmpfs + pivot_root + umount2
+│   ├── seccomp.rs  (143) # Ch C2 · AUDIT_ARCH 校验（防 int 0x80）+ 调用墙
+│   └── linux.rs    (342) # Ch C3 · 6 非特权命名空间 + PID 1 + PID 2
 │
-├── nano-wasm/src/        # 赛道三 · WebAssembly 对象能力沙箱（三端通用、结构性零网络）
-│   ├── wasi.rs     (314) # Ch W1 · fd=3 工作区预打开 + symlink_metadata 拦截（+ Ch W1a/W1b wasi_abi/wasi_fd）
-│   └── runtime.rs  (279) # Ch W2 · 确定性 wasmi Fuel 燃料表 + ResourceLimiter + 内置安全探针
+├── nano-wasm/src/        # 沙箱 3 · WebAssembly 能力虚拟机（零网络）
+│   ├── wasi.rs     (314) # Ch W1 · fd=3 预打开 + symlink_metadata（+ W1a/1b）
+│   └── runtime.rs  (279) # Ch W2 · Fuel 燃料表 + ResourceLimiter + 探针
 │
-└── nano-kvm/src/         # 赛道四 · 零依赖 Linux /dev/kvm 硬件 MicroVM（411 KiB）
-    ├── guest.rs    (124) # Ch K1 · 64 位恒等页表（PML4→PDPT→PD）+ 硬件逃逸测试负载
-    ├── kvm.rs      (335) # Ch K2 · Hypervisor 装配与 KVM_RUN VMExit 闭环（+ Ch K2a/K2b kvm_uapi/vcpu）
-    └── linux_boot.rs(321)# Ch K3 · 无 BIOS 的 PVH Linux 直启（流式 ELF64 + Ch K3a uart.rs）
+└── nano-kvm/src/         # 沙箱 4 · 零依赖 Linux /dev/kvm MicroVM（411 KiB）
+    ├── guest.rs    (124) # Ch K1 · 64 位恒等页表 + 硬件逃逸探针
+    ├── kvm.rs      (335) # Ch K2 · Hypervisor 与 KVM_RUN 闭环（+ K2a/K2b）
+    └── linux_boot.rs (321)# Ch K3 · 无 BIOS 的 PVH Linux 直启（+ K3a uart）
 ```
 
 <details>

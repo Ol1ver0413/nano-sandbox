@@ -73,11 +73,11 @@ cargo build --workspace --release
 
 ---
 
-## Part 2 — 3-Day Module Assembly Roadmap
+## Part 2 — Step-by-Step Build Guide for All 4 Sandboxes
 
-Every heavy OS/ABI file has its pure wire structs and FFI ceremony extracted into a lettered companion (`5a`, `6a`, `W1a/W1b`, `K2a/K2b`, `K3a`), so **every core sandbox chapter reads top-to-bottom in ~220–360 lines** with a pipeline diagram at the top and Google-style docstrings throughout.
+Each of the four sandboxes has its own standalone build guide below — matching Chapters 2–5 of the Feishu coursebook 1-to-1. Pure OS/ABI boilerplate (`5a`, `6a`, `W1a/W1b`, `K2a/K2b`, `K3a`) lives in sibling files so **every core chapter reads top-to-bottom in ~220–360 lines**.
 
-### Day 1 — Track 1: Process OS Sandbox (`crates/nano-os` → binary `nano-sandbox`)
+### Sandbox 1 — Process OS Sandbox (`crates/nano-os` → binary `nano-sandbox`)
 Read the building blocks first (`Ch 0 → Ch 3a`), then read your host OS engine (`Ch 4`, `5`, or `6`), then compare the other two:
 
 1. **Ch 0 — Assembly Entrypoint (`crates/nano-os/src/main.rs`, 231 LOC)**: `run_cli()` — parses flags, creates an ephemeral per-run `sandbox_tmp` (`HOME`/`TMPDIR`), prints `--explain`, and dispatches to the native OS engine.
@@ -90,22 +90,30 @@ Read the building blocks first (`Ch 0 → Ch 3a`), then read your host OS engine
    - **Ch 5 — Linux Landlock + Seccomp + NetNS (`crates/nano-os/src/linux.rs`, 422 LOC; UAPI/IPC in `linux_uapi.rs` `Ch 5a`)**: `run()` → `child_exec()` → `setup_namespaces()` (`CLONE_NEWNET` + 8-byte aligned `SCM_RIGHTS` listener handoff) → `apply_landlock()` (ABI v1–v6, omitting device/FIFO/UNIX-socket creation bits) → `build_seccomp_bpf()` (first-instruction `AUDIT_ARCH` check) → `verify_status()`.
    - **Ch 6 — Windows AppContainer + Job Objects (`crates/nano-os/src/windows.rs`, 356 LOC; FFI in `win32.rs` `Ch 6a`)**: `run()` → `AppContainerGuard` (ephemeral zero-capability SID + `PROTECTED_DACL` 3-pass read-only carve-outs) → `create_job_object()` → `spawn_in_appcontainer()` (spawns `CREATE_SUSPENDED` internally) → `AssignProcessToJobObject` strictly before `ResumeThread`.
 
-- **Day 1 Checkpoint**:
+- **Sandbox 1 Checkpoint**:
   - Run `./target/release/nano-sandbox --explain --workspace . -- true` and trace every line back to `policy.rs` / `macos.rs`.
   - Complete **[Lab 1 in `docs/LABS.md`](LABS.md#lab-1--nano-os-track-1-process-os-sandbox)** (works on macOS, Linux, and Windows).
   - Run `python3 bench/run_bench.py --binary ./target/release/nano-sandbox --no-industry` (Python stdlib only, ~10 s) to execute all local escape probes.
 
 ---
 
-### Day 2 — Track 2: Linux Container (`crates/nano-container`) & Track 3: Wasm VM (`crates/nano-wasm`)
+### Sandbox 2 — Linux Container Runtime (`crates/nano-container`, 888 LOC pure libc)
 
-#### Morning — Track 2: What Docker / `runc` Actually Builds (`crates/nano-container/src/`, 888 LOC total)
+What Docker / `runc` actually builds underneath — in four focused files:
 1. **Ch C0 — CLI (`main.rs`, 154 LOC)**: `run_cli()`, `ContainerConfig`.
 2. **Ch C1 — Rootfs & `pivot_root` (`rootfs.rs`, 249 LOC)**: `setup_and_pivot()` — `MS_PRIVATE` propagation lock, minimal `tmpfs` root with RO `/usr`/`/etc`/`/dev` binds, RO workspace trust-handoff remounts, real `pivot_root` + `umount2("/.oldroot", MNT_DETACH)` (closing `chroot` host-root leaks), and fresh `/proc`.
 3. **Ch C2 — Seccomp-BPF (`seccomp.rs`, 143 LOC)**: `build_filter()`, `apply()` — `AUDIT_ARCH` check (blocking 32-bit `int 0x80` syscall bypass) + blocking `io_uring`, `ptrace`, `bpf`, `unshare`, `mount`, `TIOCSTI`, and sockets.
 4. **Ch C3 — Namespace & PID 1 Orchestration (`linux.rs`, 342 LOC)**: `run()` → `ns_helper()` (6 unprivileged namespaces: `USER|MOUNT|PID|UTS|IPC|NET`) → `container_pid1()` (reaps zombies; kernel atomically destroys entire PID namespace when PID 1 exits) → `exec_payload()` (`PID 2` applies `setrlimit` + Seccomp + `execvpe`).
 
-#### Afternoon — Track 3: Capability VM Without Kernel Syscalls (`crates/nano-wasm/src/`, 1,460 LOC total)
+- **Sandbox 2 Checkpoint (Linux)**:
+  - Complete **[Lab 2 (`nano-container`)](LABS.md#lab-2--nano-container-track-2-linux-container-runtime)**.
+  - *Cross-track comparison*: Compare `nano-os/src/linux.rs:build_seccomp_bpf()` vs. `nano-container/src/seccomp.rs:build_filter()` — why does `nano-os` conditionally allow loopback `AF_INET` sockets while `nano-container` unconditionally denies `SYS_socket`?
+
+---
+
+### Sandbox 3 — WebAssembly Capability VM (`crates/nano-wasm`, 1,460 LOC, all 3 OSes)
+
+Capability isolation without OS syscalls:
 1. **Ch W0 — CLI & Built-In Probes (`main.rs`, 194 LOC)**: `run_cli()` and `--self-test` harness.
 2. **Ch W1 — Capability WASI Boundary (`wasi.rs`, 314 LOC; ABI in `wasi_abi.rs` `Ch W1a`; FD I/O & libc shims in `wasi_fd.rs` `Ch W1b`)**:
    - `HostState` + `register_wasi()` (5-line assembly ToC).
@@ -113,13 +121,12 @@ Read the building blocks first (`Ch 0 → Ch 3a`), then read your host OS engine
    - Unsigned `guest_ptr(i32) -> usize`, bounded `MAX_OPEN_FDS = 64`, `MAX_STDIO_BYTES = 16 MiB`, unified 8 KiB stack scratch buffers, zero host env vars, and **structural zero network** (no socket imports exist).
 3. **Ch W2 — Fuel & Memory Limiter Runtime (`runtime.rs`, 279 LOC)**: `run_module()`, `store.limiter(...)`, deterministic `wasmi` fuel metering, and hand-assembled `probe_noop`, `probe_infinite_loop`, `probe_memory_bomb`.
 
-- **Day 2 Checkpoint**:
-  - Complete **[Lab 3 (`nano-wasm`)](LABS.md#lab-3--nano-wasm-track-3-webassembly-capability-sandbox)** (macOS/Linux/Windows) and, on Linux, **[Lab 2 (`nano-container`)](LABS.md#lab-2--nano-container-track-2-linux-container-runtime)**.
-  - *Cross-track comparison*: Compare `nano-os/src/linux.rs:build_seccomp_bpf()` vs. `nano-container/src/seccomp.rs:build_filter()` — why does `nano-os` conditionally allow loopback `AF_INET` sockets while `nano-container` unconditionally denies `SYS_socket`?
+- **Sandbox 3 Checkpoint (macOS / Linux / Windows)**:
+  - Complete **[Lab 3 (`nano-wasm`)](LABS.md#lab-3--nano-wasm-track-3-webassembly-capability-sandbox)**.
 
 ---
 
-### Day 3 — Track 4: Hardware MicroVM From Raw `/dev/kvm` (`crates/nano-kvm/src/`, 1,644 LOC total)
+### Sandbox 4 — Hardware MicroVM From Raw `/dev/kvm` (`crates/nano-kvm`, 1,644 LOC)
 
 Read in true chapter order (`K0 → K1 → K2 → K3`):
 1. **Ch K0 — CLI (`main.rs`, 228 LOC)**: `run_cli()` — bare-metal teaching modes (`--mode self-test`, `escape-probe`) vs. `--mode linux` PVH boot.
@@ -131,7 +138,7 @@ Read in true chapter order (`K0 → K1 → K2 → K3`):
    - `load_pvh_linux_from_files()` streams `PT_LOAD` segments directly from `File` into guest RAM (zero ~45 MiB heap duplication), reads `XEN_ELFNOTE_PHYS32_ENTRY`, and encodes the 56-byte `hvm_start_info` + E820 RAM map + `initramfs` module.
    - `Uart16550` (`uart.rs`) emulates COM1 (`0x3F8..=0x3FF`) with named 16550A registers and unit tests runnable on all 3 OSes.
 
-- **Day 3 Checkpoint**:
+- **Sandbox 4 Checkpoint**:
   - **macOS / Windows**: Run `cargo test -p nano-kvm` to execute the page-table, PVH struct, and `Uart16550` tests locally.
   - **Linux x86_64 (`/dev/kvm`)**: Run `./target/release/nano-kvm --mode self-test --iters 10000`, then complete **[Lab 4 in `docs/LABS.md`](LABS.md#lab-4--nano-kvm-track-4-hardware-microvm-vmm)**.
 

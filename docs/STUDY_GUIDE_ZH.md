@@ -73,11 +73,11 @@ cargo build --workspace --release
 
 ---
 
-## 第二部分 — 3 天源码组装路线图（对应代码 `Ch 0`–`Ch K3`）
+## 第二部分 — 四类沙箱逐个手搓路线图（与飞书教程第 2–5 章一一对应）
 
-所有偏重的平台 UAPI / FFI / ABI 样板都已抽离到带字母后缀的伴生文件（`5a`、`6a`、`W1a/W1b`、`K2a/K2b`、`K3a`），因此**每一章核心沙箱文件都在 ~220–360 行左右**，文件顶部自带流水线图示，关键决策处都配有 Google 风格文档注释与 `// Why:` 源码导读注释。
+四种沙箱各自独立成节，可直接按需精读；所有偏重的平台 UAPI / FFI / ABI 样板都已抽离到带字母后缀的伴生文件（`5a`、`6a`、`W1a/W1b`、`K2a/K2b`、`K3a`），**每一章核心沙箱文件都在 ~220–360 行左右**。
 
-### 第 1 天 — 赛道一：进程级 OS 沙箱（`crates/nano-os` → 二进制 `nano-sandbox`）
+### 沙箱 1 — 进程级 OS 沙箱（`crates/nano-os` → 二进制 `nano-sandbox`）
 先读共享控制平面（`Ch 0 → Ch 3a`），再精读你当前操作系统的引擎（`Ch 4`、`5` 或 `6`），最后横向对照另外两个平台：
 
 1. **`Ch 0` — CLI 装配入口（`crates/nano-os/src/main.rs`，231 行）**：`run_cli()` — 解析参数、创建本次运行隔离的 `sandbox_tmp`（`HOME`/`TMPDIR`）、支持 `--explain` 策略透视并分发到原生 OS 引擎。
@@ -90,22 +90,30 @@ cargo build --workspace --release
    - **`Ch 5` — Linux Landlock + Seccomp + NetNS（`crates/nano-os/src/linux.rs`，422 行；UAPI/IPC 见 `Ch 5a` `linux_uapi.rs`）**：`run()` → `child_exec()` → `setup_namespaces()`（`CLONE_NEWNET` + 8 字节对齐 `SCM_RIGHTS` 传递监听 FD）→ `apply_landlock()`（兼容 ABI v1–v6，省略设备/FIFO/UNIX 套接字创建位）→ `build_seccomp_bpf()`（首指令 `AUDIT_ARCH` 校验）→ `verify_status()`。
    - **`Ch 6` — Windows AppContainer + Job Objects（`crates/nano-os/src/windows.rs`，356 行；FFI 见 `Ch 6a` `win32.rs`）**：`run()` → `AppContainerGuard`（按次零能力 SID + `PROTECTED_DACL` 三趟只读裁切）→ `create_job_object()` → `spawn_in_appcontainer()`（内部以 `CREATE_SUSPENDED` 挂起创建）→ 严格先 `AssignProcessToJobObject` 再 `ResumeThread`。
 
-- **第 1 天检验关卡**：
+- **沙箱 1 检验关卡**：
   - 执行 `./target/release/nano-sandbox --explain --workspace . -- true`，把每条输出规则反查回 `policy.rs` / `macos.rs`。
   - 完成 **[`docs/LABS_ZH.md` 实验 1](LABS_ZH.md#lab-1)**（macOS / Linux / Windows 均可本地运行）。
   - 执行 `python3 bench/run_bench.py --binary ./target/release/nano-sandbox --no-industry`（仅需 Python 标准库，约 10 秒）跑完本地全部逃逸探针。
 
 ---
 
-### 第 2 天 — 赛道二：Linux 容器（`crates/nano-container`）与 赛道三：Wasm 虚拟机（`crates/nano-wasm`）
+### 沙箱 2 — Linux 容器运行时（`crates/nano-container`，共 888 行纯 `libc`）
 
-#### 上午 — 赛道二：拆开看 Docker / `runc` 底层到底在做什么（`crates/nano-container/src/`，共 888 行）
+拆开看 Docker / `runc` 底层到底在做什么——全仓仅 4 个核心文件：
 1. **`Ch C0` — CLI 入口（`main.rs`，154 行）**：`run_cli()`、`ContainerConfig`。
 2. **`Ch C1` — 根文件系统与 `pivot_root`（`rootfs.rs`，249 行）**：`setup_and_pivot()` — 先锁 `MS_PRIVATE` 挂载传播、建最小 `tmpfs` 根并只读绑定 `/usr`/`/etc`/`/dev`、给工作区信任交接路径叠加只读重挂、执行真正 `pivot_root` + `umount2("/.oldroot", MNT_DETACH)`（堵死 `chroot` 旧根泄露），并挂载独立 `/proc`。
 3. **`Ch C2` — Seccomp-BPF 防火墙（`seccomp.rs`，143 行）**：`build_filter()`、`apply()` — `AUDIT_ARCH` 架构校验（防 32 位 `int 0x80` 绕过）+ 禁 `io_uring`、`ptrace`、`bpf`、`unshare`、`mount`、`TIOCSTI` 与 Socket。
 4. **`Ch C3` — 命名空间与 PID 1 编排（`linux.rs`，342 行）**：`run()` → `ns_helper()`（6 个非特权命名空间：`USER|MOUNT|PID|UTS|IPC|NET`）→ `container_pid1()`（回收孤儿僵尸进程；PID 1 退出时内核原子销毁整个 PID 命名空间）→ `exec_payload()`（`PID 2` 施加 `setrlimit` + Seccomp + `execvpe`）。
 
-#### 下午 — 赛道三：完全脱离内核系统调用的能力虚拟机（`crates/nano-wasm/src/`，共 1,460 行）
+- **沙箱 2 检验关卡（Linux）**：
+  - 完成 **[实验 2（`nano-container`）](LABS_ZH.md#lab-2)**。
+  - *跨赛道思考题*：对照 `nano-os/src/linux.rs:build_seccomp_bpf()` 与 `nano-container/src/seccomp.rs:build_filter()` —— 为什么 `nano-os` 有条件放行回环 `AF_INET` 套接字，而 `nano-container` 无条件拒掉 `SYS_socket`？
+
+---
+
+### 沙箱 3 — WebAssembly 能力虚拟机（`crates/nano-wasm`，共 1,460 行，三端通用）
+
+完全脱离操作系统系统调用的对象能力隔离：
 1. **`Ch W0` — CLI 与内置探针（`main.rs`，194 行）**：`run_cli()` 与 `--self-test` 自检框架。
 2. **`Ch W1` — 对象能力 WASI 边界（`wasi.rs`，314 行；ABI 见 `Ch W1a` `wasi_abi.rs`；FD 读写见 `Ch W1b` `wasi_fd.rs`）**：
    - `HostState` + `register_wasi()`（5 行核心装配目录）。
@@ -113,13 +121,12 @@ cargo build --workspace --release
    - 无符号 `guest_ptr(i32) -> usize`、有界 `MAX_OPEN_FDS = 64`、`MAX_STDIO_BYTES = 16 MiB`、统一 8 KiB 栈缓冲、零宿主机环境变量，以及**结构性零网络**（根本不注册任何 Socket 导入函数）。
 3. **`Ch W2` — 燃料表与内存限制运行时（`runtime.rs`，279 行）**：`run_module()`、`store.limiter(...)`、确定性 `wasmi` Fuel 计量，以及手工汇编的 `probe_noop`、`probe_infinite_loop`、`probe_memory_bomb`。
 
-- **第 2 天检验关卡**：
-  - 完成 **[实验 3（`nano-wasm`）](LABS_ZH.md#lab-3)**（macOS / Linux / Windows 通用）；若在 Linux 下，再完成 **[实验 2（`nano-container`）](LABS_ZH.md#lab-2)**。
-  - *跨赛道思考题*：对照 `nano-os/src/linux.rs:build_seccomp_bpf()` 与 `nano-container/src/seccomp.rs:build_filter()` —— 为什么 `nano-os` 有条件放行回环 `AF_INET` 套接字，而 `nano-container` 无条件拒掉 `SYS_socket`？
+- **沙箱 3 检验关卡（macOS / Linux / Windows）**：
+  - 完成 **[实验 3（`nano-wasm`）](LABS_ZH.md#lab-3)**。
 
 ---
 
-### 第 3 天 — 赛道四：从裸 `/dev/kvm` 手搓硬件 MicroVM（`crates/nano-kvm/src/`，共 1,644 行）
+### 沙箱 4 — 硬件虚拟化 MicroVM（`crates/nano-kvm`，共 1,644 行，零外部 VMM 依赖）
 
 严格按章节编号顺序阅读（`K0 → K1 → K2 → K3`）：
 1. **`Ch K0` — CLI 入口（`main.rs`，228 行）**：`run_cli()` — 裸机教学模式（`--mode self-test`、`escape-probe`）vs `--mode linux` PVH 真实内核启动。
@@ -131,7 +138,7 @@ cargo build --workspace --release
    - `load_pvh_linux_from_files()` 直接从 `File` 流式读取 `PT_LOAD` 段写入客户机 RAM（省去 ~45 MiB 宿主机堆副本），解析 `XEN_ELFNOTE_PHYS32_ENTRY`，并编码 56 字节 `hvm_start_info` + E820 内存图 + `initramfs` 模块。
    - `Uart16550`（`uart.rs`）以具名 16550A 寄存器模拟 COM1（`0x3F8..=0x3FF`），单测在三端均可本地运行。
 
-- **第 3 天检验关卡**：
+- **沙箱 4 检验关卡**：
   - **macOS / Windows**：运行 `cargo test -p nano-kvm`，本地验证页表、PVH 引导结构体与 `Uart16550` 单测。
   - **Linux x86_64（`/dev/kvm`）**：运行 `./target/release/nano-kvm --mode self-test --iters 10000`，再完成 **[`docs/LABS_ZH.md` 实验 4](LABS_ZH.md#lab-4)**。
 
