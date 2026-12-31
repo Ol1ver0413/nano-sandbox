@@ -68,6 +68,14 @@ fn sbpl_escape(path: &Path) -> Result<String, String> {
     Ok(s.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
+/// Compiles a deny-default macOS Seatbelt (SBPL) profile from a validated [`Policy`].
+///
+/// Args:
+///   policy: Validated sandbox [`Policy`] specifying workspace, extra mounts, and carve-outs.
+///   proxy_port: Optional loopback proxy port to allow for outbound TCP egress.
+///
+/// Returns:
+///   Complete SBPL source text ready for `sandbox_init()`, or an error on invalid path bytes.
 pub fn generate_sbpl(policy: &Policy, proxy_port: Option<u16>) -> Result<String, String> {
     let ws = sbpl_escape(&policy.workspace)?;
     let tmp = sbpl_escape(&policy.sandbox_tmp)?;
@@ -123,6 +131,8 @@ pub fn generate_sbpl(policy: &Policy, proxy_port: Option<u16>) -> Result<String,
     sb.push_str(")\n\n");
 
     // Mandatory trust-handoff deny carve-outs placed LAST so they override workspace writes (P09, P10, P28).
+    // Why: Denying `(literal "{ws}/.git")` blocks `mv .git .git_bak` while letting `git commit`
+    // update `.git/index`; emitting both `subpath` + `literal` blocks both edits inside and renames of each target.
     sb.push_str(&format!("(deny file-write*\n  (literal \"{ws}/.git\")\n"));
     for protected in policy.protected_paths() {
         let esc = sbpl_escape(&protected)?;
@@ -137,6 +147,13 @@ pub fn generate_sbpl(policy: &Policy, proxy_port: Option<u16>) -> Result<String,
     Ok(sb)
 }
 
+/// Launches the command inside an in-process macOS Seatbelt sandbox with `libproc` resource limits.
+///
+/// Args:
+///   policy: Validated sandbox [`Policy`] specifying paths, egress allowlist, and limits.
+///
+/// Returns:
+///   Child exit code (`124` on timeout, `137` on limit breach, `126` on Seatbelt init failure).
 pub fn run(policy: Policy) -> Result<u8, String> {
     let policy = Arc::new(policy);
 
@@ -166,6 +183,9 @@ pub fn run(policy: Policy) -> Result<u8, String> {
     // and attach the Seatbelt profile in-process via `sandbox_init()` (fail-closed on any error).
     unsafe {
         cmd.pre_exec(move || {
+            // Why: Between `fork()` and `execvp()` only async-signal-safe calls are legal, so we
+            // use raw `libc::write(2, ...)` and `libc::_exit(126)` instead of `eprintln!`/`exit`,
+            // and bound `TcpListener` above while single-threaded before `spawn()`.
             let _ = libc::setsid();
             apply_child_rlimits(&child_limits)?;
             let mut err_buf: *mut c_char = std::ptr::null_mut();

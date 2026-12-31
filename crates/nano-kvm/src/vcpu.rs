@@ -164,11 +164,13 @@ pub(crate) fn configure_long_mode(vcpu_fd: RawFd) -> Result<(), String> {
     sregs.efer = (1 << 8) | (1 << 10); // LME | LMA
     sregs.cr0 = (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) | (1 << 31); // PE|MP|ET|NE|PG
 
+    // Why: x86 reserves `RFLAGS` bit 1 as always-1 (VMX rejects `0` with `KVM_EXIT_FAIL_ENTRY`),
+    // and 64-bit Long Mode requires the `CS.L=1, CS.DB=0` pair (otherwise VM-entry fails).
     let regs = KvmRegs { rip: CODE_ADDR, rsp: STACK_TOP, rflags: 0x2, ..Default::default() };
     apply_vcpu_regs(
         vcpu_fd,
         &mut sregs,
-        flat_segment(0x08, 11, 0, 1), // 64-bit code segment
+        flat_segment(0x08, 11, 0, 1), // 64-bit code segment (DB=0, L=1)
         flat_segment(0x10, 3, 1, 0),  // flat data segment
         &regs,
     )

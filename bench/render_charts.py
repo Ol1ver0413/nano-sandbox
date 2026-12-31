@@ -1102,7 +1102,7 @@ def render_arch_modules(lang: str) -> str:
     mods = [
         (
             T(lang, "1. Policy & Trust-Handoff", "1. 策略与信任交接锁"),
-            "policy.rs · 262 LOC",
+            "policy.rs · 285 LOC",
             [
                 T(lang, "Kernel canonicalize()", "内核级路径规范化"),
                 T(lang, "Lock .git/hooks & .claude", "锁死 .git/hooks 与 .claude"),
@@ -1111,7 +1111,7 @@ def render_arch_modules(lang: str) -> str:
         ),
         (
             T(lang, "2. Secret & Env Scrubber", "2. 密钥与环境清洗"),
-            "env.rs · 187 LOC",
+            "env.rs · 192 LOC",
             [
                 T(lang, "env_clear() allowlist", "env_clear() 白名单重建"),
                 T(lang, "Strip AWS/API keys", "清除宿主机 API 密钥"),
@@ -1120,7 +1120,7 @@ def render_arch_modules(lang: str) -> str:
         ),
         (
             T(lang, "3. Egress Proxy & SSRF", "3. 出口代理与抗 SSRF"),
-            "proxy.rs · 297 LOC",
+            "proxy.rs · 322 LOC",
             [
                 T(lang, "Pre-DNS domain allowlist", "DNS 前查域名白名单"),
                 T(lang, "Post-DNS private-IP ban", "DNS 后拦私网与云元数据"),
@@ -1129,7 +1129,7 @@ def render_arch_modules(lang: str) -> str:
         ),
         (
             T(lang, "4. Limits & Orphan Reap", "4. 限额与孤儿清理"),
-            "limits.rs · 302 LOC",
+            "limits.rs · 305 LOC",
             [
                 T(lang, "Wall-clock watchdog", "硬超时看门狗"),
                 T(lang, "RAM / proc / file caps", "内存 / 进程数 / 文件上限"),
@@ -1187,7 +1187,7 @@ def render_arch_modules(lang: str) -> str:
                 "pivot_root + umount /.oldroot",
                 "PID 1 reaper + Seccomp-BPF",
             ],
-            T(lang, "4.4ms start · 844 LOC libc", "4.4ms 启动 · 844 行纯 libc"),
+            T(lang, "4.4ms start · 888 LOC libc", "4.4ms 启动 · 888 行纯 libc"),
         ),
         (
             "Track 3 · nano-wasm",

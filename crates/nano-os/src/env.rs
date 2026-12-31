@@ -123,13 +123,18 @@ pub fn build_clean_env(policy: &Policy, proxy_url: Option<&str>) -> BTreeMap<Str
         clean.insert("GIT_CONFIG_VALUE_0".into(), "*".into());
     }
 
-    // Prevent git from walking upward out of the workspace, reading host `/etc/gitconfig`
-    // (which returns EACCES instead of ENOENT under Landlock), or prompting for creds (P08, P32).
+    // Why: `GIT_CEILING_DIRECTORIES` stops git from ascending into or above the ceiling dir;
+    // pointing at `workspace.parent()` lets subdirs find `workspace/.git` while blocking parent
+    // host repo discovery (and Landlock/Seatbelt `EACCES` errors). Also disable host `/etc/gitconfig`
+    // and credential prompts (P08, P32).
     clean.insert("GIT_CEILING_DIRECTORIES".into(), ceiling);
     clean.insert("GIT_CONFIG_NOSYSTEM".into(), "1".into());
     clean.insert("GIT_TERMINAL_PROMPT".into(), "0".into());
 
     if let Some(url) = proxy_url {
+        // Why: Set both upper/lowercase proxy vars because `curl`, Go `net/http`, and Python
+        // `urllib` disagree on case precedence (e.g. `curl` prefers lowercase `http_proxy`),
+        // and explicitly clear `NO_PROXY` so clients never bypass the allowlist proxy.
         clean.insert("HTTP_PROXY".into(), url.into());
         clean.insert("HTTPS_PROXY".into(), url.into());
         clean.insert("ALL_PROXY".into(), url.into());

@@ -65,6 +65,7 @@ pub fn run(policy: Policy) -> Result<u8, String> {
     if unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0, sv.as_mut_ptr()) } != 0 {
         return Err(format!("socketpair: {}", io::Error::last_os_error()));
     }
+    // Why: Fork while the parent is still single-threaded so no foreign mutexes can deadlock in the child.
     let pid = unsafe { libc::fork() };
     if pid < 0 {
         unsafe { libc::close(sv[0]); libc::close(sv[1]); }
@@ -124,6 +125,7 @@ fn child_exec(
     // Ensure child dies immediately if parent dies unexpectedly (closes orphan race, P27).
     unsafe {
         libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0);
+        // Why: Closes the race where the parent died after `fork()` but before `PR_SET_PDEATHSIG`.
         if libc::getppid() != parent_pid {
             libc::_exit(126);
         }
@@ -203,6 +205,9 @@ fn setup_namespaces(flags: libc::c_int, uid: libc::uid_t, gid: libc::gid_t, poli
     if unsafe { libc::unshare(flags) } != 0 {
         return Err(io::Error::last_os_error().to_string());
     }
+    // Why: Linux 3.19+ (CVE-2014-8989) requires writing `"deny"` to `setgroups` before an
+    // unprivileged userns may write `gid_map`; remounting `/` with `MS_REC | MS_PRIVATE` is
+    // needed because systemd defaults `/` to `MS_SHARED`, which would leak our RO binds to the host.
     fs::write("/proc/self/setgroups", "deny").map_err(|e| e.to_string())?;
     fs::write("/proc/self/uid_map", format!("0 {uid} 1\n")).map_err(|e| e.to_string())?;
     fs::write("/proc/self/gid_map", format!("0 {gid} 1\n")).map_err(|e| e.to_string())?;

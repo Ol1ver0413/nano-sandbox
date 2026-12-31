@@ -52,7 +52,7 @@ pub fn run(mut cfg: ContainerConfig) -> Result<u8, String> {
         cfg.rootfs = Some(fs::canonicalize(r).map_err(|e| format!("cannot canonicalize rootfs: {e}"))?);
     }
 
-    let guard = TempGuard::prepare(&cfg.workspace)?;
+    let temp_guard = TempGuard::prepare(&cfg.workspace)?;
     let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
     let parent_pid = unsafe { libc::getpid() };
 
@@ -61,7 +61,7 @@ pub fn run(mut cfg: ContainerConfig) -> Result<u8, String> {
         return Err(format!("fork: {}", io::Error::last_os_error()));
     }
     if pid == 0 {
-        ns_helper(&cfg, &guard.staging, parent_pid, uid, gid);
+        ns_helper(&cfg, &temp_guard.staging, parent_pid, uid, gid);
     }
 
     // Best-effort cgroup v2 attachment if user passed a delegated `--cgroup-dir`.
@@ -126,6 +126,14 @@ fn fail_exit(msg: &str) -> ! {
     unsafe { libc::_exit(126) };
 }
 
+/// Enters all 6 unprivileged Linux namespaces, writes UID/GID maps, and forks container PID 1.
+///
+/// Args:
+///   cfg: Container configuration (hostname, rootfs, limits, command).
+///   staging: Ephemeral host staging directory used for `tmpfs` rootfs assembly.
+///   parent_pid: Host parent PID verified after `PR_SET_PDEATHSIG` to close the reparent race.
+///   uid: Host effective UID mapped to container root (`0`) inside the user namespace.
+///   gid: Host effective GID mapped to container root (`0`) inside the user namespace.
 fn ns_helper(
     cfg: &ContainerConfig,
     staging: &Path,
@@ -164,7 +172,9 @@ fn ns_helper(
         libc::sethostname(cfg.hostname.as_ptr() as *const libc::c_char, cfg.hostname.len())
     };
 
-    // Fork into the new PID namespace -> child is real PID 1!
+    // Why: `unshare(CLONE_NEWPID)` only places *children* into the new PID namespace, so this
+    // first fork creates container PID 1 (`container_pid1`). PID 1 then forks the payload as PID 2
+    // because Linux PID 1 ignores default fatal signals and must reap adopted zombies via `waitpid(-1)`.
     let init_pid = unsafe { libc::fork() };
     if init_pid < 0 {
         fail_exit(&format!("fork PID 1: {}", io::Error::last_os_error()));

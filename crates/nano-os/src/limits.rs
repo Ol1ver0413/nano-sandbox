@@ -286,7 +286,10 @@ fn check_macos_pgrp_limits(
         }
     }
     if let Some(mem_limit) = max_mem_bytes {
-        const RI_PHYS_FOOTPRINT_IDX: usize = 9; // Darwin rusage_info_v2 offset 72 bytes.
+        // Why: macOS XNU ignores `RLIMIT_AS`/`RLIMIT_DATA` for `mmap` allocations; reading
+        // `rusage_info_v2.ri_phys_footprint` (byte offset 72 = 9th `u64`) tracks live physical +
+        // compressed memory across the process group without pulling in a `mach` crate.
+        const RI_PHYS_FOOTPRINT_IDX: usize = 9;
         let mut total_bytes: u64 = 0;
         let mut rusage = [0u64; 64];
         for &pid in &pids[..count] {

@@ -41,6 +41,7 @@ use crate::vcpu::{
 };
 
 const COM1_IRQ: u32 = 4;
+const BARE_METAL_TIMEOUT_SECS: u64 = 10;
 
 /// Terminal stop reason returned by a KVM guest execution.
 #[derive(Debug, PartialEq, Eq)]
@@ -105,7 +106,7 @@ pub fn run_guest(code: &[u8]) -> Result<VmReport, String> {
     configure_long_mode(vcpu_fd.0)?;
     let setup_us = t_setup.elapsed().as_micros();
 
-    let watchdog = KvmWatchdog::start(10);
+    let watchdog = KvmWatchdog::start(BARE_METAL_TIMEOUT_SECS);
     let t_run = Instant::now();
     let mut serial_out = Vec::new();
     let mut vm_exits: u64 = 0;
@@ -116,6 +117,8 @@ pub fn run_guest(code: &[u8]) -> Result<VmReport, String> {
         }
         if unsafe { libc::ioctl(vcpu_fd.0, KVM_RUN, 0) } < 0 {
             let err = io::Error::last_os_error();
+            // Why: `KvmWatchdog` sends `SIGUSR1` to break out of a wedged `KVM_RUN` with
+            // `EINTR`; continuing rechecks `watchdog.is_timed_out()` at the top of the loop.
             if err.kind() == io::ErrorKind::Interrupted {
                 continue;
             }
@@ -171,7 +174,9 @@ pub fn run_linux_pvh(
     let t_setup = Instant::now();
     let (kvm_fd, vm_fd) = open_kvm_and_create_vm()?;
 
-    // Required on Intel VMX before vCPU creation when using in-kernel IRQCHIP.
+    // Why: Intel VMX reserves 3 TSS pages (`0xFFFB_D000`) + 1 identity-map page (`0xFFFB_C000`)
+    // just below 4 GiB (clear of 128 MiB RAM and LAPIC/IOAPIC windows) for real-mode emulation.
+    // `KVM_CREATE_IRQCHIP` must precede `KVM_CREATE_VCPU` so each vCPU gets an in-kernel LAPIC.
     if unsafe { libc::ioctl(vm_fd.0, KVM_SET_TSS_ADDR, 0xFFFB_D000usize) } < 0 {
         return Err(format!("KVM_SET_TSS_ADDR: {}", io::Error::last_os_error()));
     }
@@ -205,6 +210,8 @@ pub fn run_linux_pvh(
         }
         if unsafe { libc::ioctl(vcpu_fd.0, KVM_RUN, 0) } < 0 {
             let err = io::Error::last_os_error();
+            // Why: `KvmWatchdog` sends `SIGUSR1` to break out of `KVM_RUN` with `EINTR`;
+            // continuing lets the loop header observe `watchdog.is_timed_out()`.
             if err.kind() == io::ErrorKind::Interrupted {
                 continue;
             }
@@ -257,6 +264,8 @@ pub fn run_linux_pvh(
                 }
             }
             KVM_EXIT_MMIO => {
+                // Why: Returning floating-bus `0xFF` for Linux PCI/ACPI MMIO probes is safe:
+                // hardware EPT still isolates all host memory, and no host devices live here.
                 let mmio = run_page.read_mmio();
                 if mmio.is_write == 0 {
                     run_page.fill_mmio_read(mmio.len as usize, 0xFF);

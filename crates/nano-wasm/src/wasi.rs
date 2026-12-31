@@ -195,6 +195,8 @@ fn register_preopen_and_env_ops(linker: &mut Linker<HostState>) -> Result<(), wa
     })?;
 
     linker.func_wrap(WASI_NS, "proc_exit", |mut caller: Caller<'_, HostState>, code: i32| -> Result<(), wasmi::Error> {
+        // Why: Wasm host imports have no native "halt cleanly" return; stashing `exit_code`
+        // and raising a sentinel error unwinds guest execution back to `runtime.rs:classify_error`.
         caller.data_mut().exit_code = Some(code);
         Err(wasmi::Error::new("wasi:proc_exit"))
     })?;
@@ -251,7 +253,9 @@ fn register_path_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error>
             if create && excl { opts.create_new(true); } else { opts.create(create).truncate(trunc); }
             match opts.open(&target) {
                 Ok(f) => Ok(f),
-                // Only allow read-only fallback when caller requested default open.
+                // Why: WASI libc often passes `RIGHT_FD_WRITE` optimistically on plain opens;
+                // falling back to read-only `File::open` only when `!create && !excl && !trunc`
+                // keeps RO files readable without masking explicit write/create failures.
                 Err(_) if !create && !excl && !trunc => File::open(&target),
                 Err(e) => Err(e),
             }
@@ -264,6 +268,9 @@ fn register_path_ops(linker: &mut Linker<HostState>) -> Result<(), wasmi::Error>
         let Some(next_fd) = caller.data().next_fd.checked_add(1) else {
             return Ok(ERRNO_MFILE);
         };
+        // Why: Write `fd` into guest memory *before* advancing `next_fd` and inserting
+        // into `files` so FD allocation stays atomic — an OOB `opened_fd_ptr` drops `f`
+        // and leaks zero host file descriptors.
         let fd = caller.data().next_fd;
         if write_u32(&mut caller, &mem, opened_fd_ptr, fd).is_err() {
             return Ok(ERRNO_INVAL);

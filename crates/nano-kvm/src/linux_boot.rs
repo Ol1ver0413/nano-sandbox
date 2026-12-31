@@ -172,6 +172,9 @@ pub fn load_pvh_linux_from_files(
             rfile.metadata().map_err(|e| format!("stat initrd: {e}"))?.len(),
         )
         .map_err(|_| "initrd size overflow")?;
+        // Why: Placing `initramfs` at `>= max(kernel_end + 1 MiB, 64 MiB)` (4 KiB-aligned)
+        // keeps it clear of uncompressed `vmlinux` `.bss` zeroing and early boot page tables
+        // allocated immediately after static `PT_LOAD` segments.
         let initrd_addr = (kernel_end.saturating_add(0x0010_0000) & !0xFFF).max(MIN_INITRD_ADDR);
         let dst = initrd_addr as usize;
         if dst.checked_add(rd_len).is_none_or(|e| e > ram.len()) {
@@ -185,7 +188,9 @@ pub fn load_pvh_linux_from_files(
         modlist_paddr = PVH_MODLIST_ADDR;
     }
 
-    // Write standard 2-region E820 RAM map: [0..639 KiB] and [1 MiB..RAM_SIZE].
+    // Why: E820 skips `0x0009_FC00..0x0010_0000` (the 385 KiB legacy PC EBDA/VGA/BIOS
+    // ROM hole); Linux x86_64 early boot expects usable RAM split across `[0..639 KiB]`
+    // and `[1 MiB..RAM_SIZE]` and never allocates pages inside that reserved region.
     let e0 = encode_hvm_memmap(0, LOW_RAM_END, XEN_HVM_MEMMAP_TYPE_RAM);
     let e1 = encode_hvm_memmap(
         HIGH_RAM_START,

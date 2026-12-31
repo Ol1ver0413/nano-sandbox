@@ -115,14 +115,26 @@ impl Policy {
         Ok(())
     }
 
+    /// Returns canonical workspace subdirectories protected from sandbox writes.
+    ///
+    /// Returns:
+    ///   Absolute paths for every entry in [`PROTECTED_WORKSPACE_DIRS`].
     pub fn protected_dirs(&self) -> Vec<PathBuf> {
         PROTECTED_WORKSPACE_DIRS.iter().map(|rel| join_rel(&self.workspace, rel)).collect()
     }
 
+    /// Returns canonical workspace files protected from sandbox writes.
+    ///
+    /// Returns:
+    ///   Absolute paths for every entry in [`PROTECTED_WORKSPACE_FILES`].
     pub fn protected_files(&self) -> Vec<PathBuf> {
         PROTECTED_WORKSPACE_FILES.iter().map(|rel| join_rel(&self.workspace, rel)).collect()
     }
 
+    /// Returns all workspace paths (directories then files) carved out as read-only.
+    ///
+    /// Returns:
+    ///   Combined list of [`Self::protected_dirs`] and [`Self::protected_files`].
     pub fn protected_paths(&self) -> Vec<PathBuf> {
         let mut out = self.protected_dirs();
         out.extend(self.protected_files());
@@ -139,6 +151,8 @@ impl Policy {
         };
         self.allow_hosts.iter().any(|pattern| match pattern.strip_prefix("*.") {
             Some(suffix) => {
+                // Why: Checking a literal `.` boundary prevents `evil-allowed.com` and bare
+                // `allowed.com` from matching `*.allowed.com` without allocating a `.suffix` string.
                 host.len() > suffix.len() + 1
                     && host.ends_with(suffix)
                     && host.as_bytes()[host.len() - suffix.len() - 1] == b'.'
@@ -156,6 +170,13 @@ fn join_rel(base: &Path, rel: &str) -> PathBuf {
     p
 }
 
+/// Validates and normalizes an `--allow-host` pattern (exact host or `*.domain` wildcard).
+///
+/// Args:
+///   raw: Raw hostname or wildcard pattern from CLI configuration.
+///
+/// Returns:
+///   Lowercased canonical allowlist entry, or an error if malformed or wildcarding an IP literal.
 pub fn normalize_allowlist_entry(raw: &str) -> Result<String, String> {
     if let Some(rest) = raw.strip_prefix("*.") {
         let norm = normalize_request_host(rest)?;
@@ -183,6 +204,8 @@ pub fn normalize_request_host(raw: &str) -> Result<String, String> {
         return Err("host has leading, trailing, or consecutive dots".into());
     }
     let labels: Vec<&str> = lower.split('.').collect();
+    // Why: Legacy BSD `inet_aton` forms (`2130706433`, `0x7f000001`, `0177.0.0.1`) slip past
+    // `IpAddr::parse()` yet OS `getaddrinfo()` still resolves them to `127.0.0.1`.
     let numeric_like = labels.iter().all(|l| {
         !l.is_empty()
             && ((l.starts_with("0x") && l[2..].bytes().all(|b| b.is_ascii_hexdigit()))

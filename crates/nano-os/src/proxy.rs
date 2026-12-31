@@ -25,6 +25,9 @@ const MAX_HEADER_BYTES: usize = 16 * 1024;
 const MAX_CONCURRENT_CONNS: usize = 128;
 const SOCKS5_DENIED: &[u8] = &[0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0];
 
+/// Handle to a running host-side HTTP CONNECT / SOCKS5 allowlist proxy.
+///
+/// Signals the accept loop to stop when dropped.
 pub struct ProxyHandle {
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub port: u16,
@@ -39,6 +42,13 @@ impl Drop for ConnGuard {
 }
 
 impl ProxyHandle {
+    /// Binds a new ephemeral loopback listener (`127.0.0.1:0`) and spawns the proxy accept loop.
+    ///
+    /// Args:
+    ///   policy: Shared sandbox [`Policy`] enforcing the domain allowlist and SSRF checks.
+    ///
+    /// Returns:
+    ///   Running [`ProxyHandle`] bound to the OS-assigned port, or an I/O error.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn start_loopback(policy: Arc<Policy>) -> io::Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
@@ -228,7 +238,17 @@ pub fn connect_authorized(raw_host: &str, port: u16, policy: &Policy) -> io::Res
     Err(io::Error::new(io::ErrorKind::ConnectionRefused, "upstream connect failed"))
 }
 
+/// Reports whether `ip` belongs to a non-public range blocked by default anti-SSRF rules.
+///
+/// Args:
+///   ip: Resolved destination IP address to validate before opening an upstream socket.
+///
+/// Returns:
+///   `true` if `ip` is loopback, private, link-local, CGNAT, multicast, unspecified, or mapped-IPv4.
 pub fn is_forbidden_ip(ip: IpAddr) -> bool {
+    // Why: Explicitly block RFC 6598 CGNAT `100.64.0.0/10` (Tailscale & Alibaba metadata
+    // `100.100.100.200`), unwrap IPv4-mapped IPv6 (`::ffff:127.0.0.1`) via `to_ipv4_mapped()`,
+    // and catch IPv6 ULA (`fc00::/7`) plus link-local (`fe80::/10`) that stdlib omits.
     match ip {
         IpAddr::V4(v4) => {
             v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_broadcast()
@@ -269,16 +289,21 @@ fn parse_http_url(url: &str) -> Option<(&str, u16, &str)> {
     Some((host, port, path))
 }
 
-fn relay(mut a: TcpStream, mut b: TcpStream) -> io::Result<()> {
-    for s in [&a, &b] {
+fn relay(mut client: TcpStream, mut upstream: TcpStream) -> io::Result<()> {
+    // Why: Clear `IO_TIMEOUT` so long-lived streaming LLM/SSE connections never time out mid-stream,
+    // and half-close (`Shutdown::Write`) on EOF so `tx_thread.join()` cannot deadlock waiting on peers.
+    for s in [&client, &upstream] {
         let _ = s.set_read_timeout(None);
         let _ = s.set_write_timeout(None);
     }
-    let (mut ac, mut bc) = (a.try_clone()?, b.try_clone()?);
-    let t = thread::spawn(move || { let _ = io::copy(&mut ac, &mut bc); let _ = bc.shutdown(Shutdown::Write); });
-    let _ = io::copy(&mut b, &mut a);
-    let _ = a.shutdown(Shutdown::Write);
-    let _ = t.join();
+    let (mut client_rx, mut upstream_tx) = (client.try_clone()?, upstream.try_clone()?);
+    let tx_thread = thread::spawn(move || {
+        let _ = io::copy(&mut client_rx, &mut upstream_tx);
+        let _ = upstream_tx.shutdown(Shutdown::Write);
+    });
+    let _ = io::copy(&mut upstream, &mut client);
+    let _ = client.shutdown(Shutdown::Write);
+    let _ = tx_thread.join();
     Ok(())
 }
 

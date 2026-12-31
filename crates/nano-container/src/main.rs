@@ -1,6 +1,6 @@
 //! Chapter C0: CLI Entry Point (`nano-container`).
 //!
-//! Paradigm 2 — Full Linux Container Sandbox built from raw kernel syscalls (~820 LOC).
+//! Paradigm 2 — Minimal daemonless Linux container runtime in pure Rust + libc.
 //! Demonstrates everything Docker/runc actually does under the hood:
 //! - 6 unprivileged Linux namespaces (`USER`, `MOUNT`, `PID`, `UTS`, `IPC`, `NET`)
 //! - Real `pivot_root` + `umount2("/.oldroot", MNT_DETACH)` (defeats `bwrap` CVE-2026-87766)
