@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 345" width="1040" height="345">
+  <rect x="0" y="0" width="1040" height="345" fill="#FFFFFF"/>
+  <text x="36.0" y="36.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="19" font-weight="700" fill="#0F172A" text-anchor="start">第四章 · WebAssembly 能力沙箱原理</text>
+  <text x="36.0" y="58.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12" font-weight="400" fill="#475569" text-anchor="start">虚拟机内没有操作系统调用，一切外部能力都必须由 Rust Linker 显式发放。</text>
+  <rect x="36.0" y="84.0" width="386.0" height="234.0" rx="10" fill="#EFF6FF" stroke="#2563EB" stroke-width="2.0"/>
+  <text x="229.0" y="112.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#1D4ED8" text-anchor="middle">Wasm 封闭字节数组（无系统调用）</text>
+  <rect x="62.0" y="130.0" width="334.0" height="62.0" rx="8" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2"/>
+  <text x="229.0" y="156.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="middle">不可信 .wasm 字节码</text>
+  <text x="229.0" y="176.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.8" font-weight="400" fill="#475569" text-anchor="middle">定界线性内存（每页 64 KiB）</text>
+  <rect x="62.0" y="212.0" width="156.0" height="84.0" rx="8" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.3"/>
+  <text x="140.0" y="238.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12.5" font-weight="700" fill="#C2410C" text-anchor="middle">Fuel</text>
+  <text x="140.0" y="260.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.8" font-weight="400" fill="#475569" text-anchor="middle">限制指令步数</text>
+  <text x="140.0" y="280.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#991B1B" text-anchor="middle">掐死死循环</text>
+  <rect x="240.0" y="212.0" width="156.0" height="84.0" rx="8" fill="#FFFFFF" stroke="#C4B5FD" stroke-width="1.3"/>
+  <text x="318.0" y="238.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#6D28D9" text-anchor="middle">store.limiter</text>
+  <text x="318.0" y="260.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.8" font-weight="400" fill="#475569" text-anchor="middle">限制内存上限</text>
+  <text x="318.0" y="280.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#991B1B" text-anchor="middle">拦内存炸弹</text>
+  <rect x="468.0" y="84.0" width="96.0" height="234.0" rx="8" fill="#334155" stroke="none" stroke-width="1.0"/>
+  <text x="516.0" y="188.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">Rust</text>
+  <text x="516.0" y="208.0" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700" fill="#FFFFFF" text-anchor="middle">Linker</text>
+  <text x="516.0" y="230.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="400" fill="#CBD5E1" text-anchor="middle">能力闸门</text>
+  <line x1="422.0" y1="130.0" x2="460.5" y2="130.0" stroke="#16A34A" stroke-width="2.0"/>
+  <polygon points="468.0,130.0 460.5,125.8 460.5,134.2" fill="#16A34A"/>
+  <line x1="564.0" y1="130.0" x2="608.5" y2="130.0" stroke="#16A34A" stroke-width="2.0"/>
+  <polygon points="616.0,130.0 608.5,125.8 608.5,134.2" fill="#16A34A"/>
+  <line x1="422.0" y1="204.0" x2="460.5" y2="204.0" stroke="#DC2626" stroke-width="1.8"/>
+  <polygon points="468.0,204.0 460.5,199.8 460.5,208.2" fill="#DC2626"/>
+  <line x1="422.0" y1="276.0" x2="460.5" y2="276.0" stroke="#DC2626" stroke-width="1.8"/>
+  <polygon points="468.0,276.0 460.5,271.8 460.5,280.2" fill="#DC2626"/>
+  <rect x="618.0" y="92.0" width="386.0" height="72.0" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.3"/>
+  <text x="638.0" y="122.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#166534" text-anchor="start">✓  仅开一扇门：fd = 3 → 工作区</text>
+  <text x="638.0" y="145.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.8" font-weight="400" fill="#0F172A" text-anchor="start">symlink_metadata() 拦截悬空软链逃逸</text>
+  <rect x="618.0" y="176.0" width="386.0" height="62.0" rx="8" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.2"/>
+  <text x="638.0" y="204.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#991B1B" text-anchor="start">✕  拒绝其他路径与宿主机密钥</text>
+  <text x="638.0" y="224.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.6" font-weight="400" fill="#475569" text-anchor="start">直接返回 ERRNO_BADF / ERRNO_ACCES</text>
+  <rect x="618.0" y="250.0" width="386.0" height="68.0" rx="8" fill="#F8FAFC" stroke="#64748B" stroke-width="1.2" stroke-dasharray="5,3"/>
+  <text x="638.0" y="280.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#334155" text-anchor="start">✕  结构性零网络（未注册 Socket）</text>
+  <text x="638.0" y="301.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.6" font-weight="400" fill="#475569" text-anchor="start">虚拟机内压根不存在联网接口</text>
+</svg>

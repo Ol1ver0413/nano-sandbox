@@ -13,7 +13,12 @@
 
 ---
 
-## 第一部分 — 第一性原理与 6 块核心积木
+## 第一部分 — 为什么 AI Agent 需要沙箱与 6 块核心积木
+
+### 为什么 AI Agent 需要沙箱？
+传统软件运行的是开发者提前写死、经过审核的代码；而 AI Agent 是在本机**现场生成并执行任意 Shell / Python 命令**。一旦仓库文档或网页里藏着 Prompt 注入，或模型幻觉写歪一条命令，裸跑的 Agent 就会继承你的全部宿主机权限（`~/.ssh`、云端 API 密钥、`.git/hooks` 与内外网）。沙箱的价值在于把爆炸半径死死锁在 `--workspace` 之内，哪怕 Agent 被完全攻破也伤不到宿主机。
+
+![为什么 AI Agent 需要沙箱](assets/zh/why-sandbox.svg)
 
 ### 为什么用户态 `if` 检查永远防不住逃逸？
 在业务代码里检查命令或路径（例如 `if path.contains(".ssh")`），本质上是在和不可信代码处在同一权限层里“猜它会不会干坏事”。恶意代码一秒就能绕过字符串过滤：
@@ -78,6 +83,9 @@ cargo build --workspace --release
 四种沙箱各自独立成节，可直接按需精读；所有偏重的平台 UAPI / FFI / ABI 样板都已抽离到带字母后缀的伴生文件（`5a`、`6a`、`W1a/W1b`、`K2a/K2b`、`K3a`），**每一章核心沙箱文件都在 ~220–360 行左右**。
 
 ### 沙箱 1 — 进程级 OS 沙箱（`crates/nano-os` → 二进制 `nano-sandbox`）
+
+![进程级 OS 沙箱工作原理](assets/zh/flow-os.svg)
+
 先读共享控制平面（`Ch 0 → Ch 3a`），再精读你当前操作系统的引擎（`Ch 4`、`5` 或 `6`），最后横向对照另外两个平台：
 
 1. **`Ch 0` — CLI 装配入口（`crates/nano-os/src/main.rs`，231 行）**：`run_cli()` — 解析参数、创建本次运行隔离的 `sandbox_tmp`（`HOME`/`TMPDIR`）、支持 `--explain` 策略透视并分发到原生 OS 引擎。
@@ -99,6 +107,8 @@ cargo build --workspace --release
 
 ### 沙箱 2 — Linux 容器运行时（`crates/nano-container`，共 888 行纯 `libc`）
 
+![Linux 容器运行原理](assets/zh/flow-container.svg)
+
 拆开看 Docker / `runc` 底层到底在做什么——全仓仅 4 个核心文件：
 1. **`Ch C0` — CLI 入口（`main.rs`，154 行）**：`run_cli()`、`ContainerConfig`。
 2. **`Ch C1` — 根文件系统与 `pivot_root`（`rootfs.rs`，249 行）**：`setup_and_pivot()` — 先锁 `MS_PRIVATE` 挂载传播、建最小 `tmpfs` 根并只读绑定 `/usr`/`/etc`/`/dev`、给工作区信任交接路径叠加只读重挂、执行真正 `pivot_root` + `umount2("/.oldroot", MNT_DETACH)`（堵死 `chroot` 旧根泄露），并挂载独立 `/proc`。
@@ -112,6 +122,8 @@ cargo build --workspace --release
 ---
 
 ### 沙箱 3 — WebAssembly 能力虚拟机（`crates/nano-wasm`，共 1,460 行，三端通用）
+
+![WebAssembly 能力沙箱原理](assets/zh/flow-wasm.svg)
 
 完全脱离操作系统系统调用的对象能力隔离：
 1. **`Ch W0` — CLI 与内置探针（`main.rs`，194 行）**：`run_cli()` 与 `--self-test` 自检框架。
@@ -127,6 +139,8 @@ cargo build --workspace --release
 ---
 
 ### 沙箱 4 — 硬件虚拟化 MicroVM（`crates/nano-kvm`，共 1,644 行，零外部 VMM 依赖）
+
+![硬件 MicroVM 工作原理](assets/zh/flow-kvm.svg)
 
 严格按章节编号顺序阅读（`K0 → K1 → K2 → K3`）：
 1. **`Ch K0` — CLI 入口（`main.rs`，228 行）**：`run_cli()` — 裸机教学模式（`--mode self-test`、`escape-probe`）vs `--mode linux` PVH 真实内核启动。

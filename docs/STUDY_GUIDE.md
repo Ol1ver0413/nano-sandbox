@@ -13,7 +13,12 @@ A bottom-up textbook for three readers at once:
 
 ---
 
-## Part 1 — First Principles & The 6 Building Blocks
+## Part 1 — Why AI Agents Need a Sandbox & The 6 Building Blocks
+
+### Why AI Agents Need a Sandbox
+Traditional software executes deterministic code written and reviewed ahead of time. An AI Agent generates and runs arbitrary shell or Python commands on the fly—one prompt injection in a repo README or one hallucinated command gives an unconfined agent full access to your `~/.ssh`, cloud API keys, `.git/hooks`, and network. A sandbox shrinks the blast radius to `--workspace` behind a non-bypassable OS, VM, or CPU silicon boundary.
+
+![Why AI Agents Need a Sandbox](assets/why-sandbox.svg)
 
 ### Why Userspace `if`-Checks Always Fail
 Checking a command string or path in application code (`if path.contains(".ssh")`) tries to outguess untrusted code at the same privilege level it runs in. Untrusted code trivially defeats string filters via:
@@ -78,6 +83,9 @@ cargo build --workspace --release
 Each of the four sandboxes has its own standalone build guide below — matching Chapters 2–5 of the Feishu coursebook 1-to-1. Pure OS/ABI boilerplate (`5a`, `6a`, `W1a/W1b`, `K2a/K2b`, `K3a`) lives in sibling files so **every core chapter reads top-to-bottom in ~220–360 lines**.
 
 ### Sandbox 1 — Process OS Sandbox (`crates/nano-os` → binary `nano-sandbox`)
+
+![Process OS Sandbox Flow](assets/flow-os.svg)
+
 Read the building blocks first (`Ch 0 → Ch 3a`), then read your host OS engine (`Ch 4`, `5`, or `6`), then compare the other two:
 
 1. **Ch 0 — Assembly Entrypoint (`crates/nano-os/src/main.rs`, 231 LOC)**: `run_cli()` — parses flags, creates an ephemeral per-run `sandbox_tmp` (`HOME`/`TMPDIR`), prints `--explain`, and dispatches to the native OS engine.
@@ -99,6 +107,8 @@ Read the building blocks first (`Ch 0 → Ch 3a`), then read your host OS engine
 
 ### Sandbox 2 — Linux Container Runtime (`crates/nano-container`, 888 LOC pure libc)
 
+![Linux Container Runtime Flow](assets/flow-container.svg)
+
 What Docker / `runc` actually builds underneath — in four focused files:
 1. **Ch C0 — CLI (`main.rs`, 154 LOC)**: `run_cli()`, `ContainerConfig`.
 2. **Ch C1 — Rootfs & `pivot_root` (`rootfs.rs`, 249 LOC)**: `setup_and_pivot()` — `MS_PRIVATE` propagation lock, minimal `tmpfs` root with RO `/usr`/`/etc`/`/dev` binds, RO workspace trust-handoff remounts, real `pivot_root` + `umount2("/.oldroot", MNT_DETACH)` (closing `chroot` host-root leaks), and fresh `/proc`.
@@ -112,6 +122,8 @@ What Docker / `runc` actually builds underneath — in four focused files:
 ---
 
 ### Sandbox 3 — WebAssembly Capability VM (`crates/nano-wasm`, 1,460 LOC, all 3 OSes)
+
+![WebAssembly Capability Sandbox Flow](assets/flow-wasm.svg)
 
 Capability isolation without OS syscalls:
 1. **Ch W0 — CLI & Built-In Probes (`main.rs`, 194 LOC)**: `run_cli()` and `--self-test` harness.
@@ -127,6 +139,8 @@ Capability isolation without OS syscalls:
 ---
 
 ### Sandbox 4 — Hardware MicroVM From Raw `/dev/kvm` (`crates/nano-kvm`, 1,644 LOC)
+
+![Hardware MicroVM Flow](assets/flow-kvm.svg)
 
 Read in true chapter order (`K0 → K1 → K2 → K3`):
 1. **Ch K0 — CLI (`main.rs`, 228 LOC)**: `run_cli()` — bare-metal teaching modes (`--mode self-test`, `escape-probe`) vs. `--mode linux` PVH boot.

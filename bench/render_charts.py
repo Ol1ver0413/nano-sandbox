@@ -1233,6 +1233,374 @@ def render_arch_modules(lang: str) -> str:
     return "\n".join(el) + "\n"
 
 
+def arrow_h(x1: float, y: float, x2: float, color: str = SLATE_MID, sw: float = 1.8) -> list[str]:
+    """Horizontal arrow using Feishu-safe line + polygon (no SVG <marker>)."""
+    dx = 1 if x2 >= x1 else -1
+    tip_x = x2
+    base_x = x2 - dx * 7.5
+    return [
+        line(x1, y, base_x, y, stroke=color, sw=sw),
+        f'  <polygon points="{tip_x:.1f},{y:.1f} {base_x:.1f},{y - 4.2:.1f} {base_x:.1f},{y + 4.2:.1f}" fill="{color}"/>',
+    ]
+
+
+def arrow_v(x: float, y1: float, y2: float, color: str = SLATE_MID, sw: float = 1.8) -> list[str]:
+    """Vertical arrow using Feishu-safe line + polygon (no SVG <marker>)."""
+    dy = 1 if y2 >= y1 else -1
+    tip_y = y2
+    base_y = y2 - dy * 7.5
+    return [
+        line(x, y1, x, base_y, stroke=color, sw=sw),
+        f'  <polygon points="{x:.1f},{tip_y:.1f} {x - 4.2:.1f},{base_y:.1f} {x + 4.2:.1f},{base_y:.1f}" fill="{color}"/>',
+    ]
+
+
+def render_why_sandbox(lang: str) -> str:
+    """Preface diagram: Why AI Agents need a sandbox (Unconfined vs Sandboxed side-by-side)."""
+    W, H = 1040, 360
+    el = svg_open(W, H)
+
+    el.append(text(36, 36, T(
+        lang,
+        "Why AI Agents Need a Sandbox",
+        "为什么 AI Agent 需要沙箱？",
+    ), size=20, weight="700", fill=INK))
+    el.append(text(36, 58, T(
+        lang,
+        "Prompt injection or one bad command turns an unconfined coding agent into full host access.",
+        "一次 Prompt 注入或误操作，就会让裸跑的 Agent 直接触及整台宿主机。",
+    ), size=12.5, fill=INK_SEC))
+
+    # --- LEFT PANEL: Unconfined Agent ---
+    el.append(rect(36, 82, 464, 248, fill=PANEL_BG, stroke=BORDER, sw=1.2, rx=10))
+    el.extend(pill(54, 98, 178, 24, T(lang, "Without Sandbox", "无沙箱 · 裸跑 Agent"), bg=RED_BG, fg=RED_FG, size=11, stroke=RED_LINE))
+
+    # Agent box
+    el.append(rect(56, 170, 128, 76, fill=SUBTLE_BG, stroke=SLATE_MID, sw=1.3, rx=8))
+    el.append(text(120, 202, "AI Agent", size=13, weight="700", fill=INK, anchor="middle"))
+    el.append(text(120, 222, T(lang, "Host privileges", "继承宿主机权限"), size=10.5, fill=RED_FG, anchor="middle"))
+
+    # 3 exposed host targets with clean elbow bus from Agent right center (184, 214)
+    el.append(line(184, 214, 224, 214, stroke=RED_LINE, sw=1.8))
+    el.append(line(224, 154, 224, 274, stroke=RED_LINE, sw=1.8))
+    targets_l = [
+        (134, T(lang, "~/.ssh & API Keys", "~/.ssh 与 API 密钥")),
+        (194, T(lang, ".git/hooks & .claude", ".git/hooks 与 .claude")),
+        (254, T(lang, "Arbitrary Net / SSRF", "任意外网与内网 SSRF")),
+    ]
+    for ty, lbl in targets_l:
+        el.extend(arrow_h(224, ty + 20, 280, color=RED_LINE, sw=1.8))
+        el.append(rect(282, ty, 198, 40, fill=RED_BG, stroke=RED_LINE, sw=1.1, rx=7))
+        el.append(text(381, ty + 24, f"✕  {lbl}", size=11.2, weight="600", fill=RED_FG, anchor="middle"))
+
+    # --- RIGHT PANEL: Sandboxed Agent ---
+    el.append(rect(536, 82, 468, 248, fill=PANEL_BG, stroke=BLUE_BORDER, sw=1.4, rx=10))
+    el.extend(pill(554, 98, 212, 24, T(lang, "With Sandbox (Kernel / VM)", "有沙箱 · 底层隔离墙兜底"), bg=BLUE_SOFT, fg=BLUE_DARK, size=11, stroke=BLUE_BORDER))
+
+    # Inner sandbox cage
+    el.append(rect(556, 138, 212, 174, fill=BLUE_SOFT, stroke=BLUE, sw=2.0, rx=10, dash="6,3"))
+    el.append(text(662, 158, T(lang, "Isolation Wall", "底层隔离墙"), size=10.5, weight="700", fill=BLUE_DARK, anchor="middle"))
+
+    el.append(rect(582, 172, 160, 48, fill=PANEL_BG, stroke=BLUE_BORDER, sw=1.2, rx=7))
+    el.append(text(662, 200, "AI Agent", size=12.5, weight="700", fill=INK, anchor="middle"))
+
+    el.extend(arrow_v(662, 220, 248, color=GREEN_LINE, sw=1.8))
+    el.append(rect(582, 250, 160, 44, fill=GREEN_BG, stroke=GREEN_LINE, sw=1.2, rx=7))
+    el.append(text(662, 276, T(lang, "✓  --workspace only", "✓  仅读写工作区"), size=11.2, weight="700", fill=GREEN_FG, anchor="middle"))
+
+    # Blocked host assets outside the cage
+    targets_r = [
+        (144, T(lang, "~/.ssh & Keys", "~/.ssh 与密钥")),
+        (202, T(lang, ".git/hooks", ".git/hooks 后门")),
+        (260, T(lang, "Unlisted Net", "未授权外网")),
+    ]
+    for ty, lbl in targets_r:
+        el.append(line(768, ty + 19, 814, ty + 19, stroke=RED_LINE, sw=1.5, dash="3,3"))
+        el.append(text(791, ty + 13, "✕", size=12, weight="700", fill=RED_LINE, anchor="middle"))
+        el.append(rect(818, ty, 168, 38, fill=SUBTLE_BG, stroke=BORDER, sw=1.1, rx=7))
+        el.append(text(902, ty + 23, lbl, size=11, weight="600", fill=INK_MUTED, anchor="middle"))
+
+    el.append("</svg>")
+    return "\n".join(el) + "\n"
+
+
+def render_flow_os(lang: str) -> str:
+    """Chapter 2 minimalist diagram: nano-os Control Plane -> fork/exec -> 3-OS Kernel Wall."""
+    W, H = 1040, 345
+    el = svg_open(W, H)
+
+    el.append(text(36, 36, T(
+        lang,
+        "Chapter 2 · Process OS Sandbox (nano-os)",
+        "第二章 · 进程级 OS 沙箱工作原理",
+    ), size=19, weight="700", fill=INK))
+    el.append(text(36, 58, T(
+        lang,
+        "Prepare policy in 4 shared modules, then lock rules inside the host OS kernel before exec().",
+        "先过 4 块共享安检积木，再在 fork() 后、exec() 前写入宿主机内核。",
+    ), size=12, fill=INK_SEC))
+
+    # Row 1: 4 minimalist control-plane cards
+    cp = [
+        ("policy.rs", T(lang, "Lock Paths", "锁工作区与交接区")),
+        ("env.rs", T(lang, "Scrub Secrets", "清空并白名单重建")),
+        ("proxy.rs", T(lang, "Filter Egress", "白名单与抗 SSRF")),
+        ("limits.rs", T(lang, "Reap Group", "进程组一键清场")),
+    ]
+    cw, cg = 216, 34
+    for i, (mod, desc) in enumerate(cp):
+        cx = 36 + i * (cw + cg)
+        cy = 84
+        el.append(rect(cx, cy, cw, 64, fill=SUBTLE_BG, stroke=BORDER, sw=1.2, rx=8))
+        el.append(text(cx + cw / 2, cy + 26, mod, size=12.5, weight="700", fill=BLUE_DARK, anchor="middle", font=FONT_MONO))
+        el.append(text(cx + cw / 2, cy + 48, desc, size=11.5, fill=INK_SEC, anchor="middle"))
+        if i < 3:
+            el.extend(arrow_h(cx + cw + 4, cy + 32, cx + cw + cg - 4, color=SLATE_MID, sw=1.6))
+
+    # Kernel boundary pill
+    el.extend(arrow_v(520, 148, 174, color=BLUE, sw=2.0))
+    el.append(rect(220, 176, 600, 34, fill=BLUE_SOFT, stroke=BLUE, sw=1.4, rx=17))
+    el.append(text(520, 197, T(
+        lang,
+        "fork()  →  Lock into Host Kernel (Fail-Closed)  →  exec()",
+        "fork()  →  写入宿主机内核（不可撤销 · 失败关闭）  →  exec()",
+    ), size=11.8, weight="700", fill=BLUE_DARK, anchor="middle"))
+
+    for cx in (188, 520, 852):
+        el.extend(arrow_v(cx, 210, 236, color=SLATE_MID, sw=1.6))
+
+    # Row 2: 3 minimalist OS cards
+    oses = [
+        ("macOS", "Seatbelt · sandbox_init()", T(lang, "Last-rule-wins RO locks", "后写优先锁交接区"), "#C2410C", "#FFF7ED", "#FDBA74"),
+        ("Linux", "Landlock + Seccomp + NetNS", T(lang, "SCM_RIGHTS proxy FD", "断外网 + 传回环代理"), "#047857", "#ECFDF5", "#6EE7B7"),
+        ("Windows", "AppContainer + Job Object", T(lang, "Suspended → Job → Resume", "挂起绑牢笼再放行"), "#6D28D9", "#F5F3FF", "#C4B5FD"),
+    ]
+    ow, og = 304, 28
+    for i, (name, mech, sub, fg, bg, bd) in enumerate(oses):
+        ox = 36 + i * (ow + og)
+        oy = 238
+        el.append(rect(ox, oy, ow, 84, fill=PANEL_BG, stroke=bd, sw=1.3, rx=8))
+        el.append(rect(ox, oy, 6, 84, fill=fg, rx=3))
+        el.append(text(ox + 22, oy + 26, name, size=13, weight="700", fill=fg))
+        el.append(text(ox + 22, oy + 48, mech, size=11.5, weight="600", fill=INK, font=FONT_MONO))
+        el.append(text(ox + 22, oy + 68, sub, size=11, fill=INK_SEC))
+
+    el.append("</svg>")
+    return "\n".join(el) + "\n"
+
+
+def render_flow_container(lang: str) -> str:
+    """Chapter 3 minimalist diagram: Double-Fork + pivot_root & umount2 + Seccomp."""
+    W, H = 1040, 355
+    el = svg_open(W, H)
+
+    el.append(text(36, 36, T(
+        lang,
+        "Chapter 3 · Linux Container Runtime (nano-container)",
+        "第三章 · Linux 容器运行原理",
+    ), size=19, weight="700", fill=INK))
+    el.append(text(36, 58, T(
+        lang,
+        "Three primitives replace Docker daemon: 6 namespaces + PID 1, pivot_root detach, and Seccomp.",
+        "零 Docker 后台，靠三板斧拼出完整容器：两次 fork 进程树、搬家换根、系统调用安检。",
+    ), size=12, fill=INK_SEC))
+
+    # Left: Double-Fork tree
+    el.append(rect(36, 82, 444, 246, fill=SUBTLE_BG, stroke=BORDER, sw=1.2, rx=10))
+    el.append(text(54, 108, T(lang, "① Process Tree (linux.rs)", "① 两次 fork 与 PID 1（linux.rs）"), size=12, weight="700", fill=BLUE_DARK))
+
+    el.append(rect(128, 124, 260, 38, fill=PANEL_BG, stroke=BORDER, sw=1.2, rx=7))
+    el.append(text(258, 147, T(lang, "unshare(6 Namespaces)", "unshare 建 6 个独立命名空间"), size=11.5, weight="600", fill=INK, anchor="middle"))
+
+    el.extend(arrow_v(258, 162, 188, color=BLUE, sw=1.8))
+    el.append(text(270, 179, "fork", size=10, weight="700", fill=BLUE, font=FONT_MONO))
+
+    el.append(rect(56, 190, 182, 118, fill="#ECFDF5", stroke="#6EE7B7", sw=1.3, rx=8))
+    el.append(text(147, 218, "PID 1", size=14, weight="700", fill="#047857", anchor="middle", font=FONT_MONO))
+    el.append(text(147, 242, T(lang, "Init & Reaper", "专职管家"), size=11.5, weight="600", fill=INK, anchor="middle"))
+    el.append(text(147, 268, T(lang, "Reaps orphans", "回收僵尸进程"), size=10.5, fill=INK_SEC, anchor="middle"))
+    el.append(text(147, 288, T(lang, "Exit -> kills all", "退出即原子清场"), size=10.5, weight="700", fill="#047857", anchor="middle"))
+
+    el.extend(arrow_h(238, 248, 276, color="#047857", sw=1.8))
+
+    el.append(rect(278, 190, 182, 118, fill=PANEL_BG, stroke=BORDER, sw=1.3, rx=8))
+    el.append(text(369, 218, "PID 2", size=14, weight="700", fill=INK, anchor="middle", font=FONT_MONO))
+    el.append(text(369, 242, T(lang, "Agent Payload", "业务载荷"), size=11.5, weight="600", fill=INK, anchor="middle"))
+    el.append(text(369, 268, T(lang, "Applies Seccomp", "加载 Seccomp"), size=10.5, fill=INK_SEC, anchor="middle"))
+    el.append(text(369, 288, T(lang, "Runs target cmd", "执行目标命令"), size=10.5, fill=INK_SEC, anchor="middle"))
+
+    # Right Top: pivot_root visual
+    el.append(rect(504, 82, 500, 116, fill=PANEL_BG, stroke=BORDER, sw=1.2, rx=10))
+    el.append(text(522, 108, T(lang, "② Rootfs Swap (rootfs.rs)", "② 搬家换根（rootfs.rs）"), size=12, weight="700", fill="#C2410C"))
+
+    rsteps = [
+        ("MS_PRIVATE", T(lang, "Stop leak", "断回传"), SUBTLE_BG, BORDER, INK),
+        ("tmpfs /", T(lang, "New root", "建新根"), SUBTLE_BG, BORDER, INK),
+        ("pivot_root", T(lang, "Swap /", "切换根"), "#FFF7ED", "#FDBA74", "#C2410C"),
+        ("umount2", T(lang, "Cut host", "拆旧门"), RED_BG, RED_LINE, RED_FG),
+    ]
+    for i, (h, s, bg, bd, fg) in enumerate(rsteps):
+        rx = 522 + i * 119
+        el.append(rect(rx, 124, 104, 56, fill=bg, stroke=bd, sw=1.2, rx=7))
+        el.append(text(rx + 52, 147, h, size=11, weight="700", fill=fg, anchor="middle", font=FONT_MONO))
+        el.append(text(rx + 52, 166, s, size=10.5, fill=fg if i == 3 else INK_SEC, anchor="middle"))
+        if i < 3:
+            el.extend(arrow_h(rx + 104, 152, rx + 119, color=SLATE_MID, sw=1.5))
+
+    # Right Bottom: Seccomp-BPF visual
+    el.append(rect(504, 214, 500, 114, fill=PANEL_BG, stroke=BORDER, sw=1.2, rx=10))
+    el.append(text(522, 240, T(lang, "③ Syscall Filter (seccomp.rs)", "③ 系统调用安检（seccomp.rs）"), size=12, weight="700", fill="#6D28D9"))
+
+    el.append(rect(522, 256, 146, 54, fill="#F5F3FF", stroke="#C4B5FD", sw=1.2, rx=7))
+    el.append(text(595, 278, T(lang, "Check 64-bit Arch", "先查 64 位架构"), size=11, weight="700", fill="#6D28D9", anchor="middle"))
+    el.append(text(595, 297, T(lang, "32-bit -> KILL", "32 位直接击毙"), size=10.2, fill=RED_FG, anchor="middle"))
+
+    el.extend(arrow_h(668, 283, 694, color=SLATE_MID, sw=1.6))
+
+    el.append(rect(696, 256, 164, 54, fill=RED_BG, stroke=RED_LINE, sw=1.2, rx=7))
+    el.append(text(778, 278, T(lang, "Block Danger List", "拦高危调用"), size=11, weight="700", fill=RED_FG, anchor="middle"))
+    el.append(text(778, 297, "io_uring · mount · net", size=10, fill=INK, anchor="middle", font=FONT_MONO))
+
+    el.extend(arrow_h(860, 283, 886, color=GREEN_LINE, sw=1.6))
+
+    el.append(rect(888, 256, 98, 54, fill=GREEN_BG, stroke=GREEN_LINE, sw=1.2, rx=7))
+    el.append(text(937, 287, T(lang, "ALLOW", "其余放行"), size=11.5, weight="700", fill=GREEN_FG, anchor="middle"))
+
+    el.append("</svg>")
+    return "\n".join(el) + "\n"
+
+
+def render_flow_wasm(lang: str) -> str:
+    """Chapter 4 minimalist diagram: Boxed Linear Memory + Fuel/Limiter + Single Keyhole fd=3."""
+    W, H = 1040, 345
+    el = svg_open(W, H)
+
+    el.append(text(36, 36, T(
+        lang,
+        "Chapter 4 · WebAssembly Capability Sandbox (nano-wasm)",
+        "第四章 · WebAssembly 能力沙箱原理",
+    ), size=19, weight="700", fill=INK))
+    el.append(text(36, 58, T(
+        lang,
+        "No OS syscalls exist inside Wasm—every capability must be explicitly handed through our Rust Linker.",
+        "虚拟机内没有操作系统调用，一切外部能力都必须由 Rust Linker 显式发放。",
+    ), size=12, fill=INK_SEC))
+
+    # Left: Boxed Wasm VM
+    el.append(rect(36, 84, 386, 234, fill=BLUE_SOFT, stroke=BLUE, sw=2.0, rx=10))
+    el.append(text(229, 112, T(lang, "Wasm Sandbox (No OS Syscalls)", "Wasm 封闭字节数组（无系统调用）"), size=12.5, weight="700", fill=BLUE_DARK, anchor="middle"))
+
+    el.append(rect(62, 130, 334, 62, fill=PANEL_BG, stroke=BLUE_BORDER, sw=1.2, rx=8))
+    el.append(text(229, 156, T(lang, "Untrusted .wasm Bytecode", "不可信 .wasm 字节码"), size=12.5, weight="700", fill=INK, anchor="middle"))
+    el.append(text(229, 176, T(lang, "Bounds-checked Linear Memory", "定界线性内存（每页 64 KiB）"), size=10.8, fill=INK_SEC, anchor="middle"))
+
+    # Two clean resource gauges
+    el.append(rect(62, 212, 156, 84, fill=PANEL_BG, stroke="#FDBA74", sw=1.3, rx=8))
+    el.append(text(140, 238, "Fuel", size=12.5, weight="700", fill="#C2410C", anchor="middle", font=FONT_MONO))
+    el.append(text(140, 260, T(lang, "Caps instructions", "限制指令步数"), size=10.8, fill=INK_SEC, anchor="middle"))
+    el.append(text(140, 280, T(lang, "Stops loops", "掐死死循环"), size=10.5, weight="700", fill=RED_FG, anchor="middle"))
+
+    el.append(rect(240, 212, 156, 84, fill=PANEL_BG, stroke="#C4B5FD", sw=1.3, rx=8))
+    el.append(text(318, 238, "store.limiter", size=12, weight="700", fill="#6D28D9", anchor="middle", font=FONT_MONO))
+    el.append(text(318, 260, T(lang, "Caps heap bytes", "限制内存上限"), size=10.8, fill=INK_SEC, anchor="middle"))
+    el.append(text(318, 280, T(lang, "Stops OOM bomb", "拦内存炸弹"), size=10.5, weight="700", fill=RED_FG, anchor="middle"))
+
+    # Center Vertical Capability Wall
+    el.append(rect(468, 84, 96, 234, fill=SLATE, rx=8))
+    el.append(text(516, 188, "Rust", size=13, weight="700", fill="#FFFFFF", anchor="middle", font=FONT_MONO))
+    el.append(text(516, 208, "Linker", size=13, weight="700", fill="#FFFFFF", anchor="middle", font=FONT_MONO))
+    el.append(text(516, 230, T(lang, "Gate", "能力闸门"), size=11, fill="#CBD5E1", anchor="middle"))
+
+    # Arrows across the wall
+    el.extend(arrow_h(422, 130, 468, color=GREEN_LINE, sw=2.0))
+    el.extend(arrow_h(564, 130, 616, color=GREEN_LINE, sw=2.0))
+    el.extend(arrow_h(422, 204, 468, color=RED_LINE, sw=1.8))
+    el.extend(arrow_h(422, 276, 468, color=RED_LINE, sw=1.8))
+
+    # Right: 3 ultra-clear outcomes
+    el.append(rect(618, 92, 386, 72, fill=GREEN_BG, stroke=GREEN_LINE, sw=1.3, rx=8))
+    el.append(text(638, 122, T(lang, "✓  fd = 3  →  --workspace only", "✓  仅开一扇门：fd = 3 → 工作区"), size=12.5, weight="700", fill=GREEN_FG))
+    el.append(text(638, 145, T(lang, "symlink_metadata() blocks dangling symlinks", "symlink_metadata() 拦截悬空软链逃逸"), size=10.8, fill=INK))
+
+    el.append(rect(618, 176, 386, 62, fill=RED_BG, stroke=RED_LINE, sw=1.2, rx=8))
+    el.append(text(638, 204, T(lang, "✕  fd ≠ 3 / '..' / Host Env", "✕  拒绝其他路径与宿主机密钥"), size=12, weight="700", fill=RED_FG))
+    el.append(text(638, 224, T(lang, "Returns ERRNO_BADF / ERRNO_ACCES", "直接返回 ERRNO_BADF / ERRNO_ACCES"), size=10.6, fill=INK_SEC))
+
+    el.append(rect(618, 250, 386, 68, fill=SUBTLE_BG, stroke=SLATE_MID, sw=1.2, rx=8, dash="5,3"))
+    el.append(text(638, 280, T(lang, "✕  Zero Network (Not Registered)", "✕  结构性零网络（未注册 Socket）"), size=12, weight="700", fill=SLATE))
+    el.append(text(638, 301, T(lang, "No socket function exists inside the VM", "虚拟机内压根不存在联网接口"), size=10.6, fill=INK_SEC))
+
+    el.append("</svg>")
+    return "\n".join(el) + "\n"
+
+
+def render_flow_kvm(lang: str) -> str:
+    """Chapter 5 minimalist diagram: PVH Boot + CPU VT-x/EPT VMExit Arbitration Loop."""
+    W, H = 1040, 360
+    el = svg_open(W, H)
+
+    el.append(text(36, 36, T(
+        lang,
+        "Chapter 5 · Hardware MicroVM (nano-kvm)",
+        "第五章 · 硬件 MicroVM 工作原理",
+    ), size=19, weight="700", fill=INK))
+    el.append(text(36, 58, T(
+        lang,
+        "Skip 16-bit BIOS via PVH direct boot, then arbitrate every hardware VMExit inside kvm.rs.",
+        "跳过 16 位 BIOS 用 PVH 直启独立 Linux 内核，所有端口与越界内存由硬件 VMExit 裁决。",
+    ), size=12, fill=INK_SEC))
+
+    # Top slim PVH strip
+    pvh = [
+        ("ELF64 vmlinux", T(lang, "Stream PT_LOAD", "流式读入内存")),
+        ("128 MiB RAM (EPT)", T(lang, "0x7000 hvm_start_info", "写开机纸条 + 内核")),
+        ("vcpu.rs", T(lang, "Skip BIOS -> Linux", "直跳保护模式入口")),
+    ]
+    for i, (t1, t2) in enumerate(pvh):
+        px = 36 + i * 336
+        el.append(rect(px, 82, 296, 56, fill=SUBTLE_BG, stroke=BORDER, sw=1.2, rx=8))
+        el.append(text(px + 148, 105, t1, size=12, weight="700", fill=BLUE_DARK, anchor="middle", font=FONT_MONO))
+        el.append(text(px + 148, 125, t2, size=11, fill=INK_SEC, anchor="middle"))
+        if i < 2:
+            el.extend(arrow_h(px + 296 + 4, 110, px + 336 - 4, color=BLUE, sw=1.8))
+
+    el.extend(arrow_v(520, 138, 166, color=SLATE_MID, sw=1.8))
+
+    # Bottom: Clean 2-box hardware loop
+    el.append(rect(36, 168, 340, 164, fill="#F5F3FF", stroke="#C4B5FD", sw=1.8, rx=10))
+    el.append(text(206, 198, T(lang, "CPU Silicon (VT-x / EPT)", "CPU 硬件隔离（VT-x / EPT）"), size=11, weight="700", fill="#6D28D9", anchor="middle"))
+    el.append(rect(64, 214, 284, 96, fill=PANEL_BG, stroke="#DDD6FE", sw=1.2, rx=8))
+    el.append(text(206, 248, T(lang, "Guest Linux Kernel", "独立客户机 Linux 内核"), size=14, weight="700", fill=INK, anchor="middle"))
+    el.append(text(206, 272, T(lang, "Ring 0 · Isolated from host 0-day", "独立 Ring 0 · 隔绝宿主机 0-day"), size=11, fill=INK_SEC, anchor="middle"))
+    el.append(text(206, 294, T(lang, "Runs native gcc / python / git", "原生运行 gcc / python / git"), size=10.8, fill="#6D28D9", anchor="middle"))
+
+    # Center bidirectional loop
+    el.extend(arrow_h(376, 224, 540, color=RED_LINE, sw=2.2))
+    el.append(text(458, 210, "VMExit", size=12, weight="700", fill=RED_FG, anchor="middle", font=FONT_MONO))
+    el.append(text(458, 242, T(lang, "Hardware trap", "硬件暂停切回宿主"), size=10.2, fill=INK_SEC, anchor="middle"))
+
+    el.extend(arrow_h(540, 286, 376, color=BLUE, sw=2.2))
+    el.append(text(458, 274, "KVM_RUN", size=12, weight="700", fill=BLUE_DARK, anchor="middle", font=FONT_MONO))
+    el.append(text(458, 304, T(lang, "Resume guest", "恢复客户机运行"), size=10.2, fill=INK_SEC, anchor="middle"))
+
+    # Right: Host VMM 3 outcomes
+    el.append(rect(542, 168, 462, 164, fill=PANEL_BG, stroke=BORDER, sw=1.3, rx=10))
+    el.append(text(562, 194, T(lang, "Host VMM Arbiter (kvm.rs)", "宿主机 VMM 仲裁（kvm.rs）"), size=12, weight="700", fill=INK))
+
+    branches = [
+        (208, "0x3F8 COM1", T(lang, "→ Serial logs (uart.rs)", "→ 串口输出日志（uart.rs）"), GREEN_BG, GREEN_LINE, GREEN_FG),
+        (248, "IN 0x64 → 0x00", T(lang, "→ Fast reboot (saves ~600 ms)", "→ 1 次退出 kb_wait（省 600 ms）"), AMBER_BG, AMBER_LINE, AMBER_FG),
+        (288, "Rogue MMIO / IO", T(lang, "→ Fail-Closed: abort guest!", "→ 失败关闭：当场掐断！"), RED_BG, RED_LINE, RED_FG),
+    ]
+    for by, key, desc, bg, bd, fg in branches:
+        el.append(rect(562, by, 422, 32, fill=bg, stroke=bd, sw=1.1, rx=6))
+        el.append(text(576, by + 20, key, size=10.8, weight="700", fill=fg, font=FONT_MONO))
+        el.append(text(718, by + 20, desc, size=10.8, weight="600", fill=INK))
+
+    el.append("</svg>")
+    return "\n".join(el) + "\n"
+
+
 def render_hero_banner(theme: str) -> str:
     """Renders a pure, clean, large-type transparent SVG wordmark for GitHub light & dark themes."""
     W, H = 920, 114
@@ -1300,12 +1668,17 @@ def main() -> None:
     (OUT_EN / "hero-dark.svg").write_text(render_hero_banner("dark"), encoding="utf-8")
     (OUT_EN / "feishu-logo.svg").write_text(render_feishu_logo(), encoding="utf-8")
 
-    # 3 Architecture & Principle Diagrams + 4 Strictly Separate Per-Track AA Charts (ZERO mixed matrices!)
+    # 3 Overview + 4 Dedicated Chapter Flow Diagrams + 4 Strictly Separate Per-Track AA Charts
     for lang, out_dir in [("en", OUT_EN), ("zh", OUT_ZH)]:
         charts = {
             "arch-modules.svg": render_arch_modules(lang),
             "arch-paradigms.svg": render_arch_paradigms(lang, perf_l, perf_m, wasm_l, kvm_l),
             "arch-defense-kvm.svg": render_arch_defense_kvm(lang, kvm_l),
+            "why-sandbox.svg": render_why_sandbox(lang),
+            "flow-os.svg": render_flow_os(lang),
+            "flow-container.svg": render_flow_container(lang),
+            "flow-wasm.svg": render_flow_wasm(lang),
+            "flow-kvm.svg": render_flow_kvm(lang),
             "eval-os.svg": render_os_eval(lang, res_l, res_m, res_w, perf_l, perf_m, perf_w),
             "eval-container.svg": render_container_eval(lang, res_l, perf_l),
             "eval-wasm.svg": render_wasm_eval(lang, wasm_l, wasm_m),

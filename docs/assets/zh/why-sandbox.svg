@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 360" width="1040" height="360">
+  <rect x="0" y="0" width="1040" height="360" fill="#FFFFFF"/>
+  <text x="36.0" y="36.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="20" font-weight="700" fill="#0F172A" text-anchor="start">为什么 AI Agent 需要沙箱？</text>
+  <text x="36.0" y="58.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="400" fill="#475569" text-anchor="start">一次 Prompt 注入或误操作，就会让裸跑的 Agent 直接触及整台宿主机。</text>
+  <rect x="36.0" y="82.0" width="464.0" height="248.0" rx="10" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2"/>
+  <rect x="54.0" y="98.0" width="178.0" height="24.0" rx="4" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.0"/>
+  <text x="143.0" y="113.8" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#991B1B" text-anchor="middle">无沙箱 · 裸跑 Agent</text>
+  <rect x="56.0" y="170.0" width="128.0" height="76.0" rx="8" fill="#F8FAFC" stroke="#64748B" stroke-width="1.3"/>
+  <text x="120.0" y="202.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#0F172A" text-anchor="middle">AI Agent</text>
+  <text x="120.0" y="222.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="400" fill="#991B1B" text-anchor="middle">继承宿主机权限</text>
+  <line x1="184.0" y1="214.0" x2="224.0" y2="214.0" stroke="#DC2626" stroke-width="1.8"/>
+  <line x1="224.0" y1="154.0" x2="224.0" y2="274.0" stroke="#DC2626" stroke-width="1.8"/>
+  <line x1="224.0" y1="154.0" x2="272.5" y2="154.0" stroke="#DC2626" stroke-width="1.8"/>
+  <polygon points="280.0,154.0 272.5,149.8 272.5,158.2" fill="#DC2626"/>
+  <rect x="282.0" y="134.0" width="198.0" height="40.0" rx="7" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.1"/>
+  <text x="381.0" y="158.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11.2" font-weight="600" fill="#991B1B" text-anchor="middle">✕  ~/.ssh 与 API 密钥</text>
+  <line x1="224.0" y1="214.0" x2="272.5" y2="214.0" stroke="#DC2626" stroke-width="1.8"/>
+  <polygon points="280.0,214.0 272.5,209.8 272.5,218.2" fill="#DC2626"/>
+  <rect x="282.0" y="194.0" width="198.0" height="40.0" rx="7" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.1"/>
+  <text x="381.0" y="218.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11.2" font-weight="600" fill="#991B1B" text-anchor="middle">✕  .git/hooks 与 .claude</text>
+  <line x1="224.0" y1="274.0" x2="272.5" y2="274.0" stroke="#DC2626" stroke-width="1.8"/>
+  <polygon points="280.0,274.0 272.5,269.8 272.5,278.2" fill="#DC2626"/>
+  <rect x="282.0" y="254.0" width="198.0" height="40.0" rx="7" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.1"/>
+  <text x="381.0" y="278.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11.2" font-weight="600" fill="#991B1B" text-anchor="middle">✕  任意外网与内网 SSRF</text>
+  <rect x="536.0" y="82.0" width="468.0" height="248.0" rx="10" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.4"/>
+  <rect x="554.0" y="98.0" width="212.0" height="24.0" rx="4" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1.0"/>
+  <text x="660.0" y="113.8" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#1D4ED8" text-anchor="middle">有沙箱 · 底层隔离墙兜底</text>
+  <rect x="556.0" y="138.0" width="212.0" height="174.0" rx="10" fill="#EFF6FF" stroke="#2563EB" stroke-width="2.0" stroke-dasharray="6,3"/>
+  <text x="662.0" y="158.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="10.5" font-weight="700" fill="#1D4ED8" text-anchor="middle">底层隔离墙</text>
+  <rect x="582.0" y="172.0" width="160.0" height="48.0" rx="7" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.2"/>
+  <text x="662.0" y="200.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#0F172A" text-anchor="middle">AI Agent</text>
+  <line x1="662.0" y1="220.0" x2="662.0" y2="240.5" stroke="#16A34A" stroke-width="1.8"/>
+  <polygon points="662.0,248.0 657.8,240.5 666.2,240.5" fill="#16A34A"/>
+  <rect x="582.0" y="250.0" width="160.0" height="44.0" rx="7" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.2"/>
+  <text x="662.0" y="276.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11.2" font-weight="700" fill="#166534" text-anchor="middle">✓  仅读写工作区</text>
+  <line x1="768.0" y1="163.0" x2="814.0" y2="163.0" stroke="#DC2626" stroke-width="1.5" stroke-dasharray="3,3"/>
+  <text x="791.0" y="157.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#DC2626" text-anchor="middle">✕</text>
+  <rect x="818.0" y="144.0" width="168.0" height="38.0" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.1"/>
+  <text x="902.0" y="167.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">~/.ssh 与密钥</text>
+  <line x1="768.0" y1="221.0" x2="814.0" y2="221.0" stroke="#DC2626" stroke-width="1.5" stroke-dasharray="3,3"/>
+  <text x="791.0" y="215.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#DC2626" text-anchor="middle">✕</text>
+  <rect x="818.0" y="202.0" width="168.0" height="38.0" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.1"/>
+  <text x="902.0" y="225.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">.git/hooks 后门</text>
+  <line x1="768.0" y1="279.0" x2="814.0" y2="279.0" stroke="#DC2626" stroke-width="1.5" stroke-dasharray="3,3"/>
+  <text x="791.0" y="273.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#DC2626" text-anchor="middle">✕</text>
+  <rect x="818.0" y="260.0" width="168.0" height="38.0" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.1"/>
+  <text x="902.0" y="283.0" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Noto Sans SC', 'PingFang SC', 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#64748B" text-anchor="middle">未授权外网</text>
+</svg>
