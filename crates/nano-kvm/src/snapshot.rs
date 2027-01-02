@@ -1,7 +1,7 @@
 //! Chapter K4: Minimal VM Snapshot Save & CoW Warm Restore (`nano-kvm`).
 //!
-//! Captures a booted Linux PVH guest at a deterministic ready point (`OUT 0x0501`)
-//! into two portable files inside `<snapshot_dir>`:
+//! Captures a booted Linux PVH guest at a deterministic ready point (COM1 marker
+//! `NANO_SNAPSHOT_READY`) into two portable files inside `<snapshot_dir>`:
 //! - `mem.bin`   : Raw 128 MiB guest physical RAM image (mapped `MAP_PRIVATE` CoW on restore).
 //! - `state.bin` : Fixed-header little-endian snapshot of VM + vCPU + COM1 UART state.
 //!

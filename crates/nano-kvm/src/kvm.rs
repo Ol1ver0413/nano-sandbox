@@ -45,8 +45,11 @@ use crate::vcpu::{
 
 const COM1_IRQ: u32 = 4;
 const BARE_METAL_TIMEOUT_SECS: u64 = 10;
-/// Dedicated legacy I/O port written by a booted guest (`OUT 0x0501`) to request snapshot capture.
-pub const SNAPSHOT_PORT: u16 = 0x0501;
+/// Serial console marker printed by a booted guest to request snapshot capture.
+///
+/// Works from any guest language (`echo NANO_SNAPSHOT_READY` or `write(1, ...)`)
+/// without requiring `CONFIG_X86_IOPL_IOPERM` or inline x86 `outb` assembly.
+pub const SNAPSHOT_MARKER: &[u8] = b"NANO_SNAPSHOT_READY";
 
 /// Terminal stop reason returned by a KVM guest execution.
 #[derive(Debug, PartialEq, Eq)]
@@ -55,7 +58,7 @@ pub enum VmStop {
     Halted,
     /// Guest triggered hardware reset (i8042 `0x64 <- 0xfe`, `0xCF9`, or shutdown).
     Reset,
-    /// Guest triggered snapshot capture via `OUT SNAPSHOT_PORT` and state was saved.
+    /// Guest emitted `SNAPSHOT_MARKER` on COM1 and VM state was saved.
     SnapshotSaved,
     /// Guest attempted unmapped physical memory access (`KVM_EXIT_MMIO`).
     BlockedMmio(u64),
@@ -158,8 +161,9 @@ pub fn run_guest(code: &[u8]) -> Result<VmReport, String> {
 
 /// Boots a real uncompressed Linux `vmlinux` ELF64 kernel via PVH in 128 MiB RAM.
 ///
-/// When `snapshot_save_dir` is `Some(dir)`, pauses on guest `OUT 0x0501` and
-/// writes `mem.bin` + `state.bin` into `dir` for sub-10 ms CoW warm restores.
+/// When `snapshot_save_dir` is `Some(dir)`, pauses when the guest emits
+/// `SNAPSHOT_MARKER` (`NANO_SNAPSHOT_READY`) on COM1 and writes `mem.bin` +
+/// `state.bin` into `dir` for sub-10 ms CoW warm restores.
 pub fn run_linux_pvh(
     kernel_path: &Path,
     initrd_path: Option<&Path>,
@@ -191,7 +195,7 @@ pub fn run_linux_pvh(
 
     if let Some(dir) = snapshot_save_dir {
         if stop != VmStop::SnapshotSaved {
-            return Err(format!("guest stopped ({stop:?}) before triggering snapshot port 0x{SNAPSHOT_PORT:04x}"));
+            return Err(format!("guest stopped ({stop:?}) before emitting snapshot marker on COM1"));
         }
         let state = snap_kvm::capture_state(kvm_fd.0, vm_fd.0, vcpu_fd.0, ram.len, uart.snapshot_regs())?;
         write_snapshot_files(dir, &state, ram.as_mut_slice())?;
@@ -204,7 +208,7 @@ pub fn run_linux_pvh(
 ///
 /// Shares unmodified RAM pages directly from `<snapshot_dir>/mem.bin` without
 /// copying 128 MiB, restores VM/vCPU/UART state from `state.bin`, and resumes
-/// at the exact instruction following the guest's `OUT 0x0501` checkpoint.
+/// immediately after the guest's `NANO_SNAPSHOT_READY` checkpoint.
 pub fn restore_linux_snapshot(
     snapshot_dir: &Path,
     timeout_secs: u64,
@@ -295,16 +299,14 @@ fn run_linux_loop(
                         if raise_irq {
                             pulse_irq(vm_fd, COM1_IRQ);
                         }
+                        if stop_on_snapshot && reg == 0 && uart.output.ends_with(SNAPSHOT_MARKER) {
+                            break VmStop::SnapshotSaved;
+                        }
                     } else if io_ev.direction == KVM_EXIT_IO_IN {
                         for b in data.iter_mut() {
                             *b = uart.read_reg(reg);
                         }
                     }
-                } else if io_ev.port == SNAPSHOT_PORT
-                    && io_ev.direction == KVM_EXIT_IO_OUT
-                    && stop_on_snapshot
-                {
-                    break VmStop::SnapshotSaved;
                 } else if io_ev.port == 0x0064 {
                     // i8042 keyboard controller: status IN -> 0x00 (input buffer empty so
                     // Linux `kb_wait()` exits in 1 read instead of spinning 65,536×),

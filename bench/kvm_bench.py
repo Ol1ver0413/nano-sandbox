@@ -27,20 +27,19 @@ from pathlib import Path
 INIT_C = r"""
 #include <stdlib.h>
 #include <unistd.h>
-#include <sys/io.h>
 #include <sys/reboot.h>
 #include <linux/reboot.h>
 
 int main(void) {
-    /* Optional snapshot checkpoint: pause right after Linux boot via OUT 0x0501;
+    /* Optional snapshot checkpoint: emit COM1 marker right after Linux boot;
      * on warm restore execution resumes immediately at the write() below. */
     if (getenv("DO_SNAPSHOT") != NULL) {
-        if (ioperm(0x501, 1, 1) == 0) {
-            __asm__ volatile("outb %0, %1" : : "a"((unsigned char)1), "Nd"((unsigned short)0x501));
-        }
+        const char ready[] = "NANO_SNAPSHOT_READY\n";
+        ssize_t r1 = write(1, ready, sizeof(ready) - 1);
+        (void)r1;
         const char rmsg[] = "GUEST_RESTORE_OK\n";
-        ssize_t n = write(1, rmsg, sizeof(rmsg) - 1);
-        (void)n;
+        ssize_t r2 = write(1, rmsg, sizeof(rmsg) - 1);
+        (void)r2;
         reboot(LINUX_REBOOT_CMD_RESTART);
         return 0;
     }

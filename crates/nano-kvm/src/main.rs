@@ -40,7 +40,7 @@ LINUX / SNAPSHOT OPTIONS:
   --kernel <PATH>        Path to uncompressed PVH-enabled ELF64 vmlinux (required for linux)
   --initrd <PATH>        Optional path to initramfs.cpio
   --cmdline <STR>        Kernel cmdline (default: \"console=ttyS0 reboot=k panic=1 pci=off quiet rdinit=/init\")
-  --snapshot-save <DIR>  In linux mode, save VM snapshot on guest OUT 0x0501 into <DIR>
+  --snapshot-save <DIR>  In linux mode, save VM snapshot on COM1 `NANO_SNAPSHOT_READY` into <DIR>
   --snapshot <DIR>       In restore mode, load mem.bin + state.bin from <DIR>
   --timeout <SECS>       Wall-clock timeout in seconds (default: 15)
 ";
