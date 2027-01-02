@@ -34,7 +34,7 @@ pub struct ContainerConfig {
 }
 
 const USAGE: &str = "\
-nano-container v0.0.1 — Minimal Linux container runtime (namespaces + pivot_root + PID 1 + seccomp)
+nano-container v0.0.2 — Minimal Linux container runtime (namespaces + pivot_root + PID 1 + seccomp)
 
 USAGE:
   nano-container [OPTIONS] -- <COMMAND> [ARGS...]

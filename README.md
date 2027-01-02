@@ -73,10 +73,11 @@ crates/
 │   ├── wasi.rs     (314) # Ch W1 · fd=3 preopen + symlink_metadata (+ W1a/W1b)
 │   └── runtime.rs  (279) # Ch W2 · Deterministic fuel + ResourceLimiter + probes
 │
-└── nano-kvm/src/         # Sandbox 4 · Zero-Dep Linux /dev/kvm MicroVM (411 KiB)
+└── nano-kvm/src/         # Sandbox 4 · Zero-Dep Linux /dev/kvm MicroVM (444 KiB)
     ├── guest.rs    (124) # Ch K1 · 64-bit identity page tables + escape probes
-    ├── kvm.rs      (335) # Ch K2 · Hypervisor & KVM_RUN VMExit loop (+ K2a/K2b)
-    └── linux_boot.rs (321)# Ch K3 · BIOS-free PVH Linux boot (+ K3a uart.rs)
+    ├── kvm.rs      (393) # Ch K2 · Hypervisor & shared KVM_RUN loop (+ K2a/K2b)
+    ├── linux_boot.rs (321)# Ch K3 · BIOS-free PVH Linux boot (+ K3a uart.rs)
+    └── snapshot.rs (408) # Ch K4 · VM snapshot save & CoW MAP_PRIVATE restore
 ```
 
 <details>
@@ -214,15 +215,17 @@ Compared strictly against KVM VMM peers (`Cloud Hypervisor v55.0`, `QEMU-KVM 8.2
 
 ![Track 4 Hardware MicroVM Same-Kernel Linux PVH Comparison](docs/assets/eval-kvm.svg)
 
-- **Same-kernel Linux PVH**: **108.96 ms** p50 (**116.01 ms** p95, **66.3 MiB** RSS, **411 KiB** binary) vs Cloud Hypervisor `136.0 ms`, QEMU-KVM `212.4 ms`, and Firecracker `220.7 ms`; bare-metal 64-bit floor **8.95 ms** / **8.3 µs/VMExit** / **2/2** MMIO & I/O traps.
-- **Honest trade-off**: `nano-kvm` achieves `411 KiB` and `109 ms` by omitting `virtio-blk`/`virtio-net`/`virtio-fs` and `jailer` to stay textbook-readable. Production multi-tenant clouds should run Firecracker or Cloud Hypervisor (with `jailer` + snapshot restore).
+- **Same-kernel Linux PVH**: **108.96 ms** p50 (**116.01 ms** p95, **66.3 MiB** RSS) cold boot vs Cloud Hypervisor `136.0 ms`, QEMU-KVM `212.4 ms`, and Firecracker `220.7 ms`; bare-metal 64-bit floor **8.95 ms** / **8.3 µs/VMExit** / **2/2** MMIO & I/O traps.
+- **CoW Snapshot Warm Restore (`v0.0.2`, `Ch K4`)**: `--snapshot-save <DIR>` + `--mode restore --snapshot <DIR>` maps `mem.bin` via `MAP_PRIVATE` CoW — cutting nested `/dev/kvm` end-to-end runtime **2.85×** (`110.99 ms → 38.97 ms` p50) and peak RSS **5.7×** (`68.2 MiB → 12.0 MiB`) in a **444 KiB** binary.
+- **Honest trade-off**: `nano-kvm` achieves `444 KiB` by omitting `virtio-blk`/`virtio-net`/`virtio-fs` and `jailer` to stay textbook-readable. Production multi-tenant clouds should run Firecracker or Cloud Hypervisor (with `jailer` + `vmgenid` entropy reseeding).
 
 <details>
 <summary><b>Full Track 4 Peer Table (Same-Kernel Linux PVH · /dev/kvm)</b></summary>
 
 | KVM VMM (`/dev/kvm` Linux) | Guest Workload | Boot p50 | Boot p95 | Peak RSS | Binary |
 | :--- | :--- | ---: | ---: | ---: | ---: |
-| **`nano-kvm (Linux PVH)`** | **Same `vmlinux + initramfs` (128 MiB)** | **108.96 ms** | **116.01 ms** | 66.3 MiB | **411 KiB** |
+| **`nano-kvm (Snapshot Restore)`** | **Warm CoW `MAP_PRIVATE` snapshot (128 MiB)** | **38.97 ms** | **46.07 ms** | **12.0 MiB** | **444 KiB** |
+| **`nano-kvm (Linux PVH)`** | **Same `vmlinux + initramfs` (128 MiB)** | **108.96 ms** | **116.01 ms** | 66.3 MiB | **444 KiB** |
 | **`Cloud Hypervisor v55.0`** | Same `vmlinux + initramfs` (128 MiB) | 136.04 ms | 141.96 ms | 69.9 MiB | 7.4 MiB |
 | **`QEMU-KVM 8.2.2`** | Same `vmlinux + initramfs` (128 MiB) | 212.37 ms | 217.47 ms | 150.5 MiB | 25.2 MiB |
 | **`Firecracker v1.19.0`** | Same `vmlinux + initramfs` (128 MiB) | 220.70 ms | 225.16 ms | **58.6 MiB** | 3.8 MiB |

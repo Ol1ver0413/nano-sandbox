@@ -151,6 +151,8 @@ Read in true chapter order (`K0 → K1 → K2 → K3`):
 4. **Ch K3 — PVH Direct Linux Boot & 16550A Serial (`linux_boot.rs`, 321 LOC; UART in `uart.rs` `Ch K3a`)**:
    - `load_pvh_linux_from_files()` streams `PT_LOAD` segments directly from `File` into guest RAM (zero ~45 MiB heap duplication), reads `XEN_ELFNOTE_PHYS32_ENTRY`, and encodes the 56-byte `hvm_start_info` + E820 RAM map + `initramfs` module.
    - `Uart16550` (`uart.rs`) emulates COM1 (`0x3F8..=0x3FF`) with named 16550A registers and unit tests runnable on all 3 OSes.
+5. **Ch K4 — VM Snapshot Save & CoW Warm Restore (`snapshot.rs`, 408 LOC)**:
+   - Captures a booted Linux PVH guest on COM1 marker `NANO_SNAPSHOT_READY` into `mem.bin` + `state.bin` (IRQCHIP, PIT2, `kvmclock`, `REGS`/`SREGS`, `XSAVE`/`XCRS`, `LAPIC`, `MSRS`, `VCPU_EVENTS`, `MP_STATE`, `Uart16550`) and restores via zero-copy CoW `MAP_PRIVATE` (`restore_linux_snapshot()`), sharing the exact same `run_linux_loop()` with cold boot (`111 ms / 68 MiB → 39 ms / 12 MiB` on nested `/dev/kvm`).
 
 - **Sandbox 4 Checkpoint**:
   - **macOS / Windows**: Run `cargo test -p nano-kvm` to execute the page-table, PVH struct, and `Uart16550` tests locally.
@@ -238,7 +240,7 @@ Each question reflects real production incidents (2025–2026) and Staff-level s
 
 11. **How do MicroVMs (e.g. Firecracker, Cloud Hypervisor) boot Linux in ~100–220 ms — and how do cloud platforms get <10 ms?**
     Cold boot uses BIOS-free **PVH (`CONFIG_PVH=y`) direct boot** (or x86_64 `boot_params` zero-page): loading uncompressed ELF64 `vmlinux` directly into guest RAM, writing `hvm_start_info` + E820 map + `initramfs`, and entering protected mode at `XEN_ELFNOTE_PHYS32_ENTRY`. *Staff production pillars*: **(a) `jailer` isolation** sandboxes the host VMM process itself (`chroot`/seccomp/unprivileged UID/cgroups) because device emulation is the #1 VM-escape target; **(b) Snapshot Restore** achieves <10 ms warm starts via CoW `mmap` + `userfaultfd` demand paging + **`vmgenid`/CSPRNG reseeding** so cloned VMs never reuse RNG state.
-    → Reference code: `nano-kvm/src/linux_boot.rs:load_pvh_linux_from_files()`.
+    → Reference code: `nano-kvm/src/linux_boot.rs:load_pvh_linux_from_files()`, `nano-kvm/src/snapshot.rs`.
 
 12. **How can a single unemulated legacy I/O port byte (`IN 0x64`) add hundreds of milliseconds to MicroVM boot-to-exit latency?**
     In the **`reboot=k` shutdown/reset phase**, Linux calls `kb_wait()`, polling port `0x64` up to 65,536× waiting for `I8042_STR_IBF` (`bit 1`) to clear. Returning floating-bus `0xFF` keeps `bit 1` HIGH and triggers 65,536 hardware `VMExit` round-trips (adding ~100–150 ms on bare metal and ~550–600 ms on nested KVM). Returning `0x00` exits on read #1 — and keeping the emulated device surface minimal is equally a core security invariant.

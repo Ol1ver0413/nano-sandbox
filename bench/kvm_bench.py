@@ -31,6 +31,18 @@ INIT_C = r"""
 #include <linux/reboot.h>
 
 int main(void) {
+    /* Optional snapshot checkpoint: emit COM1 marker right after Linux boot;
+     * on warm restore execution resumes immediately at the write() below. */
+    if (getenv("DO_SNAPSHOT") != NULL) {
+        const char ready[] = "NANO_SNAPSHOT_READY\n";
+        ssize_t r1 = write(1, ready, sizeof(ready) - 1);
+        (void)r1;
+        const char rmsg[] = "GUEST_RESTORE_OK\n";
+        ssize_t r2 = write(1, rmsg, sizeof(rmsg) - 1);
+        (void)r2;
+        reboot(LINUX_REBOOT_CMD_RESTART);
+        return 0;
+    }
     const char msg[] = "GUEST_BOOT_OK\n";
     ssize_t n = write(1, msg, sizeof(msg) - 1);
     (void)n;
@@ -183,7 +195,7 @@ def main() -> None:
             }
             res_bm = bench_vm(
                 "nano-kvm (bare-metal)",
-                "0.0.0 (libc)",
+                "0.0.2 (libc)",
                 "bare-metal 64-bit payload",
                 nano_bin,
                 [str(nano_bin), "--mode", "hello"],
@@ -200,7 +212,7 @@ def main() -> None:
             if nano_bin.exists():
                 res_linux = bench_vm(
                     "nano-kvm (Linux PVH)",
-                    "0.0.0 (libc PVH)",
+                    "0.0.2 (libc PVH)",
                     "Linux vmlinux + initramfs",
                     nano_bin,
                     [
@@ -217,6 +229,45 @@ def main() -> None:
                     out["vmms"].append(res_linux)
                 else:
                     sys.exit("nano-kvm Linux PVH boot failed verification!")
+
+                # 2b. nano-kvm Snapshot Save + CoW MAP_PRIVATE Warm Restore
+                snap_dir = work / "snap"
+                r_save = subprocess.run(
+                    [
+                        str(nano_bin),
+                        "--mode", "linux",
+                        "--kernel", str(vmlinux),
+                        "--initrd", str(initrd),
+                        "--cmdline", "console=ttyS0 reboot=k panic=1 pci=off quiet rdinit=/init DO_SNAPSHOT=1",
+                        "--snapshot-save", str(snap_dir),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                )
+                if r_save.returncode != 0:
+                    print(
+                        f"[kvm-diag] nano-kvm snapshot-save failed rc={r_save.returncode}: {r_save.stderr[-350:]!r}",
+                        file=sys.stderr,
+                    )
+                    sys.exit("nano-kvm snapshot save failed!")
+                res_restore = bench_vm(
+                    "nano-kvm (Snapshot Restore)",
+                    "0.0.2 (CoW mmap)",
+                    "Linux PVH warm snapshot",
+                    nano_bin,
+                    [
+                        str(nano_bin),
+                        "--mode", "restore",
+                        "--snapshot", str(snap_dir),
+                    ],
+                    "GUEST_RESTORE_OK",
+                    runs=max(args.runs, 15),
+                )
+                if res_restore:
+                    out["vmms"].append(res_restore)
+                else:
+                    sys.exit("nano-kvm Linux snapshot restore failed verification!")
 
             # 3. Firecracker (exact same vmlinux + initramfs)
             fc_bin = Path(shutil.which("firecracker")) if shutil.which("firecracker") else None

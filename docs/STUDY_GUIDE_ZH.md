@@ -151,6 +151,8 @@ cargo build --workspace --release
 4. **`Ch K3` — 无 BIOS 的 PVH Linux 直启与 16550A 串口（`linux_boot.rs`，321 行；串口见 `Ch K3a` `uart.rs`）**：
    - `load_pvh_linux_from_files()` 直接从 `File` 流式读取 `PT_LOAD` 段写入客户机 RAM（省去 ~45 MiB 宿主机堆副本），解析 `XEN_ELFNOTE_PHYS32_ENTRY`，并编码 56 字节 `hvm_start_info` + E820 内存图 + `initramfs` 模块。
    - `Uart16550`（`uart.rs`）以具名 16550A 寄存器模拟 COM1（`0x3F8..=0x3FF`），单测在三端均可本地运行。
+5. **`Ch K4` — 虚拟机快照保存与 CoW 热恢复（`snapshot.rs`，408 行）**：
+   - 当 Guest 在 COM1 输出 `NANO_SNAPSHOT_READY` 标记时暂停并序列化 `mem.bin` + `state.bin`（含 IRQCHIP、PIT2、`kvmclock`、`REGS`/`SREGS`、`XSAVE`/`XCRS`、`LAPIC`、`MSRS`、`VCPU_EVENTS`、`MP_STATE` 与串口寄存器）；热恢复时经 `MAP_PRIVATE` 写时复制映射 `mem.bin`，并与冷启 100% 共用 `run_linux_loop()`（嵌套 `/dev/kvm` 下实测 `111 ms / 68 MiB → 39 ms / 12 MiB`）。
 
 - **沙箱 4 检验关卡**：
   - **macOS / Windows**：运行 `cargo test -p nano-kvm`，本地验证页表、PVH 引导结构体与 `Uart16550` 单测。
@@ -238,7 +240,7 @@ cargo build --workspace --release
 
 11. **MicroVM（如 Firecracker、Cloud Hypervisor）如何实现百毫秒级冷启动？云平台又怎么压到 `<10 ms`？**
     冷启动依靠无 BIOS 的 **PVH（`CONFIG_PVH=y`）直启**（或 x86_64 `boot_params` zero-page）：直接加载未压缩 ELF64 `vmlinux` 到客户机 RAM，写好 `hvm_start_info` + E820 图 + `initramfs`，以保护模式直跳 `XEN_ELFNOTE_PHYS32_ENTRY`。*Staff 级两大生产支柱*：**（a）`jailer` 隔离**把宿主机 VMM 进程自身沙箱化（`chroot`/Seccomp/非特权 UID/cgroups），因为设备模拟层是头号虚拟机逃逸攻击面；**（b）快照热恢复（Snapshot Restore）** 借 CoW `mmap` + `userfaultfd` 按需缺页实现 `<10 ms` 热启，同时必须配合 **`vmgenid` / CSPRNG 重新播种**，防止克隆出来的虚拟机复用相同随机数状态。
-    → 参考源码：`nano-kvm/src/linux_boot.rs:load_pvh_linux_from_files()`。
+    → 参考源码：`nano-kvm/src/linux_boot.rs:load_pvh_linux_from_files()`、`nano-kvm/src/snapshot.rs`。
 
 12. **为什么仅仅 1 个未模拟的旧 I/O 端口字节（`IN 0x64`）就能把 MicroVM 端到端启动拖慢数百毫秒？**
     在端到端启动退出的 **`reboot=k` 关机复位阶段**，Linux 调用 `kb_wait()` 轮询端口 `0x64` 最多 65,536 次，等待 `I8042_STR_IBF`（`bit 1`）清零。返回浮空总线 `0xFF` 会让 `bit 1` 一直保持高电平，引爆 65,536 次硬件 `VMExit` 往返（物理机裸金属放大约 `+100–150 ms`，嵌套 KVM 下可放大到 `+550–600 ms`）。返回 `0x00` 第一次读取即结束——而保持极简且精确的模拟设备面本身也是一条核心安全不变量。

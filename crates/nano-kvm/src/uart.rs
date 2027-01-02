@@ -43,6 +43,25 @@ pub struct Uart16550 {
 }
 
 impl Uart16550 {
+    /// Exports the 7 internal UART register bytes for VM snapshot serialization.
+    pub fn snapshot_regs(&self) -> [u8; 7] {
+        [self.ier, self.lcr, self.mcr, self.scr, self.dll, self.dlm, u8::from(self.thre_irq)]
+    }
+
+    /// Reconstructs a `Uart16550` with restored register state and a fresh output buffer.
+    pub fn from_snapshot_regs(r: [u8; 7]) -> Self {
+        Self {
+            ier: r[0],
+            lcr: r[1],
+            mcr: r[2],
+            scr: r[3],
+            dll: r[4],
+            dlm: r[5],
+            thre_irq: r[6] != 0,
+            output: Vec::new(),
+        }
+    }
+
     /// Handles a guest `OUT` write to UART register `offset` (`0..=7`).
     ///
     /// Returns `true` if the VMM should pulse COM1 `IRQ 4` via `KVM_IRQ_LINE`.
@@ -141,5 +160,11 @@ mod tests {
         assert_eq!(uart.read_reg(REG_MSR), MSR_READY);
         uart.write_reg(REG_MCR, MCR_LOOPBACK | 0x0F);
         assert_eq!(uart.read_reg(REG_MSR), 0xF0);
+
+        let snap = uart.snapshot_regs();
+        let mut restored = Uart16550::from_snapshot_regs(snap);
+        assert_eq!(restored.snapshot_regs(), snap);
+        assert!(restored.output.is_empty());
+        assert_eq!(restored.read_reg(REG_SCR), 0x5A);
     }
 }

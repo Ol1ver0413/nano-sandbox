@@ -6,14 +6,19 @@
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 
+use std::fs::File;
 use std::io;
-use std::os::unix::io::RawFd;
+use std::os::unix::io::{AsRawFd, RawFd};
+use std::path::Path;
+
+use crate::snapshot::MAX_SNAPSHOT_MSRS;
 
 pub(crate) const KVM_API_VERSION: i32 = 12;
 
 // Linux x86_64 KVM ioctl request codes (from <linux/kvm.h>).
 pub(crate) const KVM_GET_API_VERSION: libc::c_ulong = 0xAE00;
 pub(crate) const KVM_CREATE_VM: libc::c_ulong = 0xAE01;
+pub(crate) const KVM_GET_MSR_INDEX_LIST: libc::c_ulong = 0xC004_AE02;
 pub(crate) const KVM_GET_VCPU_MMAP_SIZE: libc::c_ulong = 0xAE04;
 pub(crate) const KVM_GET_SUPPORTED_CPUID: libc::c_ulong = 0xC008_AE05;
 pub(crate) const KVM_CREATE_VCPU: libc::c_ulong = 0xAE41;
@@ -22,12 +27,31 @@ pub(crate) const KVM_SET_TSS_ADDR: libc::c_ulong = 0xAE47;
 pub(crate) const KVM_SET_IDENTITY_MAP_ADDR: libc::c_ulong = 0x4008_AE48;
 pub(crate) const KVM_CREATE_IRQCHIP: libc::c_ulong = 0xAE60;
 pub(crate) const KVM_IRQ_LINE: libc::c_ulong = 0x4008_AE61;
+pub(crate) const KVM_GET_IRQCHIP: libc::c_ulong = 0xC208_AE62;
+pub(crate) const KVM_SET_IRQCHIP: libc::c_ulong = 0x8208_AE63;
 pub(crate) const KVM_CREATE_PIT2: libc::c_ulong = 0x4040_AE77;
+pub(crate) const KVM_SET_CLOCK: libc::c_ulong = 0x4030_AE7B;
+pub(crate) const KVM_GET_CLOCK: libc::c_ulong = 0x8030_AE7C;
 pub(crate) const KVM_RUN: libc::c_ulong = 0xAE80;
+pub(crate) const KVM_GET_REGS: libc::c_ulong = 0x8090_AE81;
 pub(crate) const KVM_SET_REGS: libc::c_ulong = 0x4090_AE82;
 pub(crate) const KVM_GET_SREGS: libc::c_ulong = 0x8138_AE83;
 pub(crate) const KVM_SET_SREGS: libc::c_ulong = 0x4138_AE84;
+pub(crate) const KVM_GET_MSRS: libc::c_ulong = 0xC008_AE88;
+pub(crate) const KVM_SET_MSRS: libc::c_ulong = 0x4008_AE89;
+pub(crate) const KVM_GET_LAPIC: libc::c_ulong = 0x8400_AE8E;
+pub(crate) const KVM_SET_LAPIC: libc::c_ulong = 0x4400_AE8F;
 pub(crate) const KVM_SET_CPUID2: libc::c_ulong = 0x4008_AE90;
+pub(crate) const KVM_GET_MP_STATE: libc::c_ulong = 0x8004_AE98;
+pub(crate) const KVM_SET_MP_STATE: libc::c_ulong = 0x4004_AE99;
+pub(crate) const KVM_GET_PIT2: libc::c_ulong = 0x8070_AE9F;
+pub(crate) const KVM_SET_PIT2: libc::c_ulong = 0x4070_AEA0;
+pub(crate) const KVM_GET_VCPU_EVENTS: libc::c_ulong = 0x8040_AE9F;
+pub(crate) const KVM_SET_VCPU_EVENTS: libc::c_ulong = 0x4040_AEA0;
+pub(crate) const KVM_GET_XSAVE: libc::c_ulong = 0x9000_AEA4;
+pub(crate) const KVM_SET_XSAVE: libc::c_ulong = 0x5000_AEA5;
+pub(crate) const KVM_GET_XCRS: libc::c_ulong = 0x8188_AEA6;
+pub(crate) const KVM_SET_XCRS: libc::c_ulong = 0x4188_AEA7;
 
 // KVM_RUN exit reasons and I/O direction flags (<linux/kvm.h>).
 pub(crate) const KVM_EXIT_IO: u32 = 2;
@@ -138,6 +162,31 @@ pub(crate) struct KvmCpuid2Buf {
     pub(crate) entries: [KvmCpuidEntry2; 256],
 }
 
+/// 8-byte aligned opaque buffer for fixed-size KVM snapshot state ioctls.
+#[repr(C, align(8))]
+pub(crate) struct AlignedBlob<const N: usize>(pub(crate) [u8; N]);
+
+#[repr(C)]
+#[derive(Default, Clone, Copy)]
+pub(crate) struct KvmMsrEntry {
+    pub(crate) index: u32,
+    pub(crate) reserved: u32,
+    pub(crate) data: u64,
+}
+
+#[repr(C)]
+pub(crate) struct KvmMsrsBuf {
+    pub(crate) nmsrs: u32,
+    pub(crate) pad: u32,
+    pub(crate) entries: [KvmMsrEntry; MAX_SNAPSHOT_MSRS],
+}
+
+#[repr(C)]
+pub(crate) struct KvmMsrListBuf {
+    pub(crate) nmsrs: u32,
+    pub(crate) indices: [u32; MAX_SNAPSHOT_MSRS],
+}
+
 #[repr(C)]
 #[derive(Default)]
 pub(crate) struct KvmSregs {
@@ -196,6 +245,39 @@ impl MmapGuard {
             unsafe { libc::madvise(p, len, libc::MADV_HUGEPAGE) };
         }
         Ok(Self { ptr: p as *mut u8, len })
+    }
+
+    /// Maps a snapshot `mem.bin` file via copy-on-write `MAP_PRIVATE` (zero-copy).
+    ///
+    /// Unmodified pages stay shared in the host page cache; writes fault private
+    /// pages without mutating `path` on disk.
+    pub(crate) fn map_file_cow(path: &Path, expected_len: usize) -> Result<Self, String> {
+        let file = File::open(path)
+            .map_err(|e| format!("open snapshot mem '{}': {e}", path.display()))?;
+        let actual_len = file
+            .metadata()
+            .map_err(|e| format!("stat snapshot mem: {e}"))?
+            .len();
+        if actual_len != expected_len as u64 {
+            return Err(format!(
+                "snapshot mem.bin size {actual_len} != expected {expected_len}"
+            ));
+        }
+        // SAFETY: `file` is open and `expected_len` matches its exact byte size.
+        let p = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                expected_len,
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_PRIVATE,
+                file.as_raw_fd(),
+                0,
+            )
+        };
+        if p == libc::MAP_FAILED {
+            return Err(format!("mmap CoW snapshot RAM: {}", io::Error::last_os_error()));
+        }
+        Ok(Self { ptr: p as *mut u8, len: expected_len })
     }
 
     /// Maps the shared `struct kvm_run` communication page for a vCPU descriptor.
@@ -284,5 +366,6 @@ mod tests {
         assert_eq!(std::mem::size_of::<KvmRunMmio>(), 24);
         assert_eq!(std::mem::size_of::<KvmRegs>(), 144);
         assert_eq!(std::mem::size_of::<KvmSregs>(), 312);
+        assert_eq!(std::mem::size_of::<KvmMsrEntry>(), 16);
     }
 }
