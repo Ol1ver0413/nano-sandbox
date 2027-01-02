@@ -73,10 +73,11 @@ crates/
 │   ├── wasi.rs     (314) # Ch W1 · fd=3 预打开 + symlink_metadata（+ W1a/1b）
 │   └── runtime.rs  (279) # Ch W2 · Fuel 燃料表 + ResourceLimiter + 探针
 │
-└── nano-kvm/src/         # 沙箱 4 · 零依赖 Linux /dev/kvm MicroVM（411 KiB）
+└── nano-kvm/src/         # 沙箱 4 · 零依赖 Linux /dev/kvm MicroVM（444 KiB）
     ├── guest.rs    (124) # Ch K1 · 64 位恒等页表 + 硬件逃逸探针
-    ├── kvm.rs      (335) # Ch K2 · Hypervisor 与 KVM_RUN 闭环（+ K2a/K2b）
-    └── linux_boot.rs (321)# Ch K3 · 无 BIOS 的 PVH Linux 直启（+ K3a uart）
+    ├── kvm.rs      (393) # Ch K2 · Hypervisor 与共享 KVM_RUN 闭环（+ K2a/K2b）
+    ├── linux_boot.rs (321)# Ch K3 · 无 BIOS 的 PVH Linux 直启（+ K3a uart）
+    └── snapshot.rs (408) # Ch K4 · VM 快照保存与 CoW MAP_PRIVATE 热恢复
 ```
 
 <details>
@@ -214,15 +215,17 @@ ANTHROPIC_API_KEY=sk-fake ./target/release/nano-sandbox --workspace . -- env | g
 
 ![赛道四 KVM 硬件 MicroVM 同内核 Linux PVH 对比](docs/assets/zh/eval-kvm.svg)
 
-- **同内核 Linux PVH 启动**：**108.96 ms** p50（**116.01 ms** p95、**66.3 MiB** RSS、**411 KiB** 二进制），领先同机 Cloud Hypervisor `136.0 ms`、QEMU-KVM `212.4 ms` 与 Firecracker `220.7 ms`；裸机 64 位底噪 **8.95 ms** / **8.3 µs/VMExit** / **2/2** MMIO 与 I/O 端口拦截。
-- **诚实边界**：`nano-kvm` 为保持教材级可读性刻意省略了 `virtio-blk`/`virtio-net`/`virtio-fs` 与 `jailer`。生产多租户云集群请直接选用 Firecracker 或 Cloud Hypervisor（配合 `jailer` + 快照热恢复）。
+- **同内核 Linux PVH 冷启**：**108.96 ms** p50（**116.01 ms** p95、**66.3 MiB** RSS），领先同机 Cloud Hypervisor `136.0 ms`、QEMU-KVM `212.4 ms` 与 Firecracker `220.7 ms`；裸机 64 位底噪 **8.95 ms** / **8.3 µs/VMExit** / **2/2** MMIO 与 I/O 端口拦截。
+- **CoW 快照热恢复（`v0.0.2`，`Ch K4`）**：`--snapshot-save <DIR>` 捕获就绪态后，`--mode restore --snapshot <DIR>` 通过 `MAP_PRIVATE` 写时复制映射 `mem.bin`，嵌套 `/dev/kvm` 下端到端耗时再降 **2.85×**（`110.99 ms → 38.97 ms` p50），峰值 RSS 骤降 **5.7×**（`68.2 MiB → 12.0 MiB`），二进制仅 **444 KiB**。
+- **诚实边界**：`nano-kvm` 为保持教材级可读性刻意省略了 `virtio-blk`/`virtio-net`/`virtio-fs` 与 `jailer`。生产多租户云集群请直接选用 Firecracker 或 Cloud Hypervisor（配合 `jailer` + 快照 `vmgenid` 熵重播种）。
 
 <details>
 <summary><b>展开赛道四完整数据表（同内核 Linux PVH · /dev/kvm）</b></summary>
 
 | KVM VMM（`/dev/kvm` Linux） | 客户机负载 | 启动 p50 | 启动 p95 | 峰值 RSS | 二进制体积 |
 | :--- | :--- | ---: | ---: | ---: | ---: |
-| **`nano-kvm (Linux PVH)`** | **同份 `vmlinux + initramfs` (128 MiB)** | **108.96 ms** | **116.01 ms** | 66.3 MiB | **411 KiB** |
+| **`nano-kvm (Snapshot Restore)`** | **CoW `MAP_PRIVATE` 热恢复快照 (128 MiB)** | **38.97 ms** | **46.07 ms** | **12.0 MiB** | **444 KiB** |
+| **`nano-kvm (Linux PVH)`** | **同份 `vmlinux + initramfs` (128 MiB)** | **108.96 ms** | **116.01 ms** | 66.3 MiB | **444 KiB** |
 | **`Cloud Hypervisor v55.0`** | 同份 `vmlinux + initramfs` (128 MiB) | 136.04 ms | 141.96 ms | 69.9 MiB | 7.4 MiB |
 | **`QEMU-KVM 8.2.2`** | 同份 `vmlinux + initramfs` (128 MiB) | 212.37 ms | 217.47 ms | 150.5 MiB | 25.2 MiB |
 | **`Firecracker v1.19.0`** | 同份 `vmlinux + initramfs` (128 MiB) | 220.70 ms | 225.16 ms | **58.6 MiB** | 3.8 MiB |

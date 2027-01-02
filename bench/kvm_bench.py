@@ -195,7 +195,7 @@ def main() -> None:
             }
             res_bm = bench_vm(
                 "nano-kvm (bare-metal)",
-                "0.0.0 (libc)",
+                "0.0.2 (libc)",
                 "bare-metal 64-bit payload",
                 nano_bin,
                 [str(nano_bin), "--mode", "hello"],
@@ -212,7 +212,7 @@ def main() -> None:
             if nano_bin.exists():
                 res_linux = bench_vm(
                     "nano-kvm (Linux PVH)",
-                    "0.0.0 (libc PVH)",
+                    "0.0.2 (libc PVH)",
                     "Linux vmlinux + initramfs",
                     nano_bin,
                     [

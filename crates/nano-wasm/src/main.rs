@@ -20,7 +20,7 @@ use runtime::{
 };
 
 const USAGE: &str = "\
-nano-wasm v0.0.1 — Minimal WebAssembly + WASI Preview 1 capability sandbox
+nano-wasm v0.0.2 — Minimal WebAssembly + WASI Preview 1 capability sandbox
 
 USAGE:
   nano-wasm [OPTIONS] <MODULE.wasm> [-- <GUEST_ARGS>...]

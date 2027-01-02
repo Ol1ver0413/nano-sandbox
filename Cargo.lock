@@ -77,21 +77,21 @@ checksum = "685a9ac4b61f4e728e1d2c6a7844609c16527aeb5e6c865915c08e619c16410f"
 
 [[package]]
 name = "nano-container"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "nano-kvm"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "nano-os"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "libc",
  "windows-sys",
@@ -99,7 +99,7 @@ dependencies = [
 
 [[package]]
 name = "nano-wasm"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "wasmi",
 ]
