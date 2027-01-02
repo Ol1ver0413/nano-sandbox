@@ -22,7 +22,7 @@ mod vcpu;
 use std::process::ExitCode;
 
 const USAGE: &str = "\
-nano-kvm v0.0.0 — Minimal x86_64 KVM MicroVM VMM (Bare-Metal + PVH Linux Boot)
+nano-kvm v0.0.1 — Minimal x86_64 KVM MicroVM VMM (Bare-Metal + PVH Linux Boot)
 
 USAGE:
   nano-kvm --mode <MODE> [OPTIONS]

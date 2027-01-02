@@ -35,7 +35,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use policy::Policy;
 
 const USAGE: &str = "\
-nano-sandbox v0.0.0 — Minimal 3-OS native AI agent sandbox (Linux / macOS / Windows)
+nano-sandbox v0.0.1 — Minimal 3-OS native AI agent sandbox (Linux / macOS / Windows)
 
 USAGE:
   nano-sandbox [OPTIONS] -- <COMMAND> [ARGS...]
