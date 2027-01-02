@@ -35,6 +35,9 @@ use crate::kvm_uapi::{
     KVM_SET_TSS_ADDR, KVM_SET_USER_MEMORY_REGION,
 };
 use crate::linux_boot::{load_pvh_linux_from_files, LINUX_RAM_SIZE};
+use crate::snapshot::{
+    linux_kvm as snap_kvm, read_snapshot_state, write_snapshot_files,
+};
 use crate::uart::{Uart16550, MAX_SERIAL_BYTES};
 use crate::vcpu::{
     configure_cpuid, configure_long_mode, configure_pvh_protected_mode, pulse_irq, KvmWatchdog,
@@ -42,6 +45,8 @@ use crate::vcpu::{
 
 const COM1_IRQ: u32 = 4;
 const BARE_METAL_TIMEOUT_SECS: u64 = 10;
+/// Dedicated legacy I/O port written by a booted guest (`OUT 0x0501`) to request snapshot capture.
+pub const SNAPSHOT_PORT: u16 = 0x0501;
 
 /// Terminal stop reason returned by a KVM guest execution.
 #[derive(Debug, PartialEq, Eq)]
@@ -50,6 +55,8 @@ pub enum VmStop {
     Halted,
     /// Guest triggered hardware reset (i8042 `0x64 <- 0xfe`, `0xCF9`, or shutdown).
     Reset,
+    /// Guest triggered snapshot capture via `OUT SNAPSHOT_PORT` and state was saved.
+    SnapshotSaved,
     /// Guest attempted unmapped physical memory access (`KVM_EXIT_MMIO`).
     BlockedMmio(u64),
     /// Guest attempted unauthorized I/O port access (`KVM_EXIT_IO`).
@@ -151,29 +158,79 @@ pub fn run_guest(code: &[u8]) -> Result<VmReport, String> {
 
 /// Boots a real uncompressed Linux `vmlinux` ELF64 kernel via PVH in 128 MiB RAM.
 ///
-/// Configures in-kernel IRQCHIP (IOAPIC/PIC/LAPIC) and PIT2, streams the kernel
-/// and optional `initramfs` into isolated guest memory, enters 32-bit flat
-/// protected mode (`EBX = &hvm_start_info`), emulates COM1 16550A serial + fast
-/// i8042 reset (`IN 0x64 -> 0x00`, `OUT 0x64 0xFE -> Reset`), and silences
-/// unemulated legacy ISA/PCI probes (`0xFF` floating bus, `0x00` RTC status).
-///
-/// Args:
-///   kernel_path: Host path to a PVH-enabled uncompressed Linux `vmlinux`.
-///   initrd_path: Optional host path to `initramfs.cpio`.
-///   cmdline: Kernel command line (e.g., `"console=ttyS0 reboot=k panic=1"`).
-///   timeout_secs: Hard wall-clock timeout enforced via `SIGUSR1` watchdog.
-///
-/// Returns:
-///   `Ok(VmReport)` with stop reason, captured serial output, and timings.
+/// When `snapshot_save_dir` is `Some(dir)`, pauses on guest `OUT 0x0501` and
+/// writes `mem.bin` + `state.bin` into `dir` for sub-10 ms CoW warm restores.
 pub fn run_linux_pvh(
     kernel_path: &Path,
     initrd_path: Option<&Path>,
     cmdline: &str,
     timeout_secs: u64,
+    snapshot_save_dir: Option<&Path>,
 ) -> Result<VmReport, String> {
     let t_setup = Instant::now();
-    let (kvm_fd, vm_fd) = open_kvm_and_create_vm()?;
+    let (kvm_fd, vm_fd) = create_linux_vm()?;
 
+    let mut ram = MmapGuard::alloc_anon(LINUX_RAM_SIZE, true)?;
+    let loaded = load_pvh_linux_from_files(ram.as_mut_slice(), kernel_path, initrd_path, cmdline)?;
+    register_guest_ram(vm_fd.0, &ram)?;
+
+    let (vcpu_fd, mut run_page) = create_vcpu(kvm_fd.0, vm_fd.0)?;
+    configure_cpuid(kvm_fd.0, vcpu_fd.0)?;
+    configure_pvh_protected_mode(vcpu_fd.0, loaded.entry_paddr, loaded.start_info_paddr)?;
+    let setup_us = t_setup.elapsed().as_micros();
+
+    let mut uart = Uart16550::default();
+    let (stop, vm_exits, run_us) = run_linux_loop(
+        vm_fd.0,
+        vcpu_fd.0,
+        &mut run_page,
+        &mut uart,
+        timeout_secs,
+        snapshot_save_dir.is_some(),
+    )?;
+
+    if let Some(dir) = snapshot_save_dir {
+        if stop != VmStop::SnapshotSaved {
+            return Err(format!("guest stopped ({stop:?}) before triggering snapshot port 0x{SNAPSHOT_PORT:04x}"));
+        }
+        let state = snap_kvm::capture_state(kvm_fd.0, vm_fd.0, vcpu_fd.0, ram.len, uart.snapshot_regs())?;
+        write_snapshot_files(dir, &state, ram.as_mut_slice())?;
+    }
+
+    Ok(VmReport { stop, serial_out: uart.output, vm_exits, setup_us, run_us })
+}
+
+/// Restores a booted Linux PVH MicroVM snapshot via CoW `MAP_PRIVATE` and runs it to exit.
+///
+/// Shares unmodified RAM pages directly from `<snapshot_dir>/mem.bin` without
+/// copying 128 MiB, restores VM/vCPU/UART state from `state.bin`, and resumes
+/// at the exact instruction following the guest's `OUT 0x0501` checkpoint.
+pub fn restore_linux_snapshot(
+    snapshot_dir: &Path,
+    timeout_secs: u64,
+) -> Result<VmReport, String> {
+    let t_setup = Instant::now();
+    let state = read_snapshot_state(snapshot_dir)?;
+    let ram_size = usize::try_from(state.ram_size).map_err(|_| "snapshot ram_size overflow")?;
+
+    let (kvm_fd, vm_fd) = create_linux_vm()?;
+    let ram = MmapGuard::map_file_cow(&snapshot_dir.join("mem.bin"), ram_size)?;
+    register_guest_ram(vm_fd.0, &ram)?;
+
+    let (vcpu_fd, mut run_page) = create_vcpu(kvm_fd.0, vm_fd.0)?;
+    configure_cpuid(kvm_fd.0, vcpu_fd.0)?;
+    snap_kvm::apply_state(vm_fd.0, vcpu_fd.0, &state)?;
+    let mut uart = Uart16550::from_snapshot_regs(state.uart_regs);
+    let setup_us = t_setup.elapsed().as_micros();
+
+    let (stop, vm_exits, run_us) =
+        run_linux_loop(vm_fd.0, vcpu_fd.0, &mut run_page, &mut uart, timeout_secs, false)?;
+    Ok(VmReport { stop, serial_out: uart.output, vm_exits, setup_us, run_us })
+}
+
+/// Creates a KVM VM preconfigured with TSS/identity-map pages, IRQCHIP, and PIT2.
+fn create_linux_vm() -> Result<(OwnedFd, OwnedFd), String> {
+    let (kvm_fd, vm_fd) = open_kvm_and_create_vm()?;
     // Why: Intel VMX reserves 3 TSS pages (`0xFFFB_D000`) + 1 identity-map page (`0xFFFB_C000`)
     // just below 4 GiB (clear of 128 MiB RAM and LAPIC/IOAPIC windows) for real-mode emulation.
     // `KVM_CREATE_IRQCHIP` must precede `KVM_CREATE_VCPU` so each vCPU gets an in-kernel LAPIC.
@@ -189,26 +246,27 @@ pub fn run_linux_pvh(
     if unsafe { libc::ioctl(vm_fd.0, KVM_CREATE_PIT2, &pit_cfg) } < 0 {
         return Err(format!("KVM_CREATE_PIT2: {}", io::Error::last_os_error()));
     }
+    Ok((kvm_fd, vm_fd))
+}
 
-    let mut ram = MmapGuard::alloc_anon(LINUX_RAM_SIZE, true)?;
-    let loaded = load_pvh_linux_from_files(ram.as_mut_slice(), kernel_path, initrd_path, cmdline)?;
-    register_guest_ram(vm_fd.0, &ram)?;
-
-    let (vcpu_fd, mut run_page) = create_vcpu(kvm_fd.0, vm_fd.0)?;
-    configure_cpuid(kvm_fd.0, vcpu_fd.0)?;
-    configure_pvh_protected_mode(vcpu_fd.0, loaded.entry_paddr, loaded.start_info_paddr)?;
-    let setup_us = t_setup.elapsed().as_micros();
-
+/// Shared Linux `KVM_RUN` VMExit arbitration loop used by cold boot, snapshot save, and restore.
+fn run_linux_loop(
+    vm_fd: RawFd,
+    vcpu_fd: RawFd,
+    run_page: &mut MmapGuard,
+    uart: &mut Uart16550,
+    timeout_secs: u64,
+    stop_on_snapshot: bool,
+) -> Result<(VmStop, u64, u128), String> {
     let watchdog = KvmWatchdog::start(timeout_secs);
     let t_run = Instant::now();
-    let mut uart = Uart16550::default();
     let mut vm_exits: u64 = 0;
 
     let stop = loop {
         if watchdog.is_timed_out() {
             break VmStop::TimedOut;
         }
-        if unsafe { libc::ioctl(vcpu_fd.0, KVM_RUN, 0) } < 0 {
+        if unsafe { libc::ioctl(vcpu_fd, KVM_RUN, 0) } < 0 {
             let err = io::Error::last_os_error();
             // Why: `KvmWatchdog` sends `SIGUSR1` to break out of `KVM_RUN` with `EINTR`;
             // continuing lets the loop header observe `watchdog.is_timed_out()`.
@@ -235,13 +293,18 @@ pub fn run_linux_pvh(
                             raise_irq |= uart.write_reg(reg, b);
                         }
                         if raise_irq {
-                            pulse_irq(vm_fd.0, COM1_IRQ);
+                            pulse_irq(vm_fd, COM1_IRQ);
                         }
                     } else if io_ev.direction == KVM_EXIT_IO_IN {
                         for b in data.iter_mut() {
                             *b = uart.read_reg(reg);
                         }
                     }
+                } else if io_ev.port == SNAPSHOT_PORT
+                    && io_ev.direction == KVM_EXIT_IO_OUT
+                    && stop_on_snapshot
+                {
+                    break VmStop::SnapshotSaved;
                 } else if io_ev.port == 0x0064 {
                     // i8042 keyboard controller: status IN -> 0x00 (input buffer empty so
                     // Linux `kb_wait()` exits in 1 read instead of spinning 65,536×),
@@ -275,13 +338,7 @@ pub fn run_linux_pvh(
         }
     };
 
-    Ok(VmReport {
-        stop,
-        serial_out: uart.output,
-        vm_exits,
-        setup_us,
-        run_us: t_run.elapsed().as_micros(),
-    })
+    Ok((stop, vm_exits, t_run.elapsed().as_micros()))
 }
 
 /// Opens `/dev/kvm`, verifies API v12, and creates a fresh VM descriptor.
